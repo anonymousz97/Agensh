@@ -109,7 +109,6 @@ def import_source(settings, project, attempt, directory, base):
         raise Rejected("Source revision is already integrated in this mirror")
     result = conflict_check(directory, base, attempt.source_sha)
     if not result.pop("merge_clean"):
-        result.pop("path_count")
         branch = f"factory-source/{attempt.id}"
         git(
             directory,
@@ -117,7 +116,14 @@ def import_source(settings, project, attempt, directory, base):
             str(mirror_path(settings, project)),
             f"{attempt.source_sha}:refs/heads/{branch}",
         )
-        return Conflict(project_id=project.id, base_ref=project.base_branch, head_ref=branch, **result)
+        return Conflict(
+            project_id=project.id,
+            base_ref=project.base_branch,
+            head_ref=branch,
+            owner=attempt.requested_by,
+            requested_by=attempt.requested_by,
+            **result,
+        )
     git(directory, "merge", "--no-edit", "--no-gpg-sign", "--no-verify", attempt.source_sha, timeout=90)
     return None
 

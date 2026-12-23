@@ -71,6 +71,10 @@ class Review(BaseModel):
 
 
 class ConflictInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=100)
+    expected_base: str | None = Field(default=None, pattern=r"^[a-f0-9]{40}([a-f0-9]{24})?$")
+    expected_head: str | None = Field(default=None, pattern=r"^[a-f0-9]{40}([a-f0-9]{24})?$")
     base: str = Field(min_length=1, max_length=200)
     head: str = Field(min_length=1, max_length=200)
 

@@ -20,17 +20,14 @@ from .db import connect, ready
 from .domain import Rejected, audit, control, dependencies, edit_task, enqueue, get_project, get_task
 from .gitops import (
     GitError,
-    conflict_check,
     create_mirror,
     integrate,
     mirror_path,
-    resolve,
     safe_check,
 )
-from .models import Attempt, Conflict, Delivery, Event, Membership, Project, Run, Task, present
+from .models import Attempt, Delivery, Event, Membership, Project, Run, Task, present
 from .permissions import authorize, project_view, register_permissions, visible_projects
 from .schemas import (
-    ConflictInput,
     ControlInput,
     Dispatch,
     Login,
@@ -99,6 +96,7 @@ def create_app(settings: Settings | None = None):
     USER = Depends(authenticated)
     from .budget_api import register_budget_routes
     from .capacity import register_capacity
+    from .conflict_api import register_conflicts
     from .evidence import register_evidence
     from .git_inventory import register_git
     from .history import register_history_routes
@@ -113,6 +111,7 @@ def create_app(settings: Settings | None = None):
     register_history_routes(app, DB, USER, settings)
     register_git(app, DB, USER, settings)
     register_evidence(app, DB, USER)
+    register_conflicts(app, DB, USER, settings)
     register_progress(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)
@@ -455,44 +454,6 @@ def create_app(settings: Settings | None = None):
                 .limit(100)
             )
         ]
-
-    @app.get("/api/projects/{project_id}/conflicts")
-    def conflicts(project_id: str, db=DB, user=USER):
-        project = get_project(db, project_id)
-        rows = list(
-            db.scalars(
-                select(Conflict)
-                .where(Conflict.project_id == project_id)
-                .order_by(Conflict.checked_at.desc())
-                .limit(100)
-            )
-        )
-        output = []
-        for row in rows:
-            value = present(db, row)
-            try:
-                value["stale"] = (
-                    resolve(mirror_path(settings, project), row.base_ref) != row.base_sha
-                    or resolve(mirror_path(settings, project), row.head_ref) != row.head_sha
-                )
-            except GitError:
-                value["stale"] = True
-            output.append(value)
-        return output
-
-    @app.post("/api/projects/{project_id}/conflicts", status_code=201)
-    def check_conflict(project_id: str, payload: ConflictInput, db=DB, user=USER):
-        project = get_project(db, project_id)
-        result = conflict_check(mirror_path(settings, project), payload.base, payload.head)
-        result.pop("merge_clean")
-        result.pop("path_count")
-        row = Conflict(
-            project_id=project_id, base_ref=payload.base, head_ref=payload.head, owner=user, **result
-        )
-        db.add(row)
-        db.flush()
-        audit(db, project_id, "conflict.checked", user, {"id": row.id, "status": row.status})
-        return present(db, row)
 
     @app.get("/api/projects/{project_id}/usage")
     def usage(

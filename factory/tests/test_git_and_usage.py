@@ -39,8 +39,12 @@ def test_git_api_and_conflict_staleness(client, project, settings):
     git(repo, "branch", "test-head", "main")
     path = f"/api/projects/{project['id']}"
     result = client.post(path + "/conflicts", json={"base": "main", "head": "test-head"})
-    assert result.status_code == 201
-    assert result.json()["status"] == "clean"
+    assert result.status_code == 202
+    assert result.json()["status"] == "queued"
+    from agensh_factory.conflict_jobs import advance
+
+    advance(sessions, settings)
+    assert client.get(path + "/conflicts").json()[0]["status"] == "clean"
     assert client.get(path + "/conflicts").json()[0]["stale"] is False
     git(repo, "branch", "-D", "test-head")
     assert client.get(path + "/conflicts").json()[0]["stale"] is True

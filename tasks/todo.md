@@ -763,7 +763,7 @@ trên DAG có merge, thay đổi nhánh, lịch sử nhiều trang và màn nh�
 2026-12-23, 4 Playwright với Gitea, Git graph và sync qua. Xem checkout từ
 branch, mở bằng chứng, xác minh cả PR fail và PR đã merge trên cùng run.
 
-### [ ] F27 — Isolated conflict checks
+### [x] F27 — Isolated conflict checks
 
 **Mô tả:** Worker job kiểm tra merge trong directory riêng; lưu base/head/result,
 phân biệt overlap, unmerged conflict, stale result và Git execution error.
@@ -785,7 +785,7 @@ của checkout. Phân biệt overlap, conflict có paths, unrelated histories v�
 trong checkout kể cả .git khớp trước/sau. Git không chạy custom driver.
 Kiểm cả rename/rename, tên chứa tab và newline, file binary và khác gốc.
 
-#### [ ] F27b — Hàng đợi có lease
+#### [x] F27b — Hàng đợi có lease
 
 Lưu snapshot, phiên bản, idempotency và trạng thái đối soát. Worker kiểm tra
 ref trước và sau, phục hồi lệnh đã hết lease. API không chạy merge.
@@ -798,15 +798,19 @@ Migration tương thích conflict từ bản cũ. Chặn lease cũ và retry qu�
 Hai scheduler tranh một lệnh, hết lease, branch đổi trong lúc chạy,
 từ chối receipt cũ và dừng retry sau ba lượt đã qua.
 
-##### [ ] F27b2 — Action HTTP và kiểm tra nguồn
+##### [x] F27b2 — Action HTTP và kiểm tra nguồn
 
 API nhận lệnh 202 theo cặp SHA. Một lần đọc refs mỗi trang. Đồng bộ nguồn
 chỉ coi unmerged paths là conflict và giữ cả hai commit khi thất bại.
 
+2026-12-23, 31 cases Git, sync và HTTP conflict qua. Kiểm tra yêu cầu
+mới chỉ trả 202 và chưa chạy Git merge, SHA cũ bị chặn và replay lệnh
+đã hoàn thành trả lại đúng ID cả khi branch đã bị xóa.
+
 ### Checkpoint C09 — F25–F27
 
-- [ ] Graph và isolated checks dùng SHAs thật, phân trang và classification đúng.
-- [ ] Chứng minh phép kiểm tra không thay đổi checkout đang làm việc.
+- [x] Graph và isolated checks dùng SHAs thật, phân trang và classification đúng.
+- [x] Chứng minh phép kiểm tra không thay đổi checkout đang làm việc.
 
 ### [ ] F28 — Tab Conflicts và resolution workflow
 
