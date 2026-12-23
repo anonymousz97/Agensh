@@ -1791,3 +1791,34 @@ th {
 .run-probe .run-facts {
   margin-top: 10px;
 }
+
+.form .form-check {
+  grid-template-columns: 18px 1fr;
+  align-items: start;
+  line-height: 1.6;
+}
+.form-check input {
+  accent-color: var(--ink);
+  margin: 2px 0 0;
+}
+.form-check small {
+  display: block;
+}
+.pr-evidence {
+  margin: 18px 0;
+  padding: 15px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.pr-evidence h3 {
+  margin: 0;
+}
+.pr-evidence p {
+  line-height: 1.65;
+  margin: 9px 0 0;
+  font-size: 12px;
+}
+.pr-evidence .stage {
+  font-weight: 650;
+}

@@ -4,7 +4,7 @@ import { Badge, date, Empty, Panel, short } from "./components";
 import type { ViewProps } from "./Views";
 import { SourceSync } from "./SourceSync";
 
-export function GitView({ project, data, action, inspect }: ViewProps) {
+export function GitView({ project, data, action, inspect, run }: ViewProps) {
   const [base, setBase] = useState(project.base_branch);
   const [head, setHead] = useState("");
   const [patch, setPatch] = useState("");
@@ -34,6 +34,7 @@ export function GitView({ project, data, action, inspect }: ViewProps) {
         </span>
       </div>
       <SourceSync
+        run={run}
         project={project}
         action={action}
         inspect={inspect}

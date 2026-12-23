@@ -87,7 +87,11 @@ export function RunBar({
             value={selected}
             onChange={(e) => select(e.target.value)}
           >
-            <option value="">Tất cả · giao trực tiếp</option>
+            <option value="">
+              {project.require_pr
+                ? "Tất cả · chọn run để giao việc"
+                : "Tất cả · giao trực tiếp"}
+            </option>
             {runs.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
@@ -237,6 +241,7 @@ function RunForm({
     try {
       const row = await api<RunRecord>(`/projects/${project.id}/runs`, {
         name: f.get("name"),
+        delivery: f.get("delivery"),
         runtime: f.get("runtime"),
         model: String(f.get("model")).trim() || null,
         workers: Number(f.get("workers")),
@@ -270,6 +275,22 @@ function RunForm({
             <option value="checks">Chỉ acceptance checks</option>
           </select>
         </label>
+        <label>
+          Bàn giao
+          <select
+            name="delivery"
+            defaultValue={project.require_pr ? "gitea" : "local"}
+          >
+            {!project.require_pr && (
+              <option value="local">Mirror nội bộ · duyệt trực tiếp</option>
+            )}
+            <option value="gitea">PR Gitea · CI Docker và duyệt độc lập</option>
+          </select>
+        </label>
+        <small className="muted">
+          Với PR Gitea, CI chạy ngoại tuyến trong container Linux. Chế độ chỉ
+          kiểm tra dùng để đồng bộ nguồn qua Git tree.
+        </small>
         <label>
           Model (để trống dùng native default)
           <input name="model" maxLength={120} />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DeliveryPanel } from "./DeliveryPanel";
 import { SessionTrace } from "./SessionTrace";
 import { DispatchStatus } from "./DispatchStatus";
 import type { DispatchCommand } from "./types";
@@ -82,7 +83,10 @@ export function TasksView({
                     ["backlog", "ready", "failed", "cancelled"].includes(
                       task.status,
                     );
-                  const blocked = !!task.blocked_by?.length;
+                  const blocked =
+                    !!task.blocked_by?.length ||
+                    (project.require_pr && !run) ||
+                    (run?.delivery === "gitea" && run.runtime === "checks");
                   return (
                     <tr key={task.id}>
                       <td>
@@ -315,6 +319,8 @@ export function AttemptDetail({
   action: (work: () => Promise<unknown>) => void;
 }) {
   const [reason, setReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [retryKey] = useState(() => crypto.randomUUID());
   const [patch, setPatch] = useState("");
   const [diffError, setDiffError] = useState("");
@@ -332,6 +338,8 @@ export function AttemptDetail({
         );
         if (active) {
           setLive(next);
+          if (next.status !== "review" || next.delivery?.error)
+            setSubmitted(false);
           setDetailError("");
         }
       } catch (error) {
@@ -359,6 +367,12 @@ export function AttemptDetail({
           <span>{item.runtime}</span>
         </div>
         {live && <DispatchStatus command={live.command} />}
+        {live?.delivery && (
+          <DeliveryPanel delivery={live.delivery} attempt={live} />
+        )}
+        {submitted && item.status === "review" && (
+          <p role="status">Đã chuyển yêu cầu cho runner.</p>
+        )}
         {project.role !== "viewer" && live && (
           <div className="row-actions">
             {live.command.retry_version != null && (
@@ -491,9 +505,14 @@ export function AttemptDetail({
               action(async () => {
                 await api(
                   `/projects/${project.id}/attempts/${item.id}/accept`,
-                  { head_sha: item.head_sha, reason },
+                  {
+                    head_sha: item.head_sha,
+                    reason,
+                    confirm_protected: confirmed,
+                  },
                 );
-                close();
+                if (live?.delivery) setSubmitted(true);
+                else close();
               });
             }}
           >
@@ -511,8 +530,33 @@ export function AttemptDetail({
               Chấp nhận sẽ cập nhật base branch của mirror riêng. Không push về
               repository nguồn.
             </p>
-            <button className="primary" disabled={busy || !!detailError}>
-              Nghiệm thu revision {short(item.head_sha)}
+            {!!live?.delivery?.protected_paths.length && (
+              <label className="form-check">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                />
+                <span>
+                  Tôi đã xem thay đổi trong các đường dẫn được bảo vệ.
+                </span>
+              </label>
+            )}
+            <button
+              className="primary"
+              disabled={
+                busy ||
+                !live ||
+                submitted ||
+                !!detailError ||
+                (!!live.delivery &&
+                  (!live.delivery.can_approve ||
+                    (!!live.delivery.protected_paths.length && !confirmed)))
+              }
+            >
+              {live?.delivery
+                ? "Duyệt và xếp hàng"
+                : "Nghiệm thu revision " + short(item.head_sha)}
             </button>
             <button
               type="button"
@@ -533,7 +577,8 @@ export function AttemptDetail({
         )}
         {item.review && (
           <p>
-            Đã duyệt bởi {item.review.actor}: {item.review.reason}
+            {item.status === "accepted" ? "Đã duyệt bởi" : "Yêu cầu sửa từ"}{" "}
+            {item.review.actor} · {item.review.reason}
           </p>
         )}
       </div>

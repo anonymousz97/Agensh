@@ -39,6 +39,7 @@ export function ProjectForm({
         name: form.get("name"),
         repository: source || form.get("repository"),
         base_branch: form.get("base"),
+        require_pr: form.has("require_pr"),
         checks: JSON.parse(String(form.get("checks"))),
       });
       saved(created);
@@ -102,6 +103,16 @@ export function ProjectForm({
             giao việc. Các lệnh chạy trong clone riêng. Chỉ kết nối repository
             tin cậy.
           </small>
+        </label>
+        <label className="form-check">
+          <input type="checkbox" name="require_pr" />
+          <span>
+            Bắt buộc PR Gitea cho tất cả lượt bàn giao
+            <small>
+              Cần Docker và một chủ dự án khác để duyệt. Chính sách áp dụng cả
+              khi đồng bộ nguồn.
+            </small>
+          </span>
         </label>
         {error && (
           <p role="alert" className="error">

@@ -14,11 +14,13 @@ type Preview = {
 
 export function SourceSync({
   project,
+  run,
   action,
   inspect,
   observedAt,
 }: {
   project: Project;
+  run: ViewProps["run"];
   action: ViewProps["action"];
   inspect: ViewProps["inspect"];
   observedAt: number;
@@ -61,13 +63,22 @@ export function SourceSync({
         {preview &&
           (preview.integrated ? (
             <Badge status="synced" />
+          ) : project.require_pr && !run ? (
+            <span>Chọn run Gitea để đồng bộ.</span>
           ) : project.role === "viewer" ? (
             <span>Có cập nhật nguồn</span>
           ) : (
             <button
               className="primary"
               disabled={
-                submitting || !!pending || !!error || !project.check_count
+                submitting ||
+                !!pending ||
+                !!error ||
+                !project.check_count ||
+                (!!run &&
+                  ["blocked", "stopping", "stopped", "failed"].includes(
+                    run.state,
+                  ))
               }
               onClick={() => {
                 action(async () => {
@@ -76,6 +87,7 @@ export function SourceSync({
                     const row = await api<Attempt>(
                       "/projects/" + project.id + "/sync",
                       {
+                        run_id: run?.id ?? null,
                         base_sha: preview.base_sha,
                         source_sha: preview.source_sha,
                         idempotency_key: crypto.randomUUID(),
@@ -106,6 +118,11 @@ export function SourceSync({
             <code title={preview.base_sha}>{short(preview.base_sha)}</code>
           </span>
           <time>{date(preview.observed_at)}</time>
+          {run && (
+            <span>
+              {run.delivery === "gitea" ? "PR Gitea" : "Mirror"} · {run.name}
+            </span>
+          )}
           {!project.check_count && <span>Cần cấu hình lệnh kiểm tra</span>}
           {latest && (
             <>

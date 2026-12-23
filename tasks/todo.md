@@ -463,7 +463,7 @@ thật trên fixture có Gitea và CI cô lập.
 
 ## M3 — Delivery, quality và tiến độ
 
-### [ ] F19 — CI policy nghiêm ngặt cho factory
+### [x] F19 — CI policy nghiêm ngặt cho factory
 
 **Mô tả:** Thêm factory policy unknown/pending theo main SHA, không tự lift gate
 sau một giờ; chặn auto-accept khi acceptance commands rỗng.
@@ -491,7 +491,7 @@ Không có route hoặc socket Docker, lệnh chạy non-root, tách file tạm 
 biến môi trường, bảo toàn exit code 42. Dùng index sạch nên export-ignore
 và checkout đang sửa không làm lệch nội dung.
 
-### [ ] F20 — Review theo revision và reviewer authority
+### [x] F20 — Review theo revision và reviewer authority
 
 **Mô tả:** Ràng buộc review với revision, protected paths và danh tính được phép;
 đối chiếu stale semantics với Gitea thật trước khi bật auto-accept.
@@ -521,7 +521,7 @@ kiểm tra head_commit_id và fast-forward-only trên Gitea hiện có.
 cách Gitea trả stale trong lúc cập nhật. Cùng một helper chặn SHA cũ
 trong cả hai trường hợp. [Thí nghiệm](../docs/factory-delivery.md).
 
-### [ ] F21 — Delivery reconciliation và nghiệm thu
+### [x] F21 — Delivery reconciliation và nghiệm thu
 
 **Mô tả:** Liên kết Attempt→branch/PR→checks/review→Delivery; transition task từ
 review sang done chỉ khi đủ acceptance/integration policy.
@@ -559,14 +559,18 @@ không tự đóng issue hoặc task.
 Yêu cầu duyệt gắn actor, lý do, revision và ticket tích hợp. Giữ đường
 nghiệm thu mirror cho dự án local. Kiểm tra quyền khi thực thi.
 
-#### [ ] F21c — UI nghiệm thu
+#### [x] F21c — UI nghiệm thu
 
 Chọn run Gitea, hiển thị PR, checks, quyền duyệt, hàng đợi và kết quả tích hợp.
 
+2026-12-23, Playwright delivery.spec.ts dùng hai tài khoản đăng nhập riêng,
+Gitea thật, xác nhận cả hai màn hình và mirror cùng revision. Axe qua ở
+360 px. Ba spec factory, permissions, source chạy lại đều qua.
+
 ### Checkpoint C07 — F19–F21
 
-- [ ] Các probe lỗi gate của source-assessment trở thành regression tests.
-- [ ] Không có đường tự done từ agent claim, stale check hoặc approval sai quyền.
+- [x] Các probe lỗi gate của source-assessment trở thành regression tests.
+- [x] Không có đường tự done từ agent claim, stale check hoặc approval sai quyền.
 
 ### [ ] F22 — Tab Tiến độ
 
@@ -665,7 +669,7 @@ overlap chỉ là potential; claim collision dùng assignment evidence, không v
 browser test, action test suite.
 **Scope:** M.
 
-### [ ] F29 — Upstream sync qua integration policy
+### [x] F29 — Upstream sync qua integration policy
 
 **Mô tả:** Factory sync tạo branch/PR thay đường push thẳng main, checkout/job riêng;
 ghi origin mapping và kết quả sync về factory.

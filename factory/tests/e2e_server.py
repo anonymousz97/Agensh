@@ -324,4 +324,14 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitSta
         )
     finally:
         runner.stopping.set()
-        thread.join(timeout=15)
+        thread.join(timeout=25)
+        if not thread.is_alive() and os.environ.get("FACTORY_TEST_GITEA") == "1":
+            from sqlalchemy import select
+
+            from agensh_factory.stack import shutdown
+
+            with runner.sessions() as db:
+                services = list(db.scalars(select(Run).where(Run.delivery == "gitea")))
+            for service in services:
+                shutdown(settings, service, purge=True)
+            runner.engine.dispose()

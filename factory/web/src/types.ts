@@ -6,6 +6,7 @@ export type Project = {
   created_at: number;
   repository?: string;
   base_branch: string;
+  require_pr: boolean;
   checks?: string[][];
   check_count: number;
 };
@@ -22,7 +23,22 @@ export type Task = {
   delivery?: Attempt | null;
   created_at: number;
 };
+export type Delivery = {
+  state: string;
+  pull: number | null;
+  issue: number | null;
+  error: string | null;
+  updated_at: number;
+  base_sha: string;
+  head_sha: string;
+  base_checks: { head_sha: string; exit_code: number; source: string }[];
+  can_approve: boolean;
+  protected_paths: string[];
+  receipt: { merge_sha?: string; phase: string; review_id?: number } | null;
+  decision: { actor: string; reason: string; at: number } | null;
+};
 export type Attempt = {
+  delivery?: Delivery | null;
   id: string;
   created_at: number;
   task_id: string;
