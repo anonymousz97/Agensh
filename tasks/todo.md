@@ -1128,7 +1128,7 @@ triệu token cho kết quả 2,25 USD, khớp 100% với API.
 
 ## M6 — Vận hành nhóm và release
 
-### [ ] F37 — Query performance và cập nhật UI
+### [x] F37 — Query performance và cập nhật UI
 
 **Mô tả:** Tối ưu cursor/index/pagination/polling jitter/cache; thêm stream cursor
 nếu polling không đạt mục tiêu đã đo; backpressure cho collectors.
@@ -1233,7 +1233,7 @@ tiêu p95 dưới 1 giây và chặn quét lặp khi nhiều operator cùng xem.
 ngưỡng trên SQLite và MySQL. [Bảng số đo](../docs/factory-performance.md).
 EXPLAIN xác nhận index 0019 trên cả hai DB.
 
-#### [ ] F37g — Tải chậm và kết nối lại
+#### [x] F37g — Tải chậm và kết nối lại
 
 Kiểm tra backend offline, request chậm hơn nhịp poll và cursor không còn
 hợp lệ. Cho phép làm mới về trang đầu mà vẫn giữ project, run, bộ lọc.
@@ -1243,10 +1243,14 @@ hợp lệ. Cho phép làm mới về trang đầu mà vẫn giữ project, run,
 Chỉ một lần đọc mỗi phạm vi trong lúc chờ, đổi phạm vi thì bỏ kết quả cũ.
 Có nút quay về đầu khi cursor task hết hiệu lực. Kiểm tra mất kết nối.
 
-##### [ ] F37g2 — Run và session
+##### [x] F37g2 — Run và session
 
 Tránh poll ghi đè kết quả lệnh. Khôi phục đang chọn run và lịch sử session
 sau khi cursor cũ bị từ chối. Đảm bảo không giữ dữ liệu sau thu hồi quyền.
+
+2026-12-23, 9 Playwright tests qua, gồm Gitea Docker, 3 kịch bản
+session, 3 kịch bản reconnect, thu hồi quyền và một lượt đủ 6 tab.
+Cursor cũ được thay và giữ nguyên run được chọn ngoài trang đầu.
 
 ##### [x] F37g3 — Tách dữ liệu kiểm thử
 
@@ -1309,6 +1313,34 @@ runner báo `Operation not permitted` trước commit/checks; chưa lưu phase/s
 xác minh thành unknown, kiểm tra process group trước recovery/retry. Không nuốt
 EPERM hoặc coi receipt completed là delivery accepted. Thêm fault injection cho
 các boundary cleanup/commit/checks. Xem [evidence](../docs/factory-self-development.md).
+
+#### [ ] F39b — Mất kết nối giữa các giao dịch
+
+Giữ runner và heartbeat còn hoạt động sau lỗi DB tạm thời hoặc collector
+thất bại. Ghi lại claim mất xác nhận commit và fence trước khi nhận lệnh
+kế tiếp. Không đưa lỗi SQL, tham số hoặc traceback ra HTTP.
+
+#### [ ] F39c — Đối soát lần chạy bị ngắt
+
+Kiểm tra process group, generation, CI, PR và nhánh đã publish trước retry.
+Nhập nốt usage khi chắc chắn receiver đã dừng. Ghi bằng chứng cho từng
+bước và giữ lịch sử. Không gọi lại model hoặc merge khi phục hồi.
+
+##### [ ] F39c1 — Receiver và telemetry
+
+Kiểm tra tệp metadata và receipt. Phát hiện sai generation hoặc dữ liệu
+hỏng. Replay các event cuối khi người vận hành xác nhận đã dừng.
+
+##### [ ] F39c2 — CI và PR
+
+Chặn khi còn container, PR đang mở hoặc chưa rõ trạng thái. Kiểm tra
+xử lý mất ACK giữa lúc publish và commit. Ghi SHA thực tế khi đã có branch.
+
+#### [ ] F39d — Dừng tiến trình và chạy lại
+
+Thử crash thật với runner, session và server tạm. Kiểm chứng idempotency
+khi client gửi lại lệnh, khởi động lại với native Codex và đối soát
+bằng CLI. Diễn tập hai project cùng dùng các slot.
 
 ### Checkpoint C13 — F37–F39
 

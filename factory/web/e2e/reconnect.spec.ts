@@ -107,3 +107,38 @@ test("offline tab recovers with the same project, expired page can restart", asy
     root.split("/").at(-1)!,
   );
 });
+
+test("rejected run cursor is replaced without losing an older selection", async ({
+  page,
+}) => {
+  const root = await setup(page);
+  const load = page.getByRole("button", { name: "Tải thêm run" });
+  const runs = page.getByRole("combobox", { name: "Project Run", exact: true });
+  await load.click();
+  await runs.selectOption({ label: "Run number 61" });
+  const selected = await runs.inputValue();
+  let expired = true;
+  await page.route("**" + root + "/runs/page?*", (route) => {
+    if (expired) {
+      expired = false;
+      return route.fulfill({
+        status: 422,
+        json: { detail: "Invalid history page cursor" },
+      });
+    }
+    return route.continue();
+  });
+  await load.click();
+  await expect(
+    page.getByRole("option", { name: "Run number 60", exact: true }),
+  ).toHaveCount(0, { timeout: 3500 });
+  await expect(runs).toHaveValue(selected);
+  await load.click();
+  await expect(
+    page.getByRole("option", { name: "Run number 60", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole("option", { name: "Run number 61", exact: true }),
+  ).toHaveCount(1);
+  await expect(runs).toHaveValue(selected);
+});

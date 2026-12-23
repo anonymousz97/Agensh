@@ -37,7 +37,7 @@ export function SessionsView({
           <div className="banner error" role="alert">
             Không tải được lịch sử Sessions: {history.error.message}
             <button onClick={history.retry} disabled={!!history.pending}>
-              Thử lại lịch sử
+              {history.error.expired ? "Đọc lại từ đầu" : "Thử lại lịch sử"}
             </button>
           </div>
         )}

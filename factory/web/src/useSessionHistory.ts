@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import type { Attempt, AttemptPage } from "./types";
 
 type Operation = "refresh" | "more";
@@ -9,7 +9,7 @@ type History = {
   nextCursor: string | null;
   loaded: boolean;
   pending: Operation | null;
-  error: { message: string; operation: Operation } | null;
+  error: { message: string; operation: Operation; expired: boolean } | null;
 };
 const empty: History = {
   at: null,
@@ -128,11 +128,16 @@ export function useSessionHistory(
       } catch (error) {
         // Commit the whole refresh together; failed later pages retain the
         // previous rows and cursor, so retry cannot leave a gap in history.
+        const expired = error instanceof ApiError && error.status === 422;
         if (alive)
           publish({
-            ...previous,
+            ...(expired ? empty : previous),
             pending: null,
-            error: { message: String(error), operation },
+            error: {
+              message: String(error),
+              operation: expired ? "refresh" : operation,
+              expired,
+            },
           });
       } finally {
         busy = false;

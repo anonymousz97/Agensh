@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { api, ApiError } from "./api";
 import { Empty } from "./components";
 import { ProjectForm } from "./forms";
@@ -100,13 +100,16 @@ function Dashboard({
     if (gitTarget()) location.hash = "/git";
     setSelected(id);
   }
+  const generation = useRef(0);
   const reload = useCallback(async () => {
+    const current = ++generation.current;
     try {
       const [p, s, me] = await Promise.all([
         api<Project[]>("/projects"),
         api<System>("/system"),
         api<Identity>("/me"),
       ]);
+      if (current !== generation.current) return;
       if (me.username !== identity || me.role !== account.role) {
         setAccount(me);
         return;
@@ -118,6 +121,7 @@ function Dashboard({
       );
       setError("");
     } catch (error) {
+      if (current !== generation.current) return;
       if (error instanceof ApiError && error.status === 401) setAccount(null);
       else setError(String(error));
     }
@@ -133,9 +137,18 @@ function Dashboard({
   }, [projects]);
   useEffect(() => {
     if (!identity) return;
-    reload();
-    const interval = setInterval(reload, 5000);
-    return () => clearInterval(interval);
+    let active = true,
+      timer = 0;
+    async function poll() {
+      await reload();
+      if (active) timer = window.setTimeout(poll, 5000);
+    }
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      generation.current++;
+    };
   }, [identity, reload]);
   const project = projects.find((p) => p.id === selected);
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];

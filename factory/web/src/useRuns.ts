@@ -14,6 +14,7 @@ export function useRuns(projectId: string) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadingMore, setMore] = useState(false);
   const version = useRef(0);
+  const [reset, resnapshot] = useState(0);
   const paged = useRef(false);
   useEffect(() => {
     sessionStorage.setItem(key, selected);
@@ -42,18 +43,23 @@ export function useRuns(projectId: string) {
     }
   }, [root, selected]);
   useEffect(() => {
-    void refresh();
-    const timer = setInterval(
-      () => {
-        if (!document.hidden) void refresh();
-      },
-      4100 + Math.random() * 400,
-    );
+    let active = true,
+      timer = 0;
+    async function poll(initial = false) {
+      if (initial || !document.hidden) await refresh();
+      if (active)
+        timer = window.setTimeout(
+          () => void poll(),
+          4100 + Math.random() * 400,
+        );
+    }
+    void poll(true);
     return () => {
-      clearInterval(timer);
+      active = false;
+      clearTimeout(timer);
       version.current++;
     };
-  }, [refresh]);
+  }, [refresh, reset]);
   async function loadMore() {
     if (!cursor || loadingMore) return;
     setMore(true);
@@ -66,7 +72,12 @@ export function useRuns(projectId: string) {
       setCursor(page.next_cursor);
       setError("");
     } catch (err) {
-      setError(String(err));
+      if (err instanceof ApiError && err.status === 422) {
+        // Keep the selected run. Its detail is resolved alongside the first page.
+        paged.current = false;
+        setCursor(null);
+        resnapshot((previous) => previous + 1);
+      } else setError(String(err));
     } finally {
       setMore(false);
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useObserved } from "./useObserved";
 import { api } from "./api";
 import { BudgetDecision, ReservationFields } from "./BudgetPanel";
 import { Badge, date, labels, Modal, number, short } from "./components";
@@ -33,43 +34,36 @@ export function RunBar({
     [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [grant, setGrant] = useState<RunRecord | null>(null);
-  const [command, setCommand] = useState<Command | null>(null);
+  const [tick, next] = useState(0);
   const run = runs.find((r) => r.id === selected);
+  const commands = useObserved<Command[]>(
+    selected
+      ? "/projects/" + project.id + "/runs/" + selected + "/commands"
+      : "",
+    tick,
+  );
+  const command = commands.data?.[0];
   useEffect(() => {
-    let current = true;
-    setCommand(null);
     setError("");
     setGrant(null);
     if (!selected) return;
-    async function load() {
-      try {
-        const values = await api<Command[]>(
-          `/projects/${project.id}/runs/${selected}/commands`,
-        );
-        if (current) setCommand(values[0] ?? null);
-      } catch (error) {
-        if (current) setError(String(error));
-      }
-    }
-    load();
-    const id = setInterval(load, 2500);
-    return () => {
-      current = false;
-      clearInterval(id);
-    };
+    const id = setInterval(() => {
+      if (!document.hidden) next((n) => n + 1);
+    }, 2500);
+    return () => clearInterval(id);
   }, [selected, project.id]);
   async function control(action: string) {
     if (!run || busy) return;
     setBusy(true);
     setError("");
     try {
-      setCommand(
+      commands.reload([
         await api<Command>(`/projects/${project.id}/runs/${run.id}/commands`, {
           action,
           version: run.version,
           idempotency_key: crypto.randomUUID(),
         }),
-      );
+      ]);
       await refresh();
     } catch (error) {
       setError(String(error));
@@ -84,6 +78,7 @@ export function RunBar({
           Project Run
           <select
             aria-label="Project Run"
+            disabled={busy}
             value={selected}
             onChange={(e) => select(e.target.value)}
           >
@@ -192,9 +187,9 @@ export function RunBar({
           )}
         </>
       )}
-      {error && (
+      {(error || commands.error) && (
         <p className="error" role="alert">
-          {error}
+          {error || commands.error}
         </p>
       )}
       {grant && (

@@ -334,3 +334,40 @@ test("Sessions fences delayed old run refresh and old project load-more, resets 
     page.getByText(/Đã tải 130 attempts trong phạm vi dự án/),
   ).toBeVisible();
 });
+
+test("a retired attempt cursor can rebuild history in the selected run", async ({
+  page,
+}) => {
+  const fixture = await setup(page);
+  const path = "**/api/projects/" + fixture.project_id + "/attempts/page?*";
+  const first = await ids(page);
+  let expired = true;
+  await page.route(path, (route) => {
+    if (expired && new URL(route.request().url()).searchParams.has("cursor")) {
+      expired = false;
+      return route.fulfill({
+        status: 422,
+        json: { detail: "Invalid attempt page cursor" },
+      });
+    }
+    return route.continue();
+  });
+  await more(page).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Invalid attempt page cursor",
+  );
+  await page
+    .getByRole("button", { name: "Đọc lại từ đầu" })
+    .click({ timeout: 3000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(50);
+  expect(await ids(page)).toEqual(first);
+  await more(page).click();
+  await expect(rows(page)).toHaveCount(100);
+  expect(await ids(page)).toEqual(
+    (await expectedIds(page, fixture)).slice(0, 100),
+  );
+  await expect(
+    page.getByRole("combobox", { name: "Project Run", exact: true }),
+  ).toHaveValue(fixture.run_id);
+});
