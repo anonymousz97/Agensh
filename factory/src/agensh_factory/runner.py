@@ -17,6 +17,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
+from . import maintenance
 from .assignment import identity, instructions
 from .budget import interrupt_if_exhausted
 from .capacity import Processes
@@ -70,6 +71,7 @@ class Runner:
 
     def recover(self):
         with write(self.sessions) as db:
+            maintenance.writable(db)
             list(db.scalars(select(Project).order_by(Project.id).with_for_update()))
             for row in db.scalars(select(Attempt).where(Attempt.status == "running")):
                 fence(db, row, "Runner restarted; inspect archived process state before retry")
@@ -80,6 +82,8 @@ class Runner:
 
     def tick(self, *, controls=True):
         if controls:
+            with self.sessions() as db:
+                maintenance.writable(db)
             self.controls()
             check_next(self.sessions, self.settings)
         queued = None
@@ -96,6 +100,7 @@ class Runner:
         observation = self.processes.observe()
         with write(self.sessions) as db:
             state = db.execute(select(Control).where(Control.id == 1).with_for_update()).scalar_one()
+            maintenance.writable(db)
             state.runner_heartbeat = time.time()
             if observation is not None:
                 db.merge(observation)
@@ -477,7 +482,7 @@ class Runner:
 
     def run(self):
         lockfile = self.settings.data / "runner.lock"
-        with lockfile.open("w") as lock:
+        with maintenance.access(self.settings), lockfile.open("w") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:

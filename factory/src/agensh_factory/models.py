@@ -380,6 +380,7 @@ class Control(Base):
     paused: Mapped[bool] = mapped_column(Boolean, default=False)
     token_limit: Mapped[int] = mapped_column(Integer, default=0)
     runner_heartbeat: Mapped[float | None] = mapped_column(Double)
+    restore_id: Mapped[str | None] = mapped_column(String(32))
 
 
 def serialize(row):

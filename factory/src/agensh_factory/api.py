@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import approval, claims
+from . import approval, claims, maintenance
 from .attempt_pages import attempt_page
 from .auth import COOKIE, MAX_AGE, Auth
 from .config import Settings
@@ -60,8 +60,11 @@ def create_app(settings: Settings | None = None):
 
     @asynccontextmanager
     async def lifespan(app):
-        yield
-        engine.dispose()
+        with maintenance.access(settings):
+            try:
+                yield
+            finally:
+                engine.dispose()
 
     app = FastAPI(title="SWE-Agent-Factory", version="0.2.0", lifespan=lifespan)
     app.state.sessions, app.state.settings = sessions, settings
@@ -111,7 +114,10 @@ def create_app(settings: Settings | None = None):
     DB = Depends(database, scope="function")
 
     def authenticated(request: Request, db=DB):
-        return authorize(db, request, settings, auth.require(db, request))
+        user = authorize(db, request, settings, auth.require(db, request))
+        if request.method not in ("GET", "HEAD"):
+            maintenance.writable(db)
+        return user
 
     USER = Depends(authenticated)
     from .budget_api import register_budget_routes

@@ -1411,6 +1411,55 @@ có command pending và run đã kết thúc.
 test suite, operations documentation.
 **Scope:** M.
 
+#### [x] F40a — Chế độ bảo trì trên một host
+
+Khóa chia sẻ cho API và worker. Khóa độc quyền cho backup, restore và
+retention. Lưu ID đợt restore ở DB để chặn worker và các lệnh thay đổi
+cho tới khi chủ hệ thống hoàn thành đối soát. Hiện cảnh báo trên UI.
+
+##### [x] F40a1 — Khóa và trạng thái DB
+
+Kiểm tra tình huống dịch vụ còn sống, nhả khóa sau crash và từ chối ghi khi
+đang đối soát một đợt khôi phục.
+
+##### [x] F40a2 — Hiển thị và công cụ quản trị
+
+Giải thích trạng thái read-only trong shell. Không cho CLI sửa trạng thái
+hoặc nâng cấp trong lúc tiến trình bảo trì khác đang thay dữ liệu.
+
+2026-12-23, 26 cases API, migration và restart cùng 6 maintenance cases
+qua trên SQLite/MySQL. Khóa từ chối khởi động song song và ngăn CLI ghi
+khi restore đang chờ. Build và 5 kịch bản UI qua, gồm chế độ chỉ đọc.
+
+#### [ ] F40b — Bản sao có thể chuyển máy
+
+Xuất hàng DB theo bảng, kèm Git bundles đầy đủ, kích thước và SHA-256.
+Giữ mapping, bằng chứng đã lọc và giá. Loại bỏ browser session, mật khẩu,
+credentials, raw trajectory, đường dẫn worker và dữ liệu tạm. Phát hiện
+archive thiếu, bị sửa hoặc không cùng schema.
+
+#### [ ] F40c — Restore và đối soát
+
+Chỉ nhập vào đích sạch. Xác minh Git, giữ audit và mapping, vô hiệu hóa
+credential cũ. Lưu dấu lệnh pending, chặn side effect trước khi xác nhận
+máy cũ đã dừng và đối soát publication. Không tự replay khi mở lại.
+
+##### [ ] F40c1 — Áp dụng trạng thái an toàn
+
+Các chuyển đổi DB và đối soát có audit. Thử task đã xong, chưa chạy, đang
+chạy hoặc chờ merge cùng dữ liệu từ máy cũ.
+
+##### [ ] F40c2 — Restore thực tế trên hai DB
+
+Cài đặt bundle, dữ liệu, validation và CLI. Đo lại trường hợp corrupt và
+cross-database. Diễn tập từ snapshot của chính dự án.
+
+#### [ ] F40d — Dọn dữ liệu đã hết hạn
+
+Dry-run theo project và tuổi. Chỉ xóa tệp đã biết khi người vận hành
+chọn apply, có audit. Giữ run đang hoạt động, checkout chưa bàn giao,
+mirror, receipt và evidence. Kiểm tra đường dẫn lạ, symlink, chạy lại.
+
 ### [ ] F41 — Compose packaging và operator runbook
 
 **Mô tả:** Đóng gói API/web/DB/runner, secret references, upgrade/migrations và
