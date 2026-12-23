@@ -192,7 +192,12 @@ class Conflict(Base):
 
 class Usage(Base):
     __tablename__ = "usage"
-    __table_args__ = (UniqueConstraint("project_id", "source_key"),)
+    __table_args__ = (
+        UniqueConstraint("project_id", "source_key"),
+        Index("ix_usage_project_time", "project_id", "created_at", "id"),
+        Index("ix_usage_project_run_time", "project_id", "run_id", "created_at", "id"),
+        Index("ix_usage_feed", "project_id", "source_id"),
+    )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
     attempt_id: Mapped[str | None] = mapped_column(String(32), index=True)
@@ -203,8 +208,32 @@ class Usage(Base):
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     cached_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_creation_tokens: Mapped[int | None] = mapped_column(Integer)
+    reasoning_tokens: Mapped[int | None] = mapped_column(Integer)
+    source_id: Mapped[str | None] = mapped_column(String(100))
+    source_position: Mapped[int | None] = mapped_column(BigInteger)
+    request_id: Mapped[str | None] = mapped_column(String(100))
+    generation: Mapped[str | None] = mapped_column(String(100))
+    provider: Mapped[str | None] = mapped_column(String(64))
+    raw_usage: Mapped[dict | None] = mapped_column(JSON)
     final_evaluation: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+
+class UsageFeed(Base):
+    __tablename__ = "usage_feeds"
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    source_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    identity: Mapped[str | None] = mapped_column(String(100))
+    offset: Mapped[int] = mapped_column(BigInteger, default=0)
+    line: Mapped[int] = mapped_column(BigInteger, default=0)
+    guard: Mapped[str | None] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(24), default="unavailable")
+    observed_at: Mapped[float] = mapped_column(Double, default=time.time)
+    snapshot: Mapped[dict | None] = mapped_column(JSON)
+    attempt_id: Mapped[str | None] = mapped_column(String(32))
+    generation: Mapped[str | None] = mapped_column(String(100))
+    run_id: Mapped[str | None] = mapped_column(String(32))
 
 
 class Control(Base):

@@ -530,6 +530,20 @@ counter reset, partial JSONL và ledger unavailable.
 test suite.
 **Scope:** M.
 
+#### [x] F31a — Usage theo vị trí nguồn
+
+Migration giữ provider, generation, vị trí, bộ đếm chuẩn hóa cho từng dòng,
+cursor transaction theo file và snapshot đối chiếu. Kiểm tra truncate, dòng
+thiếu, reload và final-evaluation. Snapshot không dùng làm dòng chi phí thứ hai.
+2026-12-23, 31 cases qua trên SQLite/MySQL gồm `test_usage_ingestion.py`,
+`test_git_and_usage.py`, `test_acp_integration.py` và upgrade/downgrade. Dữ liệu
+3 API đã chuẩn hóa khớp 57 token nhóm và 19 token đánh giá cuối.
+
+#### F31b — Tổng hợp, coverage và replay
+
+Query theo cửa sổ, bucket, nhóm và tình trạng nguồn cùng F33. Kiểm tra nguồn
+không sẵn sàng, khoảng trống, counter reset và provider không có usage.
+
 ### [ ] F32 — Usage attribution theo attempt/session
 
 **Mô tả:** Truyền correlation từ assignment qua runtime đến proxy bằng mapping
@@ -542,6 +556,12 @@ late response sau rotate và format ledger cũ; proxy regression smoke.
 **Files dự kiến:** proxy metering adapter, `core/proxy/usage_meter.py`,
 `core/proxy/model_proxy.py`, runtime correlation mapping, test suite.
 **Scope:** M.
+
+#### F32a — Ánh xạ server
+
+Một proxy riêng cho mỗi generation khi bật factory mode, request ID từ máy
+chủ. Giữ format mặc định. CLI và runner xác minh ràng buộc giữa file, project,
+run và attempt. Trường tùy ý trong payload không cấp quyền thay đổi attribution.
 
 ### [ ] F33 — Tab Token burn
 

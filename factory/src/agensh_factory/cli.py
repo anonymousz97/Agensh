@@ -2,6 +2,7 @@
 
 import argparse
 import getpass
+import json
 import os
 import signal
 from pathlib import Path
@@ -35,6 +36,7 @@ def main():
     ledger.add_argument("project_id")
     ledger.add_argument("path", type=Path)
     ledger.add_argument("--source-id", required=True)
+    ledger.add_argument("--snapshot", type=Path, help="Optional server-saved /usage JSON for reconciliation")
     args = parser.parse_args()
     if args.action == "init":
         password = os.environ.get("FACTORY_INIT_PASSWORD") or getpass.getpass(
@@ -84,14 +86,32 @@ def main():
             signal.signal(sig, lambda *_: runner.stopping.set())
         runner.run()
     elif args.action == "import-usage":
-        from .domain import get_project
+        from .ledger import observe_snapshot
+        from .models import UsageFeed
         from .telemetry import import_ledger
 
         engine, sessions = connect(settings.database_url)
-        with sessions.begin() as db:
-            get_project(db, args.project_id)
-            print(f"Imported {import_ledger(db, args.project_id, args.path, args.source_id)} new records")
-        engine.dispose()
+        added = 0
+        try:
+            for _ in range(1000):
+                with sessions.begin() as db:
+                    added += import_ledger(db, args.project_id, args.path, args.source_id)
+                    feed = db.get(UsageFeed, (args.project_id, args.source_id))
+                    if feed.state != "catching_up":
+                        break
+            if args.snapshot:
+                if args.snapshot.stat().st_size > 1024 * 1024:
+                    raise ValueError("Snapshot too large")
+                with sessions.begin() as db:
+                    snapshot = observe_snapshot(
+                        db, args.project_id, args.source_id, json.loads(args.snapshot.read_text())
+                    )
+                    print("Snapshot reconciliation", snapshot["state"])
+            print(f"Imported {added} new records. Source {feed.state} at byte {feed.offset}")
+            if feed.state not in ("ready", "partial"):
+                parser.error("Inspect ledger availability or bind a fresh ID after rotation")
+        finally:
+            engine.dispose()
     elif args.action in ("recover", "export"):
         from .domain import get_project
         from .gitops import git, mirror_path
