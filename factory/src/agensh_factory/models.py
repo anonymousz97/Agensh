@@ -58,6 +58,10 @@ class Project(Base):
 
 class Task(Base):
     __tablename__ = "tasks"
+    __table_args__ = (
+        Index("ix_tasks_project_created_id", "project_id", "created_at", "id"),
+        Index("ix_tasks_project_status_created_id", "project_id", "status", "created_at", "id"),
+    )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
     title: Mapped[str] = mapped_column(String(200))
@@ -73,6 +77,7 @@ class Task(Base):
 
 class Run(Base):
     __tablename__ = "runs"
+    __table_args__ = (Index("ix_runs_project_created_id", "project_id", "created_at", "id"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -118,6 +123,7 @@ class Attempt(Base):
         UniqueConstraint("slot", name="uq_attempts_active_slot"),
         # Reverse index scans support created_at DESC, id DESC after the equality prefix.
         Index("ix_attempts_project_created_id", "project_id", "created_at", "id"),
+        Index("ix_attempts_task_created_id", "task_id", "created_at", "id"),
         Index("ix_attempts_project_run_created_id", "project_id", "run_id", "created_at", "id"),
     )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
@@ -155,7 +161,10 @@ class Attempt(Base):
 
 class Event(Base):
     __tablename__ = "events"
-    __table_args__ = (UniqueConstraint("project_id", "source_key"),)
+    __table_args__ = (
+        UniqueConstraint("project_id", "source_key"),
+        Index("ix_events_project_created_id", "project_id", "created_at", "id"),
+    )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
     attempt_id: Mapped[str | None] = mapped_column(String(32), index=True)

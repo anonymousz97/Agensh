@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import and_, func, or_, select
 
-from .domain import get_project
+from .domain import get_project, get_task
 from .models import Attempt, Event, Run, Task, Usage, present
 from .runs import scoped_run
 
@@ -48,14 +48,72 @@ def _run_totals(db, project_id, items):
         item["used_tokens"] = totals.get(item["id"], 0)
 
 
+def _deliveries(db, project_id, items):
+    # A task's latest attempt and dependencies can be much older than the first
+    # page. Use one index lookup per task in SQL without issuing N HTTP/DB calls.
+    latest = (
+        select(Attempt.id)
+        .where(
+            Attempt.task_id == Task.id,
+            Attempt.project_id == project_id,
+        )
+        .order_by(Attempt.created_at.desc(), Attempt.id.desc())
+        .limit(1)
+        .correlate(Task)
+        .scalar_subquery()
+    )
+    ids = [
+        key
+        for key in db.scalars(
+            select(latest)
+            .select_from(Task)
+            .where(Task.id.in_([item["id"] for item in items]), Task.project_id == project_id)
+        )
+        if key
+    ]
+    deliveries = (
+        {
+            row.task_id: present(db, row)
+            for row in db.scalars(
+                select(Attempt).where(Attempt.id.in_(ids), Attempt.project_id == project_id)
+            )
+        }
+        if ids
+        else {}
+    )
+    dependencies = {key for item in items for key in item["dependencies"]}
+    complete = (
+        set(
+            db.scalars(
+                select(Task.id).where(
+                    Task.project_id == project_id, Task.status == "done", Task.id.in_(dependencies)
+                )
+            )
+        )
+        if dependencies
+        else set()
+    )
+    for item in items:
+        item["delivery"] = deliveries.get(item["id"])
+        item["blocked_by"] = [key for key in item["dependencies"] if key not in complete]
+
+
 def register_history_routes(app, DB, USER, settings):
     router = APIRouter(prefix="/api/projects/{project_id}", tags=["history"])
 
-    def page(db, model, project_id, limit, cursor, *, status=None, run_id=None):
+    def page(
+        db, model, project_id, limit, cursor, *, status=None, run_id=None, search=None, with_delivery=False
+    ):
         get_project(db, project_id)
         query = select(model).where(model.project_id == project_id)
         if status is not None:
             query = query.where(Task.status == status)
+        if search:
+            query = query.where(
+                or_(
+                    Task.title.icontains(search, autoescape=True), Task.id.startswith(search, autoescape=True)
+                )
+            )
         if run_id is not None:
             scoped_run(db, project_id, run_id)
             attempts = select(Attempt.id).where(Attempt.project_id == project_id, Attempt.run_id == run_id)
@@ -64,7 +122,7 @@ def register_history_routes(app, DB, USER, settings):
             )
 
         # Bind the signature to the full scope while allowing a different limit on continuation.
-        salt = json.dumps(["factory-history-v1", model.__tablename__, project_id, status, run_id])
+        salt = json.dumps(["factory-history-v1", model.__tablename__, project_id, status, run_id, search])
         signer = URLSafeSerializer(settings.signing_key, salt=salt)
         if cursor is not None:
             created_at, row_id = _boundary(signer, cursor)
@@ -80,18 +138,24 @@ def register_history_routes(app, DB, USER, settings):
         items = [present(db, row) for row in rows]
         if model is Run and items:
             _run_totals(db, project_id, items)
+        if model is Task and with_delivery and items:
+            _deliveries(db, project_id, items)
         return {"items": items, "next_cursor": next_cursor}
 
     @router.get("/tasks/page")
     def paginated_tasks(
         project_id: str,
         status: str | None = Query(default=None, min_length=1, max_length=20),
+        search: str | None = Query(default=None, min_length=1, max_length=200),
+        with_delivery: bool = False,
         limit: Limit = 50,
         cursor: Cursor = None,
         db=DB,
         user=USER,
     ):
-        return page(db, Task, project_id, limit, cursor, status=status)
+        return page(
+            db, Task, project_id, limit, cursor, status=status, search=search, with_delivery=with_delivery
+        )
 
     @router.get("/runs/page")
     def paginated_runs(project_id: str, limit: Limit = 50, cursor: Cursor = None, db=DB, user=USER):
@@ -107,5 +171,34 @@ def register_history_routes(app, DB, USER, settings):
         user=USER,
     ):
         return page(db, Event, project_id, limit, cursor, run_id=run_id)
+
+    @router.get("/tasks/{task_id}")
+    def task_detail(project_id: str, task_id: str, db=DB, user=USER):
+        row = present(db, get_task(db, project_id, task_id))
+        _deliveries(db, project_id, [row])
+        return row
+
+    @router.get("/runs/{run_id}")
+    def selected_run(project_id: str, run_id: str, db=DB, user=USER):
+        item = present(db, scoped_run(db, project_id, run_id))
+        _run_totals(db, project_id, [item])
+        return item
+
+    @router.get("/attempts/live")
+    def live_attempts(
+        project_id: str,
+        ids: Annotated[list[str], Query(min_length=1, max_length=100)],
+        run_id: str | None = None,
+        db=DB,
+        user=USER,
+    ):
+        get_project(db, project_id)
+        if any(len(value) != 32 for value in ids):
+            raise HTTPException(422, "Invalid attempt IDs")
+        query = select(Attempt).where(Attempt.project_id == project_id, Attempt.id.in_(ids))
+        if run_id is not None:
+            scoped_run(db, project_id, run_id)
+            query = query.where(Attempt.run_id == run_id)
+        return [present(db, row) for row in db.scalars(query)]
 
     app.include_router(router)

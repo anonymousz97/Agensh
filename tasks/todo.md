@@ -657,10 +657,12 @@ Xem [bằng chứng và mức vượt hạn mềm](../docs/factory-self-developm
 Chỉ gọi các truy vấn liên quan, tránh quét lại toàn bộ lịch sử mỗi lần làm mới.
 Đo độ trễ với nhiều operator và xác nhận khi đổi project, run hoặc tab.
 
-#### F37d1 — Index và truy vấn bổ sung
+#### [x] F37d1 — Index và truy vấn bổ sung
 
 Bổ sung index theo project, trạng thái và phiên bản, tải attempt mới nhất và
 dependencies theo trang task, query theo ID cho lượt còn sống và run được chọn.
+2026-12-23, 42 cases SQLite/MySQL qua gồm `test_updates`, `test_history`,
+`test_attempt_pages` và migration ngược tới 0001 rồi trở lại head.
 
 #### F37d2 — Polling và phân trang trình duyệt
 
