@@ -14,6 +14,7 @@ from .sources import source_git, source_head
 
 class SyncRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    run_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     base_sha: str = Field(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
     source_sha: str = Field(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
     idempotency_key: str = Field(min_length=8, max_length=100)
@@ -44,7 +45,11 @@ def request_sync(db, settings, project_id, payload, actor):
         select(Attempt).where(Attempt.project_id == project.id, Attempt.sync_key == payload.idempotency_key)
     )
     if previous:
-        if (previous.source_sha, previous.base_sha) != (payload.source_sha, payload.base_sha):
+        if (previous.source_sha, previous.base_sha, previous.run_id) != (
+            payload.source_sha,
+            payload.base_sha,
+            payload.run_id,
+        ):
             raise Rejected("Sync key already used with a different revision")
         return previous
     current = revisions(settings, project)
@@ -70,7 +75,9 @@ def request_sync(db, settings, project_id, payload, actor):
     )
     db.add(task)
     db.flush()
-    attempt = enqueue(db, project_id, task.id, task.version, "sync", payload.idempotency_key, actor)
+    attempt = enqueue(
+        db, project_id, task.id, task.version, "sync", payload.idempotency_key, actor, payload.run_id
+    )
     attempt.source_sha, attempt.base_sha, attempt.sync_key = (
         payload.source_sha,
         payload.base_sha,

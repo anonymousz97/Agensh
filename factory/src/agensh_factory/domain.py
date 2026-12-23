@@ -71,10 +71,15 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
         from .runs import scoped_run
 
         run = scoped_run(db, project_id, run_id, lock=True)
-        if run.runtime != runtime:
+        if run.runtime != runtime and runtime != "sync":
             raise Rejected("Dispatch runtime must match the immutable run configuration")
         if run.state in ("stopped", "stopping", "failed", "blocked") or run.desired_state == "stopped":
             raise Rejected("Run is not accepting work")
+    if project.require_pr and (not run or run.delivery != "gitea"):
+        raise Rejected("Project policy requires a Gitea PR run")
+    if run and run.delivery == "gitea" and runtime == "checks":
+        raise Rejected("A PR requires a worker change or a source sync")
+
     from .budget import Budgets, allocation
 
     Budgets(db).ensure_open(allocation(db, project_id), run, runtime)

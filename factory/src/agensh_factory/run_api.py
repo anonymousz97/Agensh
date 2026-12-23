@@ -17,7 +17,7 @@ class RunInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     runtime: Literal["checks", "codex", "agensh"] = "agensh"
     harness: Literal["codex"] = "codex"
-    delivery: Literal["local"] = "local"
+    delivery: Literal["local", "gitea"] = "local"
     grace_seconds: int = Field(default=60, ge=0, le=3600)
     workers: int = Field(default=1, ge=1, le=32)
     timeout: int = Field(default=300, ge=1, le=86400)
@@ -58,6 +58,8 @@ def register_run_routes(app, DB, USER, settings):
     @router.post("", status_code=201)
     def create_run(project_id: str, payload: RunInput, db=DB, user=USER):
         project = get_project(db, project_id)
+        if project.require_pr and payload.delivery != "gitea":
+            raise Rejected("Project policy requires a Gitea PR run")
         if payload.workers > settings.max_workers:
             raise Rejected("Run workers exceed configured host capacity")
         if not project.checks:

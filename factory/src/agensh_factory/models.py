@@ -52,6 +52,7 @@ class Project(Base):
     name: Mapped[str] = mapped_column(String(120))
     repository: Mapped[str] = mapped_column(Text)
     base_branch: Mapped[str] = mapped_column(String(200), default="main")
+    require_pr: Mapped[bool] = mapped_column(Boolean, default=False)
     checks: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
 
@@ -201,6 +202,35 @@ class SessionTurn(Base):
     ended_at: Mapped[float | None] = mapped_column(Double)
     stop: Mapped[str | None] = mapped_column(String(120))
     tool_calls: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Delivery(Base):
+    __tablename__ = "deliveries"
+    __table_args__ = (
+        UniqueConstraint("locked_project", name="uq_delivery_active_integration"),
+        UniqueConstraint("run_id", "pull", name="uq_delivery_pull"),
+        Index("ix_delivery_queue", "state", "updated_at"),
+        Index("ix_delivery_project", "project_id", "updated_at"),
+    )
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"))
+    generation: Mapped[str] = mapped_column(String(100))
+    base_sha: Mapped[str] = mapped_column(String(64))
+    head_sha: Mapped[str] = mapped_column(String(64))
+    issue: Mapped[int | None] = mapped_column(Integer)
+    pull: Mapped[int | None] = mapped_column(Integer)
+    protected_paths: Mapped[list] = mapped_column(JSON, default=list)
+    base_checks: Mapped[list] = mapped_column(JSON, default=list)
+    state: Mapped[str] = mapped_column(String(24))
+    decision: Mapped[dict | None] = mapped_column(JSON)
+    receipt: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    locked_project: Mapped[str | None] = mapped_column(String(32))
+    lease_id: Mapped[str | None] = mapped_column(String(32))
+    lease_until: Mapped[float | None] = mapped_column(Double)
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+    updated_at: Mapped[float] = mapped_column(Double, default=time.time, onupdate=time.time)
 
 
 class Event(Base):

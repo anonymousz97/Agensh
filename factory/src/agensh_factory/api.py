@@ -28,7 +28,7 @@ from .gitops import (
     resolve,
     safe_check,
 )
-from .models import Attempt, Conflict, Event, Membership, Project, Task, present
+from .models import Attempt, Conflict, Event, Membership, Project, Run, Task, present
 from .permissions import authorize, project_view, register_permissions, visible_projects
 from .schemas import (
     ConflictInput,
@@ -343,6 +343,8 @@ def create_app(settings: Settings | None = None):
         row = attempt_for(db, project_id, attempt_id)
         if row.status != "review" or row.head_sha != payload.head_sha:
             raise Rejected("Attempt is not reviewable at this revision")
+        if project.require_pr or (row.run_id and db.get(Run, row.run_id).delivery == "gitea"):
+            raise Rejected("Gitea PR delivery requires an independent approval")
         if row.runtime == "sync":
             if source_head(settings, project) != row.source_sha:
                 raise Rejected("Source branch changed. Reject this revision and request a fresh sync")

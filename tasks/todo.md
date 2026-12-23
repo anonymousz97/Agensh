@@ -534,10 +534,25 @@ và head thay đổi giữa đọc check và accept.
 accept API, test suite.
 **Scope:** M.
 
-#### [ ] F21a — Projection và giao nhận
+#### [x] F21a — Projection và giao nhận
 
 Tạo issue và PR ở forge của run, kiểm chứng trạng thái check của hai SHA,
 liên kết attempt với revision và lưu trạng thái delivery qua restart.
+
+#### [x] F21a.1 — Chính sách dự án và dữ liệu bàn giao
+
+Thêm delivery, khóa dự án bắt buộc PR, chặn đường giao trực tiếp và
+nghiệm thu local cho run PR. Kết nối sync vào run cụ thể.
+
+#### [x] F21a.2 — Tạo PR từ worker
+
+Lấy snapshot hai SHA, chạy CI và phản ánh trạng thái ra issue/PR.
+Kiểm tra nhánh sync cả khi kiểm thử thất bại.
+
+2026-12-23, migration 0014, 32 cases control plane, migration và source
+trên SQLite/MySQL. Hai cases delivery có Docker thật qua SQLite. Hai lần
+sync tạo PR riêng, một lần fail, một lần chờ duyệt. Không đổi base và
+không tự đóng issue hoặc task.
 
 #### [ ] F21b — Quyền duyệt và API
 

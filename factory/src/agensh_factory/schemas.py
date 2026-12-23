@@ -14,6 +14,7 @@ class ProjectInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=120)
     repository: str = Field(min_length=1, max_length=2000)
+    require_pr: bool = False
     base_branch: str = Field(default="main", min_length=1, max_length=200)
     checks: list[list[str]] = Field(default_factory=list, max_length=20)
 
@@ -59,6 +60,14 @@ class Dispatch(BaseModel):
 class Review(BaseModel):
     head_sha: str = Field(pattern=r"^[0-9a-f]{40,64}$")
     reason: str = Field(min_length=5, max_length=2000)
+    confirm_protected: bool = False
+
+    @field_validator("reason")
+    @classmethod
+    def evidence(cls, value):
+        if len(value.strip()) < 5:
+            raise ValueError("Provide a review reason")
+        return value.strip()
 
 
 class ConflictInput(BaseModel):

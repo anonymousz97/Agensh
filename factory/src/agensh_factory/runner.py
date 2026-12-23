@@ -322,6 +322,12 @@ class Runner:
             if git(path, "status", "--porcelain"):
                 git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
             head = resolve(path, "HEAD")
+            if run and run.delivery == "gitea":
+                from .delivery import stage
+
+                phase = "delivery"
+                stage(self, run, row, project, task, path, base, head, branch)
+                return
             checks = []
             for index, check in enumerate(run.checks if run else project.checks):
                 phase = f"check-{index}"
@@ -379,6 +385,13 @@ class Runner:
                     else redact(error)
                 )
                 active.error = f"{phase}: {message}"
+                if phase == "delivery":
+                    from .models import Delivery
+
+                    delivery = db.get(Delivery, active.id)
+                    if delivery:
+                        delivery.state = "unknown" if isinstance(error, Unconfirmed) else "blocked"
+                        delivery.error = active.error
                 if isinstance(error, Unconfirmed):
                     fence(db, active, active.error, phase)
                 else:
