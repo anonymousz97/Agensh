@@ -95,7 +95,27 @@ export type RunRecord = {
   started_at: number | null;
   heartbeat_at: number | null;
   reason: string | null;
-  preflight: { transport: string; harness_version?: string } | null;
+  delivery: "local" | "gitea";
+  grace_seconds: number;
+  grace_until: number | null;
+  checkpoint: { phase: string; at: number; version: number } | null;
+  preflight: {
+    ok?: boolean;
+    transport?: string;
+    harness_version?: string;
+    checks?: number;
+    source_sha?: string;
+    mirror_sha?: string;
+    at?: number;
+    disk_free_bytes?: number;
+    docker?: {
+      cpus: number;
+      memory_bytes: number;
+      version: string;
+      compose_version: string;
+    };
+    gitea?: { version: string };
+  } | null;
 };
 export type System = {
   runner_online: boolean;

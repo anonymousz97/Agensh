@@ -37,6 +37,14 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
     .getByRole("button", { name: "Tạo run", exact: true })
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByRole("button", { name: "Kiểm tra trước khi chạy" }).click();
+  await expect(page.getByText("Sẵn sàng khởi động")).toBeVisible({
+    timeout: 15000,
+  });
+  await page.getByText("Sẵn sàng khởi động").click();
+  await expect(
+    page.getByText("1 lệnh nghiệm thu", { exact: false }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Start run", exact: true }).click();
   await expect(page.locator(".run-facts .badge")).toHaveText("Đang chạy", {
     timeout: 15000,

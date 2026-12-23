@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { BudgetDecision, ReservationFields } from "./BudgetPanel";
-import { Badge, date, Modal, number, short } from "./components";
+import { Badge, date, labels, Modal, number, short } from "./components";
 import type { Project, RunRecord, System } from "./types";
 
 type Command = {
@@ -38,6 +38,7 @@ export function RunBar({
   useEffect(() => {
     let current = true;
     setCommand(null);
+    setError("");
     setGrant(null);
     if (!selected) return;
     async function load() {
@@ -105,12 +106,17 @@ export function RunBar({
         {project.role !== "viewer" && run && (
           <div className="row-actions">
             {run.state === "draft" && (
+              <button disabled={busy} onClick={() => control("preflight")}>
+                Kiểm tra trước khi chạy
+              </button>
+            )}
+            {["draft", "failed"].includes(run.state) && (
               <button
                 className="primary"
                 disabled={busy}
                 onClick={() => control("start")}
               >
-                Start run
+                {run.state === "failed" ? "Thử khởi động lại" : "Start run"}
               </button>
             )}
             {["running", "starting"].includes(run.state) && (
@@ -130,7 +136,7 @@ export function RunBar({
                 Resume run
               </button>
             )}
-            {!["stopped", "stopping", "failed"].includes(run.state) && (
+            {!["stopped", "stopping"].includes(run.state) && (
               <button disabled={busy} onClick={() => control("stop")}>
                 Stop run
               </button>
@@ -153,7 +159,18 @@ export function RunBar({
               Budget {number(run.used_tokens)} /{" "}
               {run.token_limit ? number(run.token_limit) : "∞"}
             </span>
-            <span>Model: {run.model ?? "native default"}</span>
+            <span>
+              {run.model ?? "Model mặc định"} ·{" "}
+              {run.delivery === "gitea" ? "PR trên Gitea" : "Mirror nội bộ"}
+            </span>
+            {run.state !== run.desired_state && (
+              <span>
+                Yêu cầu {labels[run.desired_state] ?? run.desired_state}
+              </span>
+            )}
+            {run.grace_until && (
+              <span>Chờ lượt hiện tại đến {date(run.grace_until)}</span>
+            )}
           </div>
           <p className="footnote">
             Run {short(run.id)} · bắt đầu {date(run.started_at)}
@@ -161,8 +178,8 @@ export function RunBar({
             {run.preflight?.harness_version
               ? ` · ${run.preflight.harness_version}`
               : ""}
-            . Task/Git theo project; session/usage/progress theo run.
           </p>
+          <RunProbe run={run} />
           {command && (
             <p className="run-command" role="status">
               Lệnh {command.action}: <strong>{command.state}</strong>
@@ -225,6 +242,7 @@ function RunForm({
         workers: Number(f.get("workers")),
         timeout: Number(f.get("timeout")),
         duration: Number(f.get("duration")),
+        grace_seconds: Number(f.get("grace_seconds")),
         token_limit: Number(f.get("budget")),
         on_exhaustion: f.get("on_exhaustion"),
         reservation_tokens: Number(f.get("reservation_tokens")),
@@ -301,12 +319,25 @@ function RunForm({
               required
             />
           </label>
+          <label>
+            Chờ khi pause (giây)
+            <input
+              name="grace_seconds"
+              type="number"
+              min={0}
+              max={3600}
+              required
+              defaultValue={60}
+            />
+          </label>
           <ReservationFields />
         </div>
         <p className="muted">
           Run giữ bộ lệnh nghiệm thu tại lúc tạo. Thời hạn tính cả lúc tạm dừng.
-          Mức giữ chỗ lấy số lớn hơn giữa dự án và run. Lượt checks không giữ
-          token. Giới hạn mềm có thể bị vượt do request đang xử lý.
+          Khi pause, runner hủy lượt còn chạy sau thời gian chờ và giữ các việc
+          đang xếp hàng. Mức giữ chỗ lấy số lớn hơn giữa dự án và run. Lượt
+          checks không giữ token. Giới hạn mềm có thể bị vượt do request đang xử
+          lý.
         </p>
         {error && (
           <p className="error" role="alert">
@@ -318,5 +349,57 @@ function RunForm({
         </button>
       </form>
     </Modal>
+  );
+}
+
+const phases: Record<string, string> = {
+  preflight: "Kiểm tra môi trường",
+  render: "Lưu cấu hình",
+  provision: "Khởi động Gitea",
+  seed: "Đưa mã nguồn lên Gitea",
+  ready: "Đã chuẩn bị",
+  checked: "Sẵn sàng khởi động",
+  shutdown: "Đang tắt dịch vụ",
+  offline: "Đã tắt dịch vụ",
+  stop_unknown: "Chưa xác nhận đã dừng",
+  paused: "Đã lưu trạng thái tạm dừng",
+  stopped: "Đã xác nhận dừng",
+  failed: "Chuẩn bị thất bại",
+};
+function RunProbe({ run }: { run: RunRecord }) {
+  const p = run.preflight,
+    checkpoint = run.checkpoint;
+  if (!p && !checkpoint) return null;
+  const title = checkpoint?.phase ?? "";
+  return (
+    <details className="run-probe">
+      <summary>
+        {phases[title] ?? "Kết quả kiểm tra"}
+        {checkpoint && <time> · {date(checkpoint.at)}</time>}
+      </summary>
+      <div className="run-facts">
+        <span>Thời gian chờ khi pause {run.grace_seconds}s</span>
+        {p?.checks != null && <span>{p.checks} lệnh nghiệm thu</span>}
+        {p?.mirror_sha && p.source_sha && (
+          <span>
+            Mirror {short(p.mirror_sha)} · nguồn {short(p.source_sha)}
+          </span>
+        )}
+        {p?.disk_free_bytes != null && (
+          <span>
+            Ổ đĩa trống {(p.disk_free_bytes / 2 ** 30).toFixed(1)} GiB
+          </span>
+        )}
+        {p?.docker && (
+          <span>
+            Docker {p.docker.version} · Compose {p.docker.compose_version} ·{" "}
+            {p.docker.cpus} CPU · {(p.docker.memory_bytes / 2 ** 30).toFixed(1)}{" "}
+            GiB RAM
+          </span>
+        )}
+        {p?.gitea && <span>Gitea {p.gitea.version}</span>}
+        {p && p.ok === false && <strong>Chưa đạt điều kiện khởi động</strong>}
+      </div>
+    </details>
   );
 }

@@ -23,6 +23,7 @@ export const labels: Record<string, string> = {
   queued: "Trong hàng đợi",
   draft: "Chưa start",
   starting: "Đang khởi động",
+  checking: "Đang kiểm tra",
   paused: "Đã pause",
   pausing: "Đang chờ drain",
   stopped: "Đã dừng",

@@ -195,7 +195,7 @@ Lease quá hạn giữ slot để đối soát, chưa tự chạy lại.
 - [x] Task/dependency/assignment/outbox hoạt động với MySQL thật.
 - [x] Chứng minh concurrent request và restart không cấp task sai/trùng.
 
-### [ ] F10 — Runtime preflight
+### [x] F10 — Runtime preflight
 
 **Mô tả:** Kiểm tra Docker host, image/harness/version, resources, repository access,
 secret references và acceptance configuration trước khi launch.
@@ -245,7 +245,7 @@ DB. Bốn ca qua, gồm từ chối tài nguyên không đúng nhãn, đối chi
 khi chỉ mục Gitea bắt kịp, resume đúng container và dừng có xác minh.
 Chế độ PR bật trong giao diện sau khi nối các gate F19–F21.
 
-### [ ] F12 — Điều khiển lifecycle run
+### [x] F12 — Điều khiển lifecycle run
 
 **Mô tả:** API/UI start/pause/resume/stop; phân biệt desired/observed state và lưu
 checkpoint, grace deadline, stop reason; UI theo dõi command result.
@@ -268,15 +268,20 @@ hai DB. Bổ sung kiểm tra crash sau render và pause với grace bằng 0, c�
 năm cases chuẩn bị đều qua SQLite. Scope F11a và F12a cùng chuỗi trạng
 thái, migration và test nên cập nhật trong một commit.
 
-#### [ ] F12b — Run controls
+#### [x] F12b — Run controls
 
 Cấu hình chính sách bàn giao và grace. Xem preflight, trạng thái mong muốn
 và thực tế, checkpoint, lỗi và kết quả lệnh trên UI.
 
+2026-12-23, Playwright factory.spec.ts và budget.spec.ts qua. Kiểm tra
+riêng trước start, xem checkpoint và các lệnh pause/resume/stop qua sáu
+tab. Thêm case alias macOS và chống chuyển hướng dưới runs, 12 cases
+hai DB. Selector Gitea có cùng release với nghiệm thu PR ở F21.
+
 ### Checkpoint C04 — M1
 
-- [ ] Prepare/control fake stack có evidence; không bật dispatch thật khi protocol chưa xong.
-- [ ] Run state và commands sống qua restart; failure paths hiển thị đúng trên web.
+- [x] Prepare/control có evidence trên stack thật và qua fault injection.
+- [x] Run state và commands sống qua restart; failure paths hiển thị đúng trên web.
 
 ## M2 — Agent thực thi và sessions
 

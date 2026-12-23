@@ -1774,3 +1774,20 @@ th {
   font-size: 11px;
   line-height: 2;
 }
+
+.run-probe {
+  margin-top: 12px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.run-probe summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+.run-probe time {
+  font-weight: 400;
+}
+.run-probe .run-facts {
+  margin-top: 10px;
+}
