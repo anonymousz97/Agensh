@@ -89,7 +89,7 @@ def read_grant(stream, fields, session):
 
 
 def receipt(directory, row):
-    value = json.loads(read_file(directory / "receipt.json"))
+    value = json.loads(read_file(directory / "receipt.json", 64 * 1024))
     validate(value)
     if any(value.get(k) != v for k, v in identity(row).items()):
         raise ValueError("Receipt belongs to a different assignment")
@@ -132,4 +132,4 @@ def confirmed(directory, row):
         or value.get("native_session") != row.native_session
     ):
         raise Unconfirmed("No final receipt for the observed native session. Reconcile before retry")
-    return value.get("telemetry_write_failures") == 0
+    return value if value.get("telemetry_write_failures") == 0 else None

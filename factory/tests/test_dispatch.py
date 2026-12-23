@@ -91,3 +91,19 @@ def test_grant_and_completion_are_bound_to_the_native_session(envelope):
     receipt.unlink()
     with pytest.raises(Unconfirmed):
         transport.confirmed(directory, row)
+
+
+def test_summary_stays_inside_the_validated_completion(envelope):
+    row, directory = envelope
+    completed = dict(
+        identity(row),
+        state="completed",
+        native_session="native",
+        telemetry_write_failures=0,
+        summary="Đã kiểm thử🧪" * 250,
+    )
+    (directory / "receipt.json").write_text(json.dumps(completed))
+    assert transport.confirmed(directory, row)["summary"] == completed["summary"]
+    (directory / "receipt.json").write_text(json.dumps({**completed, "native_session": "other"}))
+    with pytest.raises(Unconfirmed):
+        transport.confirmed(directory, row)

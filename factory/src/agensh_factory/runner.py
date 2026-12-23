@@ -206,17 +206,24 @@ class Runner:
 
     def capture_usage(self, db, row, output):
         observed = False
+        summary = None
         for index, line in enumerate(output.read_text(errors="replace").splitlines()):
             try:
                 item = json.loads(line)
             except ValueError:
                 continue
+            if isinstance(item, dict) and item.get("type") == "item.completed":
+                message = item.get("item")
+                if isinstance(message, dict) and message.get("type") == "agent_message":
+                    summary = message.get("text")
             if isinstance(item, dict) and item.get("type") == "turn.completed":
                 observed = True
                 usage = item.get("usage") or {}
                 record(
                     db, row.project_id, f"codex:{row.id}:{index}", {"agent": "codex", "usage": usage}, row.id
                 )
+        if observed and summary:
+            index_evidence(db, row, agent_text=summary)
         if not observed:
             record(db, row.project_id, f"codex:{row.id}:missing", {"agent": "codex"}, row.id)
 
@@ -292,10 +299,15 @@ class Runner:
                     from .acp_telemetry import ingest
 
                     ingest(db, self.settings, active, finished=True)
-                if not confirmed(directory / "acp", active) or code != 0:
+                completion = confirmed(directory / "acp", active)
+                if not completion or code != 0:
                     raise ValueError(
                         "Agensh ACP receiver did not confirm successful completion; inspect private adapter.log"
                     )
+                if completion.get("summary"):
+                    with self.sessions.begin() as db:
+                        active, _ = self.assignment(db, attempt_id, generation)
+                        index_evidence(db, active, agent_text=completion["summary"])
             elif row.runtime == "codex":
                 phase = "agent"
                 model_args = ["--model", run.model] if run and run.model else []

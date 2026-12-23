@@ -75,6 +75,12 @@ def test_real_pr_acceptance_failed_checks_and_concurrent_base(client, project, s
                 and current["delivery"]["pull"]
             )
             assert current["base_sha"] == original and current["head_sha"] != original
+            evidence_url = root + "/attempts/" + current["id"] + "/evidence"
+            manifest = peer.get(evidence_url).json()
+            assert manifest["agent"]["trust"] == "agent" and manifest["agent"]["state"] == "available"
+            assert manifest["archive"]["events"] > 0 and manifest["archive"]["closed_at"]
+            assert {c["kind"] for c in manifest["checks"] if c["trust"] == "runner"} == {"base", "head"}
+            assert all(peer.get(evidence_url + "/" + c["id"]).status_code == 200 for c in manifest["checks"])
             assert not (repository / filename).exists()
             if index < 2:
                 accepted.append(current)

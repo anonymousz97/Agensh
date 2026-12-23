@@ -624,7 +624,7 @@ không cho đọc nội dung. API có metadata cho thành viên theo quyền.
 truy cập chéo, thay đường dẫn, thiếu dữ liệu, digest sai và hết hạn.
 Không đọc transcript, log thô hoặc tên đường dẫn client cung cấp.
 
-#### [ ] F23b — Thu thập và nâng cấp
+#### [x] F23b — Thu thập và nâng cấp
 
 Tách báo cáo cuối của agent khỏi transcript, đánh dấu tự báo cáo. Thu
 log kiểm thử ở runner, hỗ trợ lập chỉ mục lại từ DB cũ mà không phục hồi
@@ -637,10 +637,13 @@ Chuyển output khỏi dữ liệu vận hành và chỉ xử lý các lượt �
 2026-12-23, 40 cases hai DB với Docker, cả run local và PR, gồm
 bản ghi hết hạn, replay và CI thực. `factory index-evidence` cho dữ liệu cũ.
 
-##### [ ] F23b2 — Báo cáo agent
+##### [x] F23b2 — Báo cáo agent
 
 Chỉ lấy câu trả lời cuối trong receipt ACP hoặc sự kiện agent_message
 của Codex. Không dùng nội dung này làm kết quả nghiệm thu.
+
+2026-12-23, 22 cases SQLite và ba phiên Codex thật, [smoke 0016](../docs/factory-smoke.md).
+Receipt giới hạn 64 KiB sau mã hóa, trích đoạn tối đa 4.000 ký tự.
 
 #### [ ] F23c — Đọc trong UI
 

@@ -72,3 +72,22 @@ FACTORY_TEST_GITEA=1 FACTORY_LIVE_CODEX=1 uv run --project factory --locked \
   pytest -c factory/pyproject.toml factory/tests/test_live_delivery.py -q -s
 FACTORY_TEST_GITEA=1 npm run test:e2e --prefix factory/web -- delivery.spec.ts
 ```
+
+### Đối chiếu bằng chứng sau migration 0016
+
+Ngày 2026-12-23, chạy lại `test_live_delivery.py` với cả hai biến opt-in.
+Run `077cf0329fb943699bbe1f8c7809f4d3` từ base `c4e9b7fb` qua Agensh ACP
+với Codex CLI 0.180.0, Docker và Gitea riêng. Thời gian 69,10 s, 11 bản ghi
+usage, 181.802 token gồm cache, model `gpt-6.3-astra`.
+
+| Attempt | PR | Head | Kết quả |
+| --- | --- | --- | --- |
+| `108c704222b5469591c0d602a25ec124` | 2 | `9ec89273` | Owner thứ hai duyệt, merge đúng head |
+| `645d65ed4759441999fa80112b9f8b28` | 4 | `e404f24f` | Base đã đổi khi chạy lệnh, chặn tích hợp |
+| `43b7843bb96944ce9d228a823346d07f` | 6 | `b519a3be` | Check head thất bại, từ chối duyệt |
+
+Ở cả ba lượt, phiên owner độc lập qua HTTP đọc được trích đoạn base và head,
+số sự kiện và thời điểm đóng archive ACP, cùng báo cáo tự khai của agent.
+Bài kiểm thử tự đăng nhập tài khoản duyệt trên fixture cục bộ. Trạng thái
+done chỉ tính một task. Không lưu nội dung báo cáo, log thô hay credential
+trong tài liệu này.

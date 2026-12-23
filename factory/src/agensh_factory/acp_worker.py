@@ -31,6 +31,7 @@ def sync_directory(directory):
 
 def receive(config, directory, digest=None):
     from .acp_dispatch import read_grant, verify
+    from .evidence import excerpt
 
     receipt = directory / "receipt.json"
     if receipt.exists():
@@ -110,6 +111,7 @@ def receive(config, directory, digest=None):
     tap.begin_session(config["generation"], config["run_id"])
     thread = None
     state = "failed"
+    summary = None
     try:
         client.start()
         tap.emit("session.native", native_session=client.session)
@@ -139,6 +141,7 @@ def receive(config, directory, digest=None):
                 if isinstance(reply, Exception)
                 else getattr(reply, "error", None) or "ACP turn failed"
             )
+        summary = excerpt(reply.text) if reply.text else None
         state = "completed"
     finally:
         native_session = client.session
@@ -153,6 +156,7 @@ def receive(config, directory, digest=None):
                 "state": state,
                 "native_session": native_session,
                 "telemetry_write_failures": tap.failed,
+                "summary": summary,
                 "at": time.time(),
             },
         )
