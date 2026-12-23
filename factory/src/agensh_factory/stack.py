@@ -160,6 +160,16 @@ def read_account(directory, account):
     return json.loads(path.read_text())
 
 
+def flush_queues(key):
+    # The Git ref is readable before Gitea has finished applying the push
+    # to PRs. Wait on the owned forge only. A timeout must stop publication.
+    result = docker(
+        "exec", "-u", "git", key, "gitea", "manager", "flush-queues", "--timeout", "15s", timeout=25
+    )
+    if result != "Flushed":
+        raise Rejected("Gitea push processing is not confirmed. Check run queues")
+
+
 @contextlib.contextmanager
 def connect(settings, run):
     key = container(run)
@@ -168,7 +178,7 @@ def connect(settings, run):
     origin = endpoint(key)
     owner = read_account(settings.data / "runs" / run.id, "owner")
     with api(origin, owner) as client:
-        yield Forge(origin, owner, client)
+        yield Forge(origin, owner, client, after_push=lambda: flush_queues(key))
 
 
 def provision(settings, run, project, directory, report, progress):

@@ -19,12 +19,13 @@ def commit(repo, message):
 
 def test_stale_review_and_pinned_merge_on_gitea(forge, repository, settings):  # noqa: F811
     from agensh_factory import forge_policy as policy
+    from agensh_factory import stack
 
     owner = forge.provision("bot-" + uuid4().hex[:10])
     reviewer = forge.provision("peer-" + uuid4().hex[:10])
     branch = "factory/" + uuid4().hex
     with forge.client(owner) as client, forge.client(reviewer) as other:
-        repo = Forge(forge.url, owner, client)
+        repo = Forge(forge.url, owner, client, after_push=lambda: stack.flush_queues(forge.container))
         peer = Forge(forge.url, owner, other)
         base = resolve(repository, "HEAD")
         repo.seed(repository, "main", base)
@@ -70,3 +71,44 @@ def test_stale_review_and_pinned_merge_on_gitea(forge, repository, settings):  #
         assert repo.head("main") == second
         merged = repo.get("/pulls/" + str(number))
         assert merged["merged"] and merged["merge_commit_sha"] == second
+
+
+def test_push_waits_for_the_forge_queue_before_observing_branch(monkeypatch, repository):
+    from agensh_factory import forge as adapter
+    from agensh_factory import stack
+
+    order = []
+
+    def dispatch(*args, **kwargs):
+        assert args == (
+            "exec",
+            "-u",
+            "git",
+            "owned-container",
+            "gitea",
+            "manager",
+            "flush-queues",
+            "--timeout",
+            "15s",
+        )
+        order.append("flush")
+        return "Flushed"
+
+    monkeypatch.setattr(stack, "docker", dispatch)
+    monkeypatch.setattr(adapter, "remote_git", lambda *args, **kwargs: order.append("push"))
+    repo = Forge(
+        "http://127.0.0.1:1000",
+        {"username": "fixture"},
+        None,
+        after_push=lambda: stack.flush_queues("owned-container"),
+    )
+    monkeypatch.setattr(repo, "head", lambda *args: order.append("observed") or "a" * 40)
+    repo.push(repository, "a" * 40, "topic")
+    assert order == ["push", "flush", "observed"]
+    monkeypatch.setattr(stack, "docker", lambda *args, **kwargs: "Flushing")
+    with pytest.raises(Rejected):
+        repo.push(repository, "a" * 40, "topic")
+    assert order[-1] == "push"
+    with pytest.raises(Rejected):
+        Forge(repo.origin, repo.owner, None).push(repository, "b" * 40, "topic")
+    assert order.count("push") == 2

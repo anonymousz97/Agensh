@@ -28,6 +28,15 @@ người duyệt, review ID, commit ID, quyết định cuối cùng, head, base
 trạng thái CI ngay trước khi merge. Lệnh cố tình ghim SHA A sau khi push B
 bị Gitea từ chối. Khi đủ bằng chứng cho B, merge commit trùng SHA B.
 
+Trong lần thử nâng cấp Linux, API đã đọc được ref trước khi tác vụ nền
+xử lý push hoàn tất. Gitea trả HTTP 405 khi nhận lệnh merge, task vẫn chờ
+duyệt. Sau mỗi push, Factory đợi `gitea manager flush-queues` xác nhận trên
+đúng container riêng của run rồi mới kiểm tra SHA và mở PR. Lệnh này yêu
+cầu Gitea [xử lý hàng đợi đồng bộ](https://github.com/go-gitea/gitea/blob/v1.22.6/modules/queue/manager.go#L77-L91).
+Không tự gửi lại merge chỉ vì nhận 405. Bốn run riêng liên tiếp sau sửa
+đã merge đúng SHA, các thử nghiệm luôn dùng tài khoản thứ hai để duyệt.
+Nếu không xác nhận được publication, xem [quy trình đối soát](factory-recovery.md).
+
 Chạy lại kiểm chứng từ thư mục gốc, với Docker và hai image cục bộ đã có.
 
 ```sh

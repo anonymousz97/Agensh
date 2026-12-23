@@ -15,7 +15,8 @@ class Refused(Rejected):
 
 
 class Forge:
-    def __init__(self, origin, owner, client):
+    def __init__(self, origin, owner, client, *, after_push=None):
+        self.after_push = after_push
         self.origin = origin
         self.owner = owner
         self.repo = owner["username"] + "/delivery"
@@ -49,6 +50,8 @@ class Forge:
         return result["commit"]["id"] if result else None
 
     def push(self, repository, sha, branch):
+        if self.after_push is None:
+            raise Rejected("Run forge cannot confirm push processing")
         remote_git(
             repository,
             self.url,
@@ -60,6 +63,7 @@ class Forge:
             timeout=120,
         )
 
+        self.after_push()
         # Gitea indexes pushes asynchronously. Never accept a missing or older indexed SHA.
         deadline = time.monotonic() + 20
         while self.head(branch) != sha:

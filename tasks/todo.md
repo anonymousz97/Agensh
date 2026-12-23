@@ -1593,11 +1593,15 @@ runbook và giới hạn thực tế, dọn tài nguyên thử nghiệm.
 Test nâng schema, project qua Git và Gitea thật, bảo toàn dữ liệu và
 receipt khi dừng, khôi phục dịch vụ.
 
-###### [ ] F41d1a — Xử lý hàng đợi push của Gitea
+###### [x] F41d1a — Xử lý hàng đợi push của Gitea
 
 Lần diễn tập sau upgrade nhận HTTP 405 khi Gitea đang lập chỉ mục push
 đầu tiên của nhánh. Kiểm tra hàng đợi trước khi tạo PR, giữ kiểm tra
 review và SHA. Không phát lại lệnh merge mất phản hồi.
+
+2026-12-23, 8 cases với Gitea thật và 4 vòng Compose liên tiếp merge
+đúng head. Từng vòng dừng cả Gitea và CI, kiểm tra lại mirror. Xem
+[bằng chứng hàng đợi](../docs/factory-delivery.md).
 
 ###### [x] F41d1b — Đối soát đúng PID namespace
 
