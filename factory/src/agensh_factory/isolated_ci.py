@@ -9,6 +9,7 @@ from pathlib import Path
 from .domain import Rejected
 from .execution import Unconfirmed
 from .gitops import git
+from .preflight import ci_flags
 from .stack import docker
 
 # This is PID 1 in the CI container. Its own timeout survives the loss of the Docker client.
@@ -53,13 +54,16 @@ def snapshot(repository, sha):
         yield stream
 
 
-def remaining(attempt, *, remove=False):
+def remaining(run, attempt, *, remove=False):
     def ids():
         return docker(
+            *flags,
             "container",
             "ls",
             "--all",
             "-q",
+            "--filter",
+            "label=io.agensh.run=" + run.id,
             "--filter",
             "label=io.agensh.attempt=" + attempt.id,
             "--filter",
@@ -69,9 +73,10 @@ def remaining(attempt, *, remove=False):
         ).splitlines()
 
     try:
+        flags = ci_flags(run)
         active = ids()
         if remove and active:
-            docker("container", "rm", "--force", *active)
+            docker(*flags, "container", "rm", "--force", *active)
             active = ids()
         return active
     except Rejected as error:
@@ -84,6 +89,7 @@ def execute(supervise, run, attempt, repository, sha, check, phase):
         raise Rejected("The CI image was not verified")
     args = [
         "docker",
+        *ci_flags(run),
         "run",
         "--rm",
         "--interactive",
@@ -119,7 +125,7 @@ def execute(supervise, run, attempt, repository, sha, check, phase):
         try:
             return supervise(args, stream)
         finally:
-            if remaining(attempt, remove=True):
+            if remaining(run, attempt, remove=True):
                 raise Unconfirmed("Isolated CI container still present. Reconcile before retry")
 
 

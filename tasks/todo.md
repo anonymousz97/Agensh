@@ -1522,7 +1522,7 @@ nhập. Đối chiếu trên browser với dữ liệu API.
 2026-12-23, build và 4 Playwright qua, gồm đối chiếu trạng thái Codex
 trên giao việc với API, nghiệm thu, 6 tab, axe và lịch sử Sessions.
 
-#### [ ] F41b — Tách daemon CI
+#### [x] F41b — Tách daemon CI
 
 Định tuyến cùng một daemon riêng cho preflight, chạy, kiểm tra và thu hồi
 CI của một run. Từ chối khi mất daemon, nhầm với control hoặc thay thế
@@ -1536,10 +1536,14 @@ Chỉ chấp nhận endpoint nội bộ qua Unix socket. Kiểm tra hai ID và �
 2026-12-23, 26 cases preflight và prepare trên hai DB qua với Docker thật
 và kiểm tra endpoint hỏng, trùng daemon, ảnh sai vị trí và cấu hình đổi.
 
-##### [ ] F41b2 — Ràng buộc thực thi và thu hồi
+##### [x] F41b2 — Ràng buộc thực thi và thu hồi
 
 Kiểm tra lại daemon gắn với run cho mỗi lượt CI, cleanup và recovery,
 ngăn dọn nhầm container hoặc báo sạch khi endpoint bị thay đổi.
+
+2026-12-23, 22 tests command, CI, Gitea và phục hồi khi mất ACK qua. Đã
+kiểm tra mất endpoint, thay daemon và cô lập theo cả 4 label. Smoke hai
+daemon độc lập được ghi ở F41d.
 
 #### [ ] F41c — Ảnh Linux và dịch vụ Compose
 
@@ -1547,11 +1551,31 @@ Build web, Python, Git và runtime worker từ input tường minh. Chỉ worker
 quyền liên lạc với hai daemon dành riêng. Gói API, DB, volumes, bootstrap và
 lệnh quản trị một host, không đưa credentials vào build context.
 
+##### [ ] F41c1 — Build context và hai image
+
+Pin đầu vào, tách web và các binary worker. Kiểm tra bản build sạch,
+phiên bản CLI, module ACP và loại file ngoài phạm vi.
+
+##### [ ] F41c2 — Compose cho một nhóm
+
+Gói MySQL, API cùng web tĩnh, worker, hai daemon riêng và công cụ bootstrap.
+Kiểm tra secret, socket, quyền, loopback, khả năng dừng và khởi động lại.
+
 #### [ ] F41d — Kiểm chứng triển khai và nâng cấp
 
 Smoke trên engine Linux với DB mới, nạp nguồn, chạy CI thật và nâng cấp từ
 schema cũ. Xác minh control plane sau khi dừng run và khởi động lại. Ghi lại
 runbook và giới hạn thực tế, dọn tài nguyên thử nghiệm.
+
+##### [ ] F41d1 — Smoke và upgrade có thể chạy lại
+
+Test nâng schema, project qua Git và Gitea thật, bảo toàn dữ liệu và
+receipt khi dừng, khôi phục dịch vụ.
+
+##### [ ] F41d2 — Hướng dẫn quản trị
+
+Ghi lệnh thực tế và giới hạn về máy chủ, vận hành nhóm, backup, recovery
+và quyền runtime. Kiểm tra lệnh trên deployment thử nghiệm.
 
 ### [ ] F42 — Release acceptance và compatibility matrix
 

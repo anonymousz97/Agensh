@@ -133,7 +133,7 @@ def reconcile(db, settings, row, detail, *, close_unmerged):
     if not run or run.project_id != project.id or not row.generation:
         raise Rejected("Cannot identify the CI assignment")
     try:
-        if isolated_ci.remaining(row):
+        if isolated_ci.remaining(run, row):
             raise Rejected("Isolated CI still present. Inspect containers before retry")
     except Unconfirmed:
         raise Rejected("Cannot confirm isolated CI shutdown") from None

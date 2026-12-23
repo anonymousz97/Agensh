@@ -10,6 +10,7 @@ from test_delivery import change, service, sync
 from agensh_factory import forge_policy, isolated_ci, stack
 from agensh_factory.domain import Rejected
 from agensh_factory.models import Attempt, Delivery, Event, Run, Task
+from agensh_factory.preflight import ci_flags
 from agensh_factory.recovery import recover_attempt
 from agensh_factory.runner import Cancelled, Runner
 
@@ -82,6 +83,7 @@ def test_pr_ack_lost_no_duplicate_close_or_release_while_ci_alive(
         ]
         try:
             stack.docker(
+                *ci_flags(current),
                 "run",
                 "--rm",
                 "--detach",
@@ -92,11 +94,11 @@ def test_pr_ack_lost_no_duplicate_close_or_release_while_ci_alive(
                 "-c",
                 "import time; time.sleep(90)",
             )
-            assert isolated_ci.remaining(row)
+            assert isolated_ci.remaining(current, row)
             with pytest.raises(Rejected, match="CI"), worker.sessions.begin() as db:
                 recover_attempt(db, settings, row.id, "Check live isolated CI", True)
         finally:
-            isolated_ci.remaining(row, remove=True)
+            isolated_ci.remaining(current, row, remove=True)
         with pytest.raises(Rejected, match="open"), worker.sessions.begin() as db:
             recover_attempt(db, settings, row.id, "Inspect unpublished PR", True)
         with stack.connect(settings, current) as repo:
