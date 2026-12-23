@@ -217,7 +217,7 @@ Không gọi model. Bảng kết quả và lệnh kiểm tra riêng nằm trong 
 với sáu lệnh. Codex CLI 0.180.0 đã đăng nhập, Docker 29.7.2, Compose 5.5.1,
 hai image có sẵn. Không thực thi model trong preflight.
 
-### [ ] F11 — Prepare một run
+### [x] F11 — Prepare một run
 
 **Mô tả:** Runner điều khiển prepare/render/provision/seed qua helper Agensh; lưu
 run policy snapshot, directory và Compose project riêng.
@@ -234,11 +234,16 @@ adapter, `factory/api/runs.py`, test suite.
 Điều khiển theo run/version, chỉ ghi nhận kết quả của lease hiện tại. Tách
 I/O khỏi DB transaction, giữ cấu hình chạy và kiểm tra trên cả hai DB.
 
-#### [ ] F11b — Compose Gitea và seed
+#### [x] F11b — Compose Gitea và seed
 
 Mỗi run PR dùng Gitea riêng trên loopback, cấu hình từ profile với image ID,
 network, volume và nhãn ownership. Chỉ push từ mirror tới repository riêng
 của run. Dừng/khởi động lại giữ volume để đối soát.
+
+2026-12-23, kiểm tra với Gitea 1.22.6 và Docker Compose thật trên cả hai
+DB. Bốn ca qua, gồm từ chối tài nguyên không đúng nhãn, đối chiếu SHA sau
+khi chỉ mục Gitea bắt kịp, resume đúng container và dừng có xác minh.
+Chế độ PR bật trong giao diện sau khi nối các gate F19–F21.
 
 ### [ ] F12 — Điều khiển lifecycle run
 

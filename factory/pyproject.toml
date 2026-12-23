@@ -6,11 +6,11 @@ requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115,<1", "uvicorn>=0.32,<1", "sqlalchemy>=2.0,<2.1",
   "alembic>=1.14,<2", "pymysql>=1.1,<2", "itsdangerous>=2.2,<3",
-  "pwdlib[argon2]>=0.2,<1",
+  "pwdlib[argon2]>=0.2,<1", "httpx>=0.28,<1",
 ]
 
 [dependency-groups]
-dev = ["httpx>=0.28,<1", "pytest>=8,<10", "ruff>=0.11,<1"]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
 
 [project.scripts]
 factory = "agensh_factory.cli:main"
