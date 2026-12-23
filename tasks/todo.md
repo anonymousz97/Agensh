@@ -824,15 +824,28 @@ overlap chỉ là potential; claim collision dùng assignment evidence, không v
 browser test, action test suite.
 **Scope:** M.
 
-#### [ ] F28a — Phân công và kiểm tra lại
+#### [x] F28a — Phân công và kiểm tra lại
 
 Lưu owner, version, liên kết giữa các lần kiểm tra, trạng thái giải quyết
 qua kết quả đã xác nhận. Phân quyền và truy vấn theo trang.
+
+2026-12-23, 14 cases hai DB. Bản sửa merge sạch ở SHA mới đóng conflict
+cũ. Xác nhận lại sau khi nhánh đổi, chặn owner không hợp lệ và retry lặp
+trên nhánh thay thế không chứa commit gốc.
 
 #### [ ] F28b — Tranh chấp quyền nhận việc
 
 Ghi audit khi có hai lệnh khác nhau cùng nhận một task. Tách khỏi kết quả
 merge-tree. Chỉ ra lệnh đang sở hữu task và trạng thái hiện tại.
+
+##### [ ] F28b1 — Bằng chứng tranh chấp
+
+Ghi nhận xung đột trong cùng giao dịch với việc từ chối claim. Không ghi
+khóa thô hay sinh hai event khi gửi lại. Phân trang theo dự án.
+
+##### [ ] F28b2 — Index và bộ lọc
+
+Index timeline theo loại sự kiện. Kiểm tra query plan khi đo F37.
 
 #### [ ] F28c — Giao diện xử lý
 

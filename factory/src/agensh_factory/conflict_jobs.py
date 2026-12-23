@@ -5,7 +5,7 @@ import time
 from sqlalchemy import and_, or_, select
 
 from .domain import audit
-from .git_read import SHA, branches
+from .git_read import SHA, branches, read
 from .gitops import GitError, mirror_path
 from .merge_check import simulate
 from .models import Conflict, Project, identifier
@@ -43,6 +43,38 @@ def _complete(db, row, result):
             "tries": row.tries,
         },
     )
+
+
+def _resolve(db, job):
+    if job.status not in ("clean", "overlap"):
+        return
+    previous = job.recheck_of
+    seen = set()
+    while previous and previous not in seen:
+        seen.add(previous)
+        row = db.get(Conflict, previous, with_for_update=True)
+        if not row or row.project_id != job.project_id or row.resolution_id:
+            break
+        if (row.base_sha, row.head_sha) != (job.base_sha, job.head_sha) and (
+            row.status in ("confirmed", "stale", "git_error")
+            or (row.status == "overlap" and job.status == "clean")
+        ):
+            row.resolution_id = job.id
+            row.version += 1
+            audit(
+                db,
+                job.project_id,
+                "conflict.resolved",
+                "runner",
+                {
+                    "id": row.id,
+                    "recheck": job.id,
+                    "base_sha": job.base_sha,
+                    "head_sha": job.head_sha,
+                    "requested_by": job.requested_by,
+                },
+            )
+        previous = row.recheck_of
 
 
 def claim(sessions):
@@ -91,6 +123,7 @@ def finish(sessions, job, result):
         ):
             return False
         _complete(db, row, result)
+        _resolve(db, row)
         return True
 
 
@@ -100,11 +133,43 @@ def advance(sessions, settings):
         return
     with sessions() as db:
         repo = mirror_path(settings, db.get(Project, job.project_id))
+        previous = job.recheck_of
+        required = set()
+        visited = set()
+        while previous and previous not in visited:
+            visited.add(previous)
+            parent = db.get(Conflict, previous)
+            if not parent or parent.project_id != job.project_id:
+                history_valid = False
+                break
+            if parent.head_ref != job.head_ref:
+                required.add(parent.head_sha)
+            previous = parent.recheck_of
+        else:
+            history_valid = not previous
     try:
-        if changed(job, branches(repo)):
+        if not history_valid:
+            result = {"status": "git_error", "error": "Cannot verify previous conflict evidence"}
+        elif changed(job, branches(repo)):
             result = {"status": "stale"}
         else:
-            result = simulate(repo, job.base_sha, job.head_sha)
+            # Check every disputed head, even on retries of failed replacements.
+            # A nonempty rev-list means at least one commit is not in the repair.
+            if required and read(
+                repo,
+                "rev-list",
+                "--max-count=1",
+                "--stdin",
+                "--",
+                limit=128,
+                stdin=("\n".join(sorted(required)) + "\n^" + job.head_sha + "\n").encode(),
+            ):
+                result = {
+                    "status": "git_error",
+                    "error": "Replacement branch must descend from the disputed head",
+                }
+            else:
+                result = simulate(repo, job.base_sha, job.head_sha)
             if changed(job, branches(repo)):
                 result = {"status": "stale"}
     except (GitError, OSError):

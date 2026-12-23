@@ -35,6 +35,7 @@ PROJECT_READ = {
     "worker_checkouts",
     "git_diff",
     "conflicts",
+    "conflict_page",
     "usage",
     "project_budget",
     "capacity_report",
@@ -49,6 +50,7 @@ PROJECT_OPERATE = {
     "command",
     "create_run",
     "check_conflict",
+    "recheck_conflict",
     "sync",
 }
 

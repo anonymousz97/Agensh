@@ -1,14 +1,35 @@
 """Conflict commands are durable requests, not HTTP-bound Git merges."""
 
-from fastapi import APIRouter
-from sqlalchemy import select
+import json
+from typing import Literal
+
+from fastapi import APIRouter, Query
+from itsdangerous import URLSafeSerializer
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import and_, or_, select
 
 from .conflict_jobs import changed
 from .domain import Rejected, audit, get_project
 from .git_read import branches, pin
 from .gitops import GitError, mirror_path
-from .models import Conflict, Project, present
+from .history import Cursor, Limit, _boundary
+from .models import Conflict, Membership, Project, present
 from .schemas import ConflictInput
+
+
+class Assignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=1, max_length=120)
+    version: int = Field(ge=1)
+
+
+class Recheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=1)
+    expected_base: str | None = Field(default=None, pattern=r"^[a-f0-9]{40}([a-f0-9]{24})?$")
+    expected_head: str | None = Field(default=None, pattern=r"^[a-f0-9]{40}([a-f0-9]{24})?$")
+    replacement_head: str | None = Field(default=None, min_length=1, max_length=200)
+    idempotency_key: str = Field(min_length=8, max_length=100)
 
 
 def _refs(repo):
@@ -30,7 +51,44 @@ def view(db, row, refs):
     return result
 
 
-def enqueue(db, settings, project_id, payload, user, *, recheck_of=None):
+def _views(db, repo, rows):
+    refs = _refs(repo) if rows else {}
+    keys = [row.resolution_id for row in rows if row.resolution_id]
+    resolutions = (
+        {
+            r.id: r
+            for r in db.scalars(
+                select(Conflict).where(Conflict.id.in_(keys), Conflict.project_id == rows[0].project_id)
+            )
+        }
+        if keys
+        else {}
+    )
+    result = []
+    for row in rows:
+        entry = view(db, row, refs)
+        child = resolutions.get(row.resolution_id)
+        if child:
+            entry["resolution"] = {
+                "head_sha": child.head_sha,
+                "base_sha": child.base_sha,
+                "checked_at": child.checked_at,
+                "stale": changed(child, refs) if refs is not None else None,
+            }
+        result.append(entry)
+    return result
+
+
+def _locked(db, project_id, conflict_id):
+    db.get(Project, project_id, with_for_update=True)
+    row = db.get(Conflict, conflict_id, with_for_update=True)
+    if not row or row.project_id != project_id or row.id != conflict_id:
+        raise Rejected("Conflict not found in this project")
+    return row
+
+
+def enqueue(db, settings, project_id, payload, user, *, parent=None, version=None):
+    recheck_of = parent.id if parent else None
     project = db.get(Project, project_id, with_for_update=True)
     if not project or project.id != project_id:
         raise Rejected("Project not found")
@@ -53,6 +111,19 @@ def enqueue(db, settings, project_id, payload, user, *, recheck_of=None):
                 raise Rejected("Conflict command key already used by a different request")
             return view(db, old, _refs(repo))
 
+    if parent:
+        if (
+            parent.resolution_id
+            or parent.status in ("running", "queued")
+            or parent.version != version
+            or db.scalar(
+                select(Conflict.id)
+                .where(Conflict.recheck_of == parent.id, Conflict.status.in_(("queued", "running")))
+                .limit(1)
+            )
+        ):
+            raise Rejected("Already resolved, checking, or changed. Refresh before retrying")
+        parent.version += 1
     refs = branches(repo)
     left = pin(repo, refs, payload.base, payload.expected_base)
     right = pin(repo, refs, payload.head, payload.expected_head)
@@ -78,7 +149,7 @@ def enqueue(db, settings, project_id, payload, user, *, recheck_of=None):
         base_sha=left,
         head_sha=right,
         status="queued",
-        owner=user,
+        owner=parent.owner if parent else user,
         requested_by=user,
         request_key=payload.idempotency_key,
         recheck_of=recheck_of,
@@ -109,11 +180,99 @@ def register_conflicts(app, DB, USER, settings):
                 .limit(100)
             )
         )
-        refs = _refs(repo) if rows else {}
-        return [view(db, row, refs) for row in rows]
+        return _views(db, repo, rows)
 
     @router.post("/conflicts", status_code=202)
     def check_conflict(project_id: str, payload: ConflictInput, db=DB, user=USER):
         return enqueue(db, settings, project_id, payload, user)
+
+    @router.get("/conflicts/page")
+    def conflict_page(
+        project_id: str,
+        status: Literal[
+            "open", "resolved", "confirmed", "clean", "overlap", "queued", "running", "stale", "git_error"
+        ]
+        | None = None,
+        owner: str | None = Query(None, min_length=1, max_length=120),
+        cursor: Cursor = None,
+        limit: Limit = 25,
+        db=DB,
+        user=USER,
+    ):
+        repo = mirror_path(settings, get_project(db, project_id))
+        query = select(Conflict).where(Conflict.project_id == project_id)
+        if status == "open":
+            query = query.where(
+                Conflict.resolution_id.is_(None),
+                Conflict.status.in_(("confirmed", "overlap", "stale", "git_error")),
+            )
+        elif status == "resolved":
+            query = query.where(Conflict.resolution_id.is_not(None))
+        elif status:
+            query = query.where(Conflict.status == status)
+        if owner:
+            query = query.where(Conflict.owner == owner)
+        signer = URLSafeSerializer(
+            settings.signing_key, salt=json.dumps(["conflicts", project_id, status, owner])
+        )
+        if cursor:
+            at, key = _boundary(signer, cursor)
+            query = query.where(
+                or_(Conflict.created_at < at, and_(Conflict.created_at == at, Conflict.id < key))
+            )
+        rows = list(
+            db.scalars(query.order_by(Conflict.created_at.desc(), Conflict.id.desc()).limit(limit + 1))
+        )
+        following = None
+        if len(rows) > limit:
+            rows.pop()
+            following = signer.dumps([rows[-1].created_at, rows[-1].id])
+        return {"items": _views(db, repo, rows), "next_cursor": following}
+
+    @router.get("/conflicts/owners")
+    def conflict_owners(project_id: str, db=DB, user=USER):
+        get_project(db, project_id)
+        return [
+            settings.username,
+            *db.scalars(
+                select(Membership.username)
+                .where(Membership.project_id == project_id, Membership.role.in_(("operator", "owner")))
+                .order_by(Membership.username)
+            ),
+        ]
+
+    @router.put("/conflicts/{conflict_id}/owner")
+    def assign_conflict(project_id: str, conflict_id: str, payload: Assignment, db=DB, user=USER):
+        row = _locked(db, project_id, conflict_id)
+        if row.version != payload.version or row.resolution_id:
+            raise Rejected("Conflict changed. Refresh before assigning")
+        if payload.username != settings.username:
+            grant = db.get(Membership, (project_id, payload.username), with_for_update=True)
+            if not grant or grant.username != payload.username or grant.role not in ("operator", "owner"):
+                raise Rejected("Select an owner or operator of this project")
+        if row.owner != payload.username:
+            previous = row.owner
+            row.owner = payload.username
+            row.version += 1
+            audit(
+                db,
+                project_id,
+                "conflict.assigned",
+                user,
+                {"id": row.id, "previous": previous, "owner": row.owner, "version": row.version},
+            )
+        return view(db, row, _refs(mirror_path(settings, get_project(db, project_id))))
+
+    @router.post("/conflicts/{conflict_id}/recheck", status_code=202)
+    def recheck_conflict(project_id: str, conflict_id: str, payload: Recheck, db=DB, user=USER):
+        row = _locked(db, project_id, conflict_id)
+        request = ConflictInput(
+            base=row.base_ref,
+            head=payload.replacement_head or row.head_ref,
+            expected_base=payload.expected_base,
+            expected_head=payload.expected_head,
+            idempotency_key=payload.idempotency_key,
+        )
+        return enqueue(db, settings, project_id, request, user, parent=row, version=payload.version)
 
     app.include_router(router)
