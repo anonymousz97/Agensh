@@ -30,7 +30,7 @@ def history_fixtures(app, settings, repo):
 
     @app.post("/__test__/metered-project")
     def metered():
-        from agensh_factory.models import UsageFeed, SessionTrace, SessionTurn
+        from agensh_factory.models import SessionTrace, SessionTurn, UsageFeed
         from agensh_factory.pricing import publish
         from agensh_factory.telemetry import record
 
