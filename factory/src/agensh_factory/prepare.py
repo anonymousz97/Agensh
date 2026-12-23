@@ -144,6 +144,9 @@ def execute(sessions, settings, run, project):
     finally:
         # A stop/pause may have won while a slow external operation was running.
         with write(sessions) as db:
+            # Match the supervisor's Project -> Run order. InnoDB also locks the
+            # parent project when the checkpoint event's foreign key is checked.
+            db.get(Project, run.project_id, with_for_update=True)
             current = db.scalar(
                 select(Run).where(Run.id == run.id, Run.prepare_token == run.prepare_token).with_for_update()
             )

@@ -1657,6 +1657,49 @@ ba skill-pack checks, router build và render check liên quan.
 compatibility fixtures, `docs/factory-release.md`, root README factory entry.
 **Scope:** M.
 
+#### [ ] F42a — Tải thực và kiểm tra điều phối
+
+Kiểm tra bốn tiến trình cùng lúc với hai project, quan sát giới hạn, thứ tự
+và giải phóng slot. Kiểm tra riêng `codex exec` trên repo tạm bằng CLI thật.
+
+#### [x] F42a1 — Tranh chấp khi ghi checkpoint run
+
+Trong lượt nghiệm thu Compose ngày 23 tháng 12, worker đã tạo Gitea nhưng
+không chuyển sang running trong thời gian chờ. Kiểm tra thứ tự khóa của
+supervisor và giao dịch ghi checkpoint trên MySQL, thêm test hồi quy.
+
+Đã tái hiện MySQL 1213 khi checkpoint giữ run và cần khóa ngoại project
+trong khi supervisor giữ project và cần run. Cả hai giao dịch nay hoàn tất
+khi khóa project trước. Ngày 23 tháng 12, 34 ca run/transaction qua,
+hai skip theo dialect. Compose sạch nâng cấp 0003, merge PR #2
+`49f2d3bd2898` và qua bài thử restart.
+
+#### [ ] F42a2 — Sessions cho Codex trực tiếp
+
+Đọc JSONL thật từ `codex exec` để ghi nhận thread, turn, hoạt động,
+cache write và reasoning. Kiểm tra replay, thiếu telemetry và phân quyền.
+Hiển thị nguồn/thời điểm quan sát trên web và kiểm tra bằng CLI đã đăng nhập.
+
+#### [ ] F42b — Tương thích render
+
+Kiểm tra render sạch trên Docker Desktop và Linux. Giữ môi trường render
+tách biệt với tài khoản người dùng, review diff với baseline.
+
+#### [ ] F42c — Lệnh nghiệm thu và CI
+
+Nối Gitea, kiểm tra policy, router, web, MySQL và các lệnh opt-in vào quy
+trình kiểm tra. Giữ riêng ca dùng quota Codex và ca cần Docker đặc quyền.
+
+#### [ ] F42d — Phiên bản và hướng dẫn
+
+Đồng bộ phiên bản API, web và lockfile. Cập nhật hướng dẫn khởi động,
+hợp đồng và sơ đồ hệ thống theo bản đã chạy.
+
+#### [ ] F42e — Nghiệm thu và ma trận hỗ trợ
+
+Đối chiếu tám tình huống trong plan, bằng chứng theo tab và giới hạn hỗ trợ.
+Đưa bản đã kiểm tra lên instance local và đồng bộ project Agensh qua Factory.
+
 ### Checkpoint C14 — Bản vận hành nhóm
 
 - [ ] Toàn bộ tiêu chí nghiệm thu trong plan có kết quả/evidence hoặc limitation được nêu rõ.

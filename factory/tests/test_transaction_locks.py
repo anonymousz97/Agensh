@@ -40,3 +40,36 @@ def test_receiver_holds_write_lock_before_validating_lease(settings, client, pro
     finally:
         worker.pool.shutdown()
         worker.engine.dispose()
+
+
+def test_run_completion_locks_parent_before_audit(settings, client, project, monkeypatch):
+    from sqlalchemy import select
+    from sqlalchemy.exc import OperationalError
+    from test_runs import action, create_run, latest
+
+    from agensh_factory import prepare
+    from agensh_factory.models import Project
+
+    if not settings.database_url.startswith("mysql"):
+        pytest.skip("MySQL row lock order at run completion")
+    observed = []
+    original = prepare.complete
+
+    def observe(db, row, *args):
+        # The supervisor holds Project before locking Run. If it can
+        # acquire Project here, inserting the checkpoint can deadlock.
+        with client.app.state.sessions.begin() as monitor:
+            with pytest.raises(OperationalError) as failure:
+                monitor.scalar(
+                    select(Project).where(Project.id == row.project_id).with_for_update(nowait=True)
+                )
+            assert failure.value.orig.args[0] == 3572
+        observed.append(row.id)
+        return original(db, row, *args)
+
+    monkeypatch.setattr(prepare, "complete", observe)
+    run = create_run(client, project)
+    assert action(client, project, run, "start").status_code == 202
+    prepare.advance(client.app.state.sessions, settings)
+    assert observed == [run["id"]]
+    assert latest(client, project, run)["state"] == "running"
