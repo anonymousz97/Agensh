@@ -1588,10 +1588,15 @@ Smoke trên engine Linux với DB mới, nạp nguồn, chạy CI thật và nâ
 schema cũ. Xác minh control plane sau khi dừng run và khởi động lại. Ghi lại
 runbook và giới hạn thực tế, dọn tài nguyên thử nghiệm.
 
-##### [ ] F41d1 — Smoke và upgrade có thể chạy lại
+##### [x] F41d1 — Smoke và upgrade có thể chạy lại
 
 Test nâng schema, project qua Git và Gitea thật, bảo toàn dữ liệu và
 receipt khi dừng, khôi phục dịch vụ.
+
+2026-12-23, `FACTORY_TEST_DEPLOY=1` với test_compose.py qua trong
+86,4 giây. Init, 0003 → head, migration lặp, quyền, sandbox, CI tách riêng,
+review PR #2 tại `1ecd2025`, xác nhận group còn sống, backup, down, start,
+đối chiếu merge receipt và log. Chỉ xóa volume của fixture dùng một lần.
 
 ###### [x] F41d1a — Xử lý hàng đợi push của Gitea
 
