@@ -4,7 +4,7 @@ import { SessionTrace } from "./SessionTrace";
 import { DispatchStatus } from "./DispatchStatus";
 import type { DispatchCommand } from "./types";
 import { api } from "./api";
-import { Badge, date, Empty, Metric, Modal, Panel, short } from "./components";
+import { Badge, date, Empty, Modal, Panel, short } from "./components";
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
 
 export type ViewProps = {
@@ -211,95 +211,7 @@ export function TasksView({
   );
 }
 
-export function ProgressView({
-  data,
-  run,
-  project,
-  inspect,
-  action,
-}: ViewProps) {
-  const p = data.progress;
-  return (
-    <>
-      <div className="metrics">
-        <Metric
-          label="Đã nghiệm thu"
-          value={`${p?.accepted ?? 0} / ${p?.total ?? 0}`}
-          note={
-            run
-              ? "Theo lượt mới nhất của mỗi task trong run"
-              : "Trong toàn bộ backlog dự án"
-          }
-        />
-        <Metric
-          label="Cần chú ý"
-          value={
-            (p?.counts.blocked ?? 0) +
-            (p?.counts.failed ?? 0) +
-            (p?.counts.unknown ?? 0)
-          }
-          note="Task bị chặn hoặc acceptance thất bại"
-        />
-        <Metric
-          label="Chờ review"
-          value={p?.counts.review ?? 0}
-          note="Đã chạy checks, chưa được chấp nhận"
-        />
-        <Metric
-          label="Đang thực thi"
-          value={p?.counts.running ?? 0}
-          note="Task đang có worker xử lý"
-        />
-      </div>
-      <Panel
-        title="Dòng thời gian sản xuất"
-        note="Sự kiện và quyết định có lưu vết • 50 sự kiện mỗi trang"
-      >
-        {!data.events.length ? (
-          <Empty title="Chưa có hoạt động">
-            Các lệnh, session và quyết định nghiệm thu sẽ xuất hiện ở đây.
-          </Empty>
-        ) : (
-          <ol className="timeline">
-            {data.events.map((event) => (
-              <li key={event.id}>
-                <div className="timeline-dot" />
-                <div>
-                  <strong>{event.kind.replaceAll(".", " / ")}</strong>
-                  <p>
-                    {event.actor}{" "}
-                    {event.attempt_id && (
-                      <button
-                        className="text-button mono"
-                        onClick={() =>
-                          action(async () =>
-                            inspect(
-                              await api<Attempt>(
-                                `/projects/${project.id}/attempts/${event.attempt_id}`,
-                              ),
-                            ),
-                          )
-                        }
-                      >
-                        · Xem lượt {short(event.attempt_id)}
-                      </button>
-                    )}
-                  </p>
-                  <small>
-                    {Object.entries(event.detail)
-                      .map(([k, v]) => `${k}: ${String(v)}`)
-                      .join(" · ")}
-                  </small>
-                </div>
-                <time>{date(event.created_at)}</time>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Panel>
-    </>
-  );
-}
+export { ProgressView } from "./ProgressView";
 
 export function AttemptDetail({
   item: initial,

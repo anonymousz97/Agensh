@@ -572,7 +572,7 @@ Gitea thật, xác nhận cả hai màn hình và mirror cùng revision. Axe qua
 - [x] Các probe lỗi gate của source-assessment trở thành regression tests.
 - [x] Không có đường tự done từ agent claim, stale check hoặc approval sai quyền.
 
-### [ ] F22 — Tab Tiến độ
+### [x] F22 — Tab Tiến độ
 
 **Mô tả:** Pipeline/task blockers, event timeline và CI/review/delivery drill-down;
 hiển thị completion theo accepted tasks với mẫu số rõ ràng.
@@ -592,10 +592,14 @@ Chỉ tính đã nghiệm thu với bằng chứng tương ứng. Trả blockers
 4 operator cùng đọc 20.000 task, trang 50 hàng dưới 50 ms p95 nhưng MySQL
 tổng hợp p95 946 ms, vượt mốc 250 ms. F37e tối ưu trước khi bật trên web.
 
-#### [ ] F22b — Lọc và xem chi tiết trên web
+#### [x] F22b — Lọc và xem chi tiết trên web
 
 Liên kết từng hàng với lượt chạy và bằng chứng. Giữ timeline và phân trang
 riêng, kiểm tra khi đổi scope và khi còn thiếu dữ liệu.
+
+2026-12-23, build và ba Playwright factory, pagination, progress qua, gồm
+mẫu số 112 trên dự án và 4 trên run, cảnh báo thiếu dữ liệu, dependency,
+commit check cũ, xem bằng chứng và axe ở 320 px.
 
 ### [ ] F23 — Evidence và artifact access
 
@@ -609,6 +613,23 @@ manual mở evidence từ Progress và Sessions.
 **Files dự kiến:** artifact migration/repository, artifact API, redaction/access
 adapter, web evidence panel, test suite.
 **Scope:** M.
+
+#### [ ] F23a — Kho bằng chứng và phân quyền
+
+Chỉ mục trích đoạn log đã lọc trong DB cho owner, thời điểm và digest.
+Không dùng đường dẫn file từ trình duyệt. Thiếu, hỏng hoặc hết hạn đều
+không cho đọc nội dung. API có metadata cho thành viên theo quyền.
+
+#### [ ] F23b — Thu thập và nâng cấp
+
+Tách báo cáo cuối của agent khỏi transcript, đánh dấu tự báo cáo. Thu
+log kiểm thử ở runner, hỗ trợ lập chỉ mục lại từ DB cũ mà không phục hồi
+nội dung đã hết hạn.
+
+#### [ ] F23c — Đọc trong UI
+
+Mở báo cáo và log theo SHA tại Progress và Sessions, kiểm tra quyền,
+trạng thái thiếu dữ liệu và giữ gate CI khi xem evidence.
 
 ### [ ] F24 — E2E task tới delivery đạt nghiệm thu
 

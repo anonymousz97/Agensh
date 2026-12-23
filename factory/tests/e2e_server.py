@@ -181,6 +181,41 @@ def history_fixtures(app, settings, repo):
                 runs.append(run)
             db.flush()
             rows[-1].dependencies = [rows[0].id]
+            rows[-2].dependencies = [rows[-3].id]
+            sha = git(repo, "rev-parse", "HEAD")
+            for index, state, result in [
+                (0, "done", "accepted"),
+                (-3, "failed", "failed"),
+                (-4, "review", "review"),
+                (-5, "blocked", "unknown"),
+            ]:
+                rows[index].status = state
+                if not index:
+                    rows[index].accepted_attempt_id = rows[index].id
+                db.add(
+                    Attempt(
+                        id=rows[index].id,
+                        project_id=project.id,
+                        task_id=rows[index].id,
+                        runtime="checks",
+                        run_id=runs[0].id,
+                        status=result,
+                        head_sha=sha,
+                        base_sha=sha,
+                        idempotency_key=f"page-test-{index}",
+                        review={"actor": "operator", "head_sha": sha} if index == 0 else None,
+                        checks=[
+                            {
+                                "head_sha": "b" * 40 if state == "review" else sha,
+                                "command": ["python3", "-V"],
+                                "exit_code": int(state == "failed"),
+                                "output": "Python version",
+                            }
+                        ]
+                        if state != "blocked"
+                        else [],
+                    )
+                )
             return {"project": project.id, "old_run": runs[0].id, "old_task": rows[0].id}
 
     @app.post("/__test__/new-source-commit")

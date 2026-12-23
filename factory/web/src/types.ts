@@ -311,6 +311,10 @@ export type Usage = {
   } | null;
 };
 export type Progress = {
+  accepted_24h: number;
+  observed_at: number;
+  mean_lead_seconds: number | null;
+  coverage: "partial" | "recorded";
   counts: Record<string, number>;
   total: number;
   accepted: number;
@@ -319,7 +323,6 @@ export type Data = {
   tasks: Task[];
   attempts: Attempt[];
   capacity: Capacity | null;
-  events: Event[];
   conflicts: Conflict[];
   git: GitData | null;
   usage: Usage | null;

@@ -3,7 +3,6 @@ import { api } from "./api";
 import type {
   Data,
   Task,
-  Event,
   Progress,
   GitData,
   Usage,
@@ -19,7 +18,6 @@ type Snapshot = { scope: string; data: Data; at: number; next: string | null };
 const blank: Data = {
   tasks: [],
   attempts: [],
-  events: [],
   conflicts: [],
   git: null,
   usage: null,
@@ -55,17 +53,9 @@ async function load(
       next = page.next_cursor;
       break;
     }
-    case "progress": {
-      if (run) params.set("run_id", run);
-      const [page, progress] = await Promise.all([
-        api<Page<Event>>(root + "events/page?" + params),
-        api<Progress>(root + "progress" + scoped),
-      ]);
-      data.events = page.items;
-      data.progress = progress;
-      next = page.next_cursor;
+    case "progress":
+      data.progress = await api<Progress>(root + "progress" + scoped);
       break;
-    }
     case "sessions":
       data.capacity = await api<Capacity>(root + "capacity" + scoped);
       break;
