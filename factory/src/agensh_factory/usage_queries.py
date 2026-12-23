@@ -1,6 +1,8 @@
 """Read usage without loading request bodies or a project's full ledger into RAM."""
 
 import time
+from concurrent.futures import Future
+from threading import Lock
 
 from sqlalchemy import and_, case, func, select
 
@@ -17,14 +19,40 @@ def summed(expr, condition=MEASURED):
     return func.coalesce(func.sum(case((condition, expr), else_=0)), 0)
 
 
-def attribution(db, scope):
+class InFlightReports:
+    """Share an in-flight read per API process. Never retain a finished report."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.pending = {}
+
+    def read(self, key, compute):
+        with self.lock:
+            ongoing = self.pending.get(key)
+            if ongoing is None:
+                future = self.pending[key] = Future()
+        if ongoing is not None:
+            return ongoing.result()
+        try:
+            result = compute()
+        except BaseException as exc:
+            future.set_exception(exc)
+            raise
+        else:
+            future.set_result(result)
+            return result
+        finally:
+            with self.lock:
+                self.pending.pop(key)
+
+
+def attribution(db, project_id, scope):
     fields = [
         Usage.provider,
         Usage.agent,
         Usage.model,
         Usage.attempt_id,
         Usage.generation,
-        Attempt.task_id,
         Usage.final_evaluation,
     ]
     query = (
@@ -37,11 +65,32 @@ def attribution(db, scope):
             summed(Usage.cached_tokens),
             func.max(Usage.created_at),
         )
-        .outerjoin(Attempt, and_(Attempt.id == Usage.attempt_id, Attempt.project_id == Usage.project_id))
         .where(*scope)
         .group_by(*fields)
-        .order_by(func.max(Usage.created_at).desc(), Usage.attempt_id)
+        .order_by(
+            func.max(Usage.created_at).desc(),
+            Usage.attempt_id,
+            Usage.provider,
+            Usage.model,
+            Usage.agent,
+            Usage.generation,
+            Usage.final_evaluation,
+        )
         .limit(101)
+    )
+    # Resolve task IDs only for the 101 visible groups, not the entire ledger.
+    rows = db.execute(query).all()
+    ids = {row.attempt_id for row in rows if row.attempt_id}
+    tasks = (
+        dict(
+            db.execute(
+                select(Attempt.id, Attempt.task_id).where(
+                    Attempt.project_id == project_id, Attempt.id.in_(ids)
+                )
+            ).all()
+        )
+        if ids
+        else {}
     )
     groups = []
     for (
@@ -50,7 +99,6 @@ def attribution(db, scope):
         model,
         attempt,
         generation,
-        task,
         final,
         records,
         measured,
@@ -58,7 +106,7 @@ def attribution(db, scope):
         outputs,
         cache,
         last,
-    ) in db.execute(query):
+    ) in rows:
         groups.append(
             dict(
                 provider=redact(provider or "unknown"),
@@ -66,7 +114,7 @@ def attribution(db, scope):
                 model=redact(model),
                 attempt_id=attempt,
                 generation=generation,
-                task_id=task,
+                task_id=tasks.get(attempt),
                 final_evaluation=bool(final),
                 requests=records,
                 measured=measured,
@@ -162,7 +210,7 @@ def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
     degraded = any(
         f["state"] != "ready" or (f["snapshot"] and f["snapshot"]["state"] != "matched") for f in feeds
     )
-    groups = attribution(db, scope)
+    groups = attribution(db, project_id, scope)
     chart_start = start if start is not None else now - 86400
     step = 3600 if window_minutes > 1440 else 60
     cost = estimate(db, scope, count)

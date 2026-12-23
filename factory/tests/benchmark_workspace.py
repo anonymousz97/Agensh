@@ -23,7 +23,20 @@ from sqlalchemy.engine import make_url
 from agensh_factory.api import create_app
 from agensh_factory.config import Settings
 from agensh_factory.db import connect, migrate
-from agensh_factory.models import Account, Attempt, Base, Event, Membership, Project, Run, Task, Usage
+from agensh_factory.gitops import create_mirror, git
+from agensh_factory.models import (
+    Account,
+    Attempt,
+    Base,
+    Conflict,
+    Event,
+    Membership,
+    Project,
+    Run,
+    Task,
+    Usage,
+)
+from agensh_factory.pricing import publish
 
 ROWS = 20000
 OPERATORS = 4
@@ -42,9 +55,30 @@ def seed(settings):
             conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
     migrate(settings.database_url)
     with sessions.begin() as db:
-        project = Project(name="Load fixture", repository=str(settings.data))
+        repo = settings.data / "source"
+        repo.mkdir()
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "config", "user.name", "Load test")
+        git(repo, "config", "user.email", "metrics@localhost")
+        git(repo, "commit", "--allow-empty", "-qm", "Initial")
+        sha = git(repo, "rev-parse", "HEAD")
+        project = Project(name="Load fixture", repository=str(repo))
         db.add(project)
         db.flush()
+        create_mirror(settings, project)
+        price = publish(
+            db,
+            provider="test",
+            model="test",
+            version="bench",
+            currency="USD",
+            effective_at=0,
+            input_rate="2",
+            output_rate="6",
+            write_rate="3",
+            read_rate="0.5",
+        )
+        first = time.time() - 3600
         for n in range(OPERATORS):
             account = Account(username=f"operator{n}", password_hash=settings.password_hash)
             db.add(account)
@@ -52,7 +86,7 @@ def seed(settings):
             db.add(Membership(project_id=project.id, username=account.username, role="owner"))
         for base in range(0, ROWS, 500):
             common = [
-                dict(id=f"{i:032x}", project_id=project.id, created_at=1750000000 + i // 8)
+                dict(id=f"{i:032x}", project_id=project.id, created_at=first + i // 8)
                 for i in range(base, base + 500)
             ]
             db.execute(
@@ -63,6 +97,7 @@ def seed(settings):
                         "title": "Implement a change",
                         "criteria": "Run the complete acceptance suite",
                         "status": "done",
+                        "accepted_attempt_id": row["id"],
                     }
                     for row in common
                 ],
@@ -89,6 +124,8 @@ def seed(settings):
                         "run_id": row["id"],
                         "runtime": "agensh",
                         "status": "accepted",
+                        "head_sha": sha,
+                        "review": {"head_sha": sha, "actor": "reviewer"},
                         "generation": row["id"],
                         "idempotency_key": row["id"],
                     }
@@ -102,8 +139,23 @@ def seed(settings):
                         **row,
                         "actor": "runner",
                         "attempt_id": row["id"],
-                        "kind": "session.end",
+                        "kind": "assignment.collision" if int(row["id"], 16) % 10 == 0 else "session.end",
                         "detail": {"status": "review", "run_id": row["id"]},
+                    }
+                    for row in common
+                ],
+            )
+            db.execute(
+                insert(Conflict),
+                [
+                    {
+                        **row,
+                        "owner": "operator0",
+                        "base_ref": "main",
+                        "head_ref": "main",
+                        "base_sha": sha,
+                        "head_sha": sha,
+                        "status": "clean",
                     }
                     for row in common
                 ],
@@ -118,12 +170,23 @@ def seed(settings):
                         "run_id": row["id"],
                         "agent": "benchmark",
                         "model": "test",
+                        "provider": "test",
+                        "price_id": price.id,
                         "input_tokens": 500,
                         "output_tokens": 100,
                     }
                     for row in common
                 ],
             )
+        query = "SELECT id FROM events WHERE project_id=:id AND kind='assignment.collision' ORDER BY created_at DESC,id DESC LIMIT 51"
+        mysql = engine.dialect.name == "mysql"
+        rows = (
+            db.execute(text(("EXPLAIN " if mysql else "EXPLAIN QUERY PLAN ") + query), {"id": project.id})
+            .mappings()
+            .all()
+        )
+        keys = [row["key" if mysql else "detail"] for row in rows]
+        assert any("ix_events_project_kind_created" in str(key) for key in keys), keys
     engine.dispose()
     return project.id
 
@@ -131,7 +194,9 @@ def seed(settings):
 def benchmark(settings, project_id):
     app = create_app(settings)
     barrier = threading.Barrier(OPERATORS, timeout=30)
-    paths = ("tasks", "runs", "attempts", "events")
+    pages = ("tasks", "runs", "attempts", "events", "progress", "conflicts")
+    paths = {name: name + "/page" for name in pages}
+    paths.update(counts="progress", claims="conflicts/claims", usage="usage")
 
     def measure(client):
         cursors = {}
@@ -139,20 +204,26 @@ def benchmark(settings, project_id):
         for sample in range(-3, SAMPLES):
             barrier.wait()
             for kind in paths:
-                params = {"limit": 50}
+                params = {} if kind in ("counts", "usage") else {"limit": 50}
                 if kind == "tasks":
                     params["with_delivery"] = True
                 if cursors.get(kind):
                     params["cursor"] = cursors[kind]
                 start = time.perf_counter()
-                response = client.get(f"/api/projects/{project_id}/{kind}/page", params=params)
+                response = client.get(f"/api/projects/{project_id}/{paths[kind]}", params=params)
                 response.raise_for_status()
                 page = response.json()
                 ms = (time.perf_counter() - start) * 1000
-                assert len(page["items"]) == 50 and page["next_cursor"]
+                if kind == "counts":
+                    assert page["accepted"] == ROWS
+                elif kind == "usage":
+                    assert page["total_tokens"] == ROWS * 600 and page["cost"]["priced"] == ROWS
+                    assert len(page["groups"]) == 100 and page["groups_truncated"]
+                else:
+                    assert len(page["items"]) == 50 and page["next_cursor"]
                 if sample >= 0:
                     results[kind].append(ms)
-                cursors[kind] = page["next_cursor"]
+                cursors[kind] = page.get("next_cursor")
         return results
 
     with ExitStack() as stack:
@@ -172,6 +243,7 @@ def benchmark(settings, project_id):
             "samples": len(times),
             "p50_ms": round(statistics.median(times), 2),
             "p95_ms": round(times[94], 2),
+            "target_ms": 1000 if kind == "usage" else TARGET,
         }
     result = {
         "platform": platform.platform(),
@@ -182,11 +254,10 @@ def benchmark(settings, project_id):
         "operators": OPERATORS,
         "rows_per_table": ROWS,
         "page_size": 50,
-        "target_ms": TARGET,
         "results": summary,
     }
     print(json.dumps(result, indent=2))
-    assert all(row["p95_ms"] < TARGET for row in summary.values())
+    assert all(row["p95_ms"] < row["target_ms"] for row in summary.values())
 
 
 def main():
@@ -205,7 +276,15 @@ def main():
             password_hash=PasswordHash.recommended().hash(PASSWORD),
             signing_key="benchmark-only-signing-key",
         )
-        benchmark(settings, seed(settings))
+        with ExitStack() as resources:
+            if make_url(url).get_backend_name() == "mysql":
+                engine, _ = connect(url)
+                resources.callback(engine.dispose)
+                guard = resources.enter_context(engine.connect())
+                if guard.scalar(text("SELECT GET_LOCK('agensh_factory_test_reset', 300)")) != 1:
+                    raise RuntimeError("Disposable MySQL schema already in use")
+                resources.callback(guard.execute, text("SELECT RELEASE_LOCK('agensh_factory_test_reset')"))
+            benchmark(settings, seed(settings))
 
 
 if __name__ == "__main__":

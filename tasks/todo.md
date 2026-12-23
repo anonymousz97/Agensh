@@ -1222,6 +1222,32 @@ Tổng hợp theo tham chiếu, chỉ gỡ chặn dependency đã có bằng ch�
 hai DB. Cùng 20k task và 4 operator, lần đo chẩn đoán 24 mẫu đọc tổng hợp
 đạt p95 116,21 ms MySQL và 23,98 ms SQLite. Đo chuẩn 100 mẫu ở F37.
 
+#### [x] F37f — Đo các truy vấn đã tích hợp
+
+Chạy lại bốn API và bổ sung progress, conflict, tranh chấp giao việc, usage.
+Bốn người dùng, 20k dòng mỗi loại, 100 mẫu từng API. Giữ p95 dưới 250 ms cho
+trang 50 hàng và tổng hợp tiến độ. Đo riêng báo cáo token toàn kỳ với mục
+tiêu p95 dưới 1 giây và chặn quét lặp khi nhiều operator cùng xem.
+
+2026-12-23, 31 cases về usage, giá và cập nhật qua hai DB. Đạt cả chín
+ngưỡng trên SQLite và MySQL. [Bảng số đo](../docs/factory-performance.md).
+EXPLAIN xác nhận index 0019 trên cả hai DB.
+
+#### [ ] F37g — Tải chậm và kết nối lại
+
+Kiểm tra backend offline, request chậm hơn nhịp poll và cursor không còn
+hợp lệ. Cho phép làm mới về trang đầu mà vẫn giữ project, run, bộ lọc.
+
+##### [ ] F37g1 — Đọc trang và Git
+
+Chỉ một lần đọc mỗi phạm vi trong lúc chờ, đổi phạm vi thì bỏ kết quả cũ.
+Có nút quay về đầu khi cursor task hết hiệu lực. Kiểm tra mất kết nối.
+
+##### [ ] F37g2 — Run và session
+
+Tránh poll ghi đè kết quả lệnh. Khôi phục đang chọn run và lịch sử session
+sau khi cursor cũ bị từ chối. Đảm bảo không giữ dữ liệu sau thu hồi quyền.
+
 ### [x] F38 — Capacity scheduling nhiều project
 
 **Mô tả:** Global/project concurrency, admission fairness và isolation namespaces;

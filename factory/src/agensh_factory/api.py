@@ -48,12 +48,14 @@ from .schemas import (
     TaskInput,
 )
 from .sources import prepare_repository, registry, source_head
+from .usage_queries import InFlightReports
 
 
 def create_app(settings: Settings | None = None):
     settings = settings or Settings.load()
     engine, sessions = connect(settings.database_url)
     auth = Auth(settings)
+    reports = InFlightReports()
 
     @asynccontextmanager
     async def lifespan(app):
@@ -487,7 +489,13 @@ def create_app(settings: Settings | None = None):
             row = attempt_for(db, project_id, attempt_id)
             if run_id and row.run_id != run_id:
                 raise Rejected("Attempt is not part of this run")
-        return usage_report(db, project_id, run_id, attempt_id=attempt_id, window_minutes=window_minutes)
+        # Authorization and scope validation happen on every request before sharing results.
+        return reports.read(
+            (project_id, run_id, attempt_id, window_minutes),
+            lambda: usage_report(
+                db, project_id, run_id, attempt_id=attempt_id, window_minutes=window_minutes
+            ),
+        )
 
     # Serve built assets from the same origin; no credentials stored in localStorage.
     web = Path(os.environ.get("FACTORY_WEB_DIST", str(Path(__file__).resolve().parents[2] / "web" / "dist")))

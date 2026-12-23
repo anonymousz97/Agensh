@@ -108,3 +108,44 @@ def test_sub_five_minute_rate_and_public_labels(client, project):
     data = response.json()
     assert data["burn_window_minutes"] == 1 and data["burn_per_minute"] == 100
     assert "SECRET" not in response.text and "u:password" not in response.text
+
+
+def test_usage_concurrent_readers_share_only_identical_live_queries(client, project, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from agensh_factory import telemetry
+
+    pid = project["id"]
+    url = f"/api/projects/{pid}/usage"
+    entered = threading.Event()
+    release = threading.Event()
+    second = threading.Event()
+    before = telemetry.usage_report
+    calls = []
+
+    def hold(db, project_id, run_id, *, attempt_id, window_minutes):
+        calls.append(window_minutes)
+        if not window_minutes:
+            if calls.count(0) > 1:
+                second.set()
+            entered.set()
+            assert release.wait(10)
+        return before(db, project_id, run_id, attempt_id=attempt_id, window_minutes=window_minutes)
+
+    monkeypatch.setattr(telemetry, "usage_report", hold)
+    with ThreadPoolExecutor(3) as pool:
+        first = pool.submit(client.get, url)
+        assert entered.wait(5)
+        same = pool.submit(client.get, url)
+        try:
+            assert pool.submit(client.get, url + "?window_minutes=5").result(5).json()["window_minutes"] == 5
+            assert not second.wait(0.25)
+        finally:
+            release.set()
+        assert first.result().json() == same.result().json()
+    assert sorted(calls) == [0, 5]
+    with client.app.state.sessions.begin() as db:
+        record(db, pid, "late", {"usage": {"input_tokens": 5, "output_tokens": 1}})
+    assert client.get(url).json()["total_tokens"] == 6
+    assert sorted(calls) == [0, 0, 5]

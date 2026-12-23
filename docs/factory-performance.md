@@ -37,3 +37,34 @@ thuộc ngoài trang, trạng thái, chuyển trang, tải run cũ và reload. H
 vi khi request chưa trả về và kiểm tra axe/layout. Poll thông thường chỉ đọc
 đầu lịch sử đến biên đã biết và các ID chưa kết thúc. Làm mới thủ công đọc
 lại toàn bộ phần đã mở. Không có stream bắt buộc cho tải đã đo.
+
+## Kiểm tra sau khi tích hợp các tab
+
+Ngày 23-12-2026, cùng máy, DB và cách chạy như trên, sau `b746f7c`. Tăng
+thêm 20.000 Conflict, một mirror có một branch thật, 2.000 sự kiện tranh
+chấp trong 20.000 Event. Usage có giá thử nghiệm, 20.000 attempt khác nhau
+và 12 triệu token. Không có model đang chạy trong bài đo. Script kiểm tra
+tổng số, tính đủ chi phí, phân trang và dùng EXPLAIN xác minh index
+`ix_events_project_kind_created` cho timeline tranh chấp. 100 mẫu mỗi API
+mỗi DB. Mục tiêu p95 trang và tổng tiến độ dưới 250 ms, báo cáo token
+toàn kỳ dưới 1 giây. Dưới đây là kết quả sau tối ưu.
+
+| API | SQLite p50 ms | SQLite p95 ms | MySQL p50 ms | MySQL p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Task | 53,40 | 65,93 | 44,23 | 47,62 |
+| Run | 38,92 | 50,37 | 32,34 | 35,14 |
+| Attempt | 34,05 | 39,51 | 31,42 | 33,95 |
+| Event | 26,55 | 31,73 | 22,46 | 24,87 |
+| Trang tiến độ | 39,24 | 47,34 | 31,77 | 35,79 |
+| Trang conflict | 49,32 | 59,29 | 48,80 | 56,01 |
+| Tổng tiến độ | 22,41 | 27,87 | 113,09 | 120,50 |
+| Tranh chấp | 20,25 | 27,57 | 21,42 | 29,00 |
+| Token toàn kỳ | 106,77 | 130,54 | 435,97 | 452,73 |
+
+Ở lượt chẩn đoán, token đạt p95 990,74 ms trên SQLite và 681,60 ms trên
+MySQL. Hai bài đo ban đầu có một phần thời gian chạy đồng thời, lượt sau
+chạy tách riêng. API mới tra task cho tối đa 101 nhóm và chỉ chia sẻ kết quả
+khi hai request cùng phạm vi, cùng cửa sổ trong một process đang chạy đồng
+thời. Kiểm tra quyền từng request. Không lưu kết quả đã hoàn thành. Báo cáo
+toàn kỳ vẫn phải tổng hợp các dòng trong phạm vi đã chọn. Nên thu hẹp theo
+run hoặc khoảng thời gian nếu lịch sử lớn hơn tập đo.
