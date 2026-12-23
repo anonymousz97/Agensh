@@ -145,3 +145,22 @@ def test_zero_grace_interrupts_active_but_preserves_queued_tasks(client, project
     rows = client.get(f"/api/projects/{project['id']}/attempts?run_id={run['id']}").json()
     assert sorted(a["status"] for a in rows) == ["cancelled", "queued"]
     runner.pool.shutdown()
+
+
+def test_resolve_host_alias_but_reject_redirect_inside_runs(client, project, settings, tmp_path):
+    alias = tmp_path / "trusted-parent-alias"
+    alias.symlink_to(settings.data, target_is_directory=True)
+    runner = Runner(replace(settings, data=alias))
+    run = create_run(client, project)
+    action(client, project, run, "start")
+    runner.tick()
+    assert latest(client, project, run)["state"] == "running"
+    other = create_run(client, project)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (settings.data / "runs" / other["id"]).symlink_to(elsewhere, target_is_directory=True)
+    action(client, project, other, "start")
+    runner.tick()
+    assert latest(client, project, other)["state"] == "failed"
+    assert not list(elsewhere.iterdir())
+    runner.pool.shutdown()

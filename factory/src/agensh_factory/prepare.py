@@ -20,9 +20,9 @@ class Superseded(Exception):
 
 def policy(settings, run, project, report):
     path = settings.data / "runs" / run.id
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path.resolve() != path:
         raise Rejected("Invalid run directory")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
     snapshot = {
         key: getattr(run, key)
         for key in (

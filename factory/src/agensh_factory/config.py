@@ -24,6 +24,9 @@ class Settings:
     agensh_root: Path = Path(__file__).resolve().parents[3]
 
     def __post_init__(self):
+        # Match Settings.load even for programmatic hosts (e.g. /var vs /private/var on macOS).
+        object.__setattr__(self, "data", self.data.resolve())
+        object.__setattr__(self, "repository_root", self.repository_root.resolve())
         if not 1 <= self.max_workers <= 32:
             raise ValueError("FACTORY_MAX_WORKERS must be between 1 and 32")
         if not 1 <= self.timeout <= 86400:
