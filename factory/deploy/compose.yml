@@ -1,0 +1,173 @@
+x-build: &build
+  context: ../..
+  dockerfile: factory/deploy/Dockerfile
+  args:
+    FACTORY_UID: ${FACTORY_UID:?use factory/deploy/stack.sh}
+
+x-environment: &environment
+  FACTORY_DATABASE_URL: "mysql+pymysql://factory@db/factory?charset=utf8mb4"
+  FACTORY_DATABASE_PASSWORD_FILE: /run/secrets/db_password
+  FACTORY_MAX_WORKERS: ${FACTORY_MAX_WORKERS:-2}
+  FACTORY_TASK_TIMEOUT: ${FACTORY_TASK_TIMEOUT:-300}
+  FACTORY_SECURE_COOKIE: ${FACTORY_SECURE_COOKIE:-0}
+
+x-state: &state
+  type: bind
+  source: ${FACTORY_HOME:?use factory/deploy/stack.sh}/data
+  target: /var/lib/factory
+  bind:
+    create_host_path: false
+
+x-source: &source
+  type: bind
+  source: ${FACTORY_HOME}/sources
+  target: /sources
+  read_only: true
+  bind:
+    create_host_path: false
+
+x-application: &application
+  init: true
+  read_only: true
+  restart: unless-stopped
+  cap_drop: [ALL]
+  tmpfs:
+    - "/tmp:rw,nosuid,nodev,size=512m,mode=1777"
+  secrets: [db_password]
+
+# Only the two nested daemons use privileged mode. Neither receives host
+# bind mounts, host devices via volumes, secrets or a host Docker endpoint.
+x-engine: &engine
+  image: docker:29.5.3-dind@sha256:7278248384185bcbb54c7a76b2f0a7d354c4aac920605cc1ab48968d961052fb
+  privileged: true
+  restart: unless-stopped
+  environment:
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: unix:///run/factory-engine/docker.sock
+  healthcheck:
+    test: ["CMD", "docker", "info", "--format", "{{.ServerVersion}}"]
+    interval: 10s
+    start_interval: 2s
+    start_period: 40s
+    timeout: 5s
+    retries: 6
+
+services:
+  db:
+    image: mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: factory
+      MYSQL_USER: factory
+      MYSQL_PASSWORD_FILE: /run/secrets/db_password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/root_password
+    secrets: [db_password, root_password]
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--silent", "-h", "127.0.0.1"]
+      interval: 10s
+      start_interval: 2s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+
+  api:
+    <<: *application
+    build:
+      <<: *build
+      target: api
+    environment: *environment
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      db: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${FACTORY_PORT:-8787}:8787"
+    volumes: [*state, *source]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/readyz',timeout=3)"]
+      interval: 10s
+      start_interval: 2s
+      start_period: 25s
+      timeout: 5s
+      retries: 6
+
+  control:
+    <<: *engine
+    command: [dockerd, "--host=unix:///run/factory-engine/docker.sock", "--group=docker"]
+    volumes:
+      - control_data:/var/lib/docker
+      - control_layers:/var/lib/containerd
+      - control_socket:/run/factory-engine
+
+  ci:
+    <<: *engine
+    network_mode: none
+    command: [dockerd, "--host=unix:///run/factory-engine/docker.sock", "--group=docker",
+              "--bridge=none", "--iptables=false", "--ip6tables=false", "--ip-forward=false", "--ip-masq=false"]
+    volumes:
+      - ci_data:/var/lib/docker
+      - ci_layers:/var/lib/containerd
+      - ci_socket:/run/factory-engine
+
+  worker:
+    <<: *application
+    build:
+      <<: *build
+      target: worker
+    # Per-run Gitea ports bind only to the control service's loopback.
+    network_mode: service:control
+    depends_on:
+      db: { condition: service_healthy }
+      control: { condition: service_healthy, restart: true }
+      ci: { condition: service_healthy }
+    stop_grace_period: 150s
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import time,sys; from agensh_factory.config import Settings;
+          from agensh_factory.db import connect; from sqlalchemy import text;
+          engine, _ = connect(Settings.load().database_url);
+          last = engine.connect().scalar(text("SELECT runner_heartbeat FROM control WHERE id=1"));
+          sys.exit(0 if last and 0 <= time.time()-last < 15 else 1)
+      interval: 15s
+      start_interval: 2s
+      start_period: 30s
+      timeout: 8s
+      retries: 3
+    group_add: ["2375"]
+    security_opt:
+      - "no-new-privileges:true"
+      - "seccomp=${FACTORY_HOME}/worker-seccomp.json"
+    environment:
+      <<: *environment
+      DOCKER_HOST: unix:///run/control/docker.sock
+      FACTORY_CI_DOCKER_HOST: unix:///run/ci/docker.sock
+    volumes:
+      - *state
+      - *source
+      - type: bind
+        source: ${FACTORY_HOME}/worker
+        target: /home/factory
+        bind:
+          create_host_path: false
+      - control_socket:/run/control:ro
+      - ci_socket:/run/ci:ro
+
+secrets:
+  db_password:
+    file: ${FACTORY_HOME}/secrets/db
+  root_password:
+    file: ${FACTORY_HOME}/secrets/root
+
+volumes:
+  mysql:
+  control_data:
+  control_layers:
+  control_socket:
+  ci_data:
+  ci_layers:
+  ci_socket:

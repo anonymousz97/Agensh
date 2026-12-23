@@ -1545,7 +1545,7 @@ ngăn dọn nhầm container hoặc báo sạch khi endpoint bị thay đổi.
 kiểm tra mất endpoint, thay daemon và cô lập theo cả 4 label. Smoke hai
 daemon độc lập được ghi ở F41d.
 
-#### [ ] F41c — Ảnh Linux và dịch vụ Compose
+#### [x] F41c — Ảnh Linux và dịch vụ Compose
 
 Build web, Python, Git và runtime worker từ input tường minh. Chỉ worker có
 quyền liên lạc với hai daemon dành riêng. Gói API, DB, volumes, bootstrap và
@@ -1572,10 +1572,15 @@ và ngoài workspace, lưu phiên bản profile và checksum.
 Thiếu profile thì preflight từ chối. 12 tests qua, 2 test Docker được
 chạy riêng trong nhóm preflight có Gitea. Profile dùng digest cố định.
 
-##### [ ] F41c2 — Compose cho một nhóm
+##### [x] F41c2 — Compose cho một nhóm
 
 Gói MySQL, API cùng web tĩnh, worker, hai daemon riêng và công cụ bootstrap.
 Kiểm tra secret, socket, quyền, loopback, khả năng dừng và khởi động lại.
+
+2026-12-23, init sạch trên engine Linux ARM64 với MySQL 8.4, cổng loopback,
+worker heartbeat, sandbox Codex, khóa bảo trì xuyên container. Hai daemon
+Linux có ID riêng, Docker chỉ nghe qua socket, worker non-root và API
+không có socket. Chưa cấp credentials model cho container thử nghiệm.
 
 #### [ ] F41d — Kiểm chứng triển khai và nâng cấp
 
