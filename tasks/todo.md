@@ -680,7 +680,7 @@ Kiểm tra tiếp evidence khi tích hợp F22–23.
 
 ## M4 — Git tree và conflicts
 
-### [ ] F25 — Git inventory/query API
+### [x] F25 — Git inventory/query API
 
 **Mô tả:** Index refs/commit DAG/PRs, ahead/behind và worktree inventory từ nguồn
 worker; pin SHAs cho diff, giới hạn fetch/query và scope credential server-side.
@@ -702,7 +702,7 @@ và tiến trình Git. Chỉ đọc từ mirror tin cậy.
 dù trùng tên với tag, kiểm tra cả hai parent, cursor sai và ref đổi.
 Diff thử vượt 150.000 byte và chứa password được cắt và lọc đúng.
 
-#### [ ] F25b — Liên kết checkout và PR
+#### [x] F25b — Liên kết checkout và PR
 
 Ghi nguồn, thời điểm và revision runner quan sát. Trả inventory checkout
 theo trang, tách worktree của mirror với clone worker. Gắn task, lượt,
@@ -716,9 +716,12 @@ rõ thư mục không có hoặc không còn tin cậy.
 2026-12-23, migration 0017. 34 cases hai DB về runner, control plane và
 đồng bộ source qua. CLI `factory index-checkouts` dùng trên host runner.
 
-##### [ ] F25b2 — Trình bày trong Git API
+##### [x] F25b2 — Trình bày trong Git API
 
 Ghép branch với attempt đúng ID và revision, thêm drill-down theo run.
+
+2026-12-23, 18 cases về checkout, Git inventory và artifacts qua hai DB,
+bao gồm clone và mirror thật, phân trang scope, path sai và symlink.
 
 ### [ ] F26 — Tab Git tree
 
@@ -735,6 +738,15 @@ navigation và fallback list khi graph không đủ chỗ.
 
 Đường dẫn kèm ID dự án và cặp SHA cố định. Đối chiếu diff với SHA.
 Chọn branch ngoài trang đầu, xem graph có giới hạn và lịch sử bằng bàn phím.
+
+##### [ ] F26a1 — Liên kết và diff
+
+Chọn đúng project khi mở URL có SHA, panel so sánh chỉ hiển thị đúng
+cặp đã chọn và cảnh báo khi rút gọn hoặc lọc.
+
+##### [ ] F26a2 — DAG có phân trang
+
+Đồ thị, hai parent của merge commit, nút tải trang và lọc nhánh riêng.
 
 #### [ ] F26b — Inventory trên web
 

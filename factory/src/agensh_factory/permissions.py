@@ -32,6 +32,7 @@ PROJECT_READ = {
     "commands",
     "source",
     "git_inventory",
+    "worker_checkouts",
     "git_diff",
     "conflicts",
     "usage",

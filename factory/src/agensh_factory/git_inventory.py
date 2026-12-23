@@ -7,6 +7,7 @@ import time
 from fastapi import APIRouter, HTTPException, Query
 from itsdangerous import BadData, URLSafeSerializer
 
+from .checkout_api import attach_attempts, register_checkouts
 from .domain import Rejected, get_project
 from .git_read import branches, commits, diff, distances, worktrees
 from .gitops import GitError, mirror_path
@@ -82,7 +83,9 @@ def register_git(app, DB, USER, settings):
         user=USER,
     ):
         project = get_project(db, project_id)
-        return inventory(settings, project, limit, branch_cursor, commit_cursor, search)
+        result = inventory(settings, project, limit, branch_cursor, commit_cursor, search)
+        attach_attempts(db, project.id, result["branches"])
+        return result
 
     @router.get("/diff")
     def git_diff(
@@ -97,4 +100,5 @@ def register_git(app, DB, USER, settings):
         project = get_project(db, project_id)
         return diff(mirror_path(settings, project), base, head, expected_base, expected_head)
 
+    register_checkouts(router, DB, USER, settings)
     app.include_router(router)
