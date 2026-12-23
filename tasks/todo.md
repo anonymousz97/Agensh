@@ -708,10 +708,13 @@ Ghi nguồn, thời điểm và revision runner quan sát. Trả inventory check
 theo trang, tách worktree của mirror với clone worker. Gắn task, lượt,
 check và PR theo branch. Không trả đường dẫn host.
 
-##### [ ] F25b1 — Quan sát trên runner
+##### [x] F25b1 — Quan sát trên runner
 
 Ghi checkout lúc tạo và khi kết thúc. CLI kiểm tra lại dữ liệu cũ, báo
 rõ thư mục không có hoặc không còn tin cậy.
+
+2026-12-23, migration 0017. 34 cases hai DB về runner, control plane và
+đồng bộ source qua. CLI `factory index-checkouts` dùng trên host runner.
 
 ##### [ ] F25b2 — Trình bày trong Git API
 

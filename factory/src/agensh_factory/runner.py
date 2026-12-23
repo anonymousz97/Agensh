@@ -31,6 +31,7 @@ from .prepare import advance
 from .runs import reconcile
 from .scheduler import Admission
 from .telemetry import record
+from .worktrees import observe as observe_checkout
 
 
 class Cancelled(Exception):
@@ -270,9 +271,11 @@ class Runner:
                 )
             phase = "workspace"
             path, base, branch = workspace(self.settings, project, row)
+            observation = observe_checkout(self.settings, attempt_id, str(path))
             with self.sessions.begin() as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 active.workspace, active.branch = str(path), branch
+                active.checkout = observation
                 if row.runtime != "sync":
                     active.base_sha = base
             if row.runtime == "sync":
@@ -341,6 +344,10 @@ class Runner:
             if git(path, "status", "--porcelain"):
                 git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
             head = resolve(path, "HEAD")
+            observation = observe_checkout(self.settings, attempt_id, str(path))
+            with self.sessions.begin() as db:
+                active, _ = self.assignment(db, attempt_id, generation)
+                active.checkout = observation
             if run and run.delivery == "gitea":
                 from .delivery import stage
 
@@ -386,11 +393,14 @@ class Runner:
             if isinstance(error, CleanupUnconfirmed):
                 phase = "cleanup"
             diagnostic(directory, phase, generation, error)
+            observation = observe_checkout(self.settings, attempt_id, str(directory / "work"))
             with self.sessions.begin() as db:
                 try:
                     active, _ = self.assignment(db, attempt_id, generation)
                 except Fenced:
                     return
+                if active.workspace:
+                    active.checkout = observation
                 if active.runtime == "agensh":
                     from .acp_telemetry import ingest
 

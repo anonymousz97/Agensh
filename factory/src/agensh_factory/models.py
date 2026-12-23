@@ -167,6 +167,7 @@ class Attempt(Base):
     telemetry_identity: Mapped[str | None] = mapped_column(String(100))
     telemetry_error: Mapped[str | None] = mapped_column(Text)
     workspace: Mapped[str | None] = mapped_column(Text)
+    checkout: Mapped[dict | None] = mapped_column(JSON)
     branch: Mapped[str | None] = mapped_column(String(100))
     base_sha: Mapped[str | None] = mapped_column(String(64))
     source_sha: Mapped[str | None] = mapped_column(String(64))
