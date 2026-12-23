@@ -1657,10 +1657,16 @@ ba skill-pack checks, router build và render check liên quan.
 compatibility fixtures, `docs/factory-release.md`, root README factory entry.
 **Scope:** M.
 
-#### [ ] F42a — Tải thực và kiểm tra điều phối
+#### [x] F42a — Tải thực và kiểm tra điều phối
 
 Kiểm tra bốn tiến trình cùng lúc với hai project, quan sát giới hạn, thứ tự
 và giải phóng slot. Kiểm tra riêng `codex exec` trên repo tạm bằng CLI thật.
+
+Đã chạy `test_concurrent_slots.py` trên hai DB với bốn tiến trình Git/check,
+hai hàng đợi, sáu generation và không còn slot bị giữ sau khi qua kiểm tra.
+`test_real_direct_codex_dispatch` dùng Codex 0.180.0 đã đăng nhập ngày
+23 tháng 12, một lần giao lại trả cùng attempt, commit `28bc2c0311f0`
+và 53.288 token. Checkout nguồn giữ nguyên.
 
 #### [x] F42a1 — Tranh chấp khi ghi checkpoint run
 

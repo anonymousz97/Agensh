@@ -123,3 +123,63 @@ def test_real_codex_lifecycle(client, project, settings, repository, budget, exp
         worker.stopping.set()
         worker.pool.shutdown()
         worker.engine.dispose()
+
+
+def test_real_direct_codex_dispatch(client, project, settings, repository):
+    """Prove the runtime selected outside a Project Run, including worker login and receipts."""
+    from dataclasses import replace
+
+    from conftest import dispatch
+
+    if not settings.database_url.startswith("sqlite:"):
+        pytest.skip("one live session on disposable SQLite")
+    root = "/api/projects/" + project["id"]
+    check = [
+        "python3",
+        "-c",
+        "from pathlib import Path; assert Path('result.txt').read_text().strip()=='accepted'",
+    ]
+    client.put(root + "/checks", json={"checks": [check]}).raise_for_status()
+    item = task(
+        client,
+        project,
+        title="Record the direct worker verification",
+        description="In this temporary Git repo, add result.txt with the single word accepted. Leave all other files alone. No network, subagents or commits. Finish promptly.",
+        criteria="The new file result.txt contains accepted on one line.",
+    )
+    worker = Runner(replace(settings, timeout=160))
+    try:
+        worker.observe_harness()
+        worker.tick()
+        assert client.get("/api/system").json()["codex_available"] is True
+        attempt = dispatch(client, project, item, runtime="codex").raise_for_status().json()
+        path = root + "/attempts/" + attempt["id"]
+
+        def current():
+            return client.get(path).raise_for_status().json()
+
+        wait_for(worker, lambda: current()["status"] not in ("queued", "running"), time.monotonic() + 200)
+        result = current()
+        assert result["status"] == "review", result["error"]
+        assert result["generation"] and result["command"]["received_at"]
+        assert result["head_sha"] != result["base_sha"]
+        assert result["checks"][0]["head_sha"] == result["head_sha"]
+        assert result["checks"][0]["exit_code"] == 0
+        assert not (repository / "result.txt").exists()
+        report = client.get(root + "/usage").raise_for_status().json()
+        assert report["measured_requests"] and report["budget_tokens"] > 0
+        print("Direct worker", attempt["id"], result["head_sha"], report["budget_tokens"], "tokens")
+        assert dispatch(client, project, item, runtime="codex").json()["id"] == result["id"]
+        assert len(client.get(root + "/attempts").json()) == 1
+        assert client.get(root + "/progress").json()["accepted"] == 0
+        client.post(
+            path + "/accept",
+            json={"head_sha": result["head_sha"], "reason": "Reviewed the marker and check output"},
+        ).raise_for_status()
+        assert current()["status"] == "accepted"
+        assert client.get(root + "/progress").json()["accepted"] == 1
+        assert not (repository / "result.txt").exists()
+    finally:
+        worker.stopping.set()
+        worker.pool.shutdown()
+        worker.engine.dispose()
