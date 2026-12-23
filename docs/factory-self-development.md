@@ -1,4 +1,10 @@
-# Factory tự phát triển: F37a/F37b
+# Factory tự phát triển trên repository Agensh
+
+Các lượt dưới đây qua cùng project trên máy phát triển. Bản 0.3 có
+đồng bộ source theo SHA, phân trang, kiểm tra tải và chẩn đoán lỗi sau
+receipt. Xem [nghiệm thu](factory-release.md) và [kết quả đo](factory-performance.md).
+
+## F37a và F37b
 
 Ngày 2026-12-23, Factory đã dùng Codex CLI 0.180.0 thật qua Agensh ACP để
 thực thi hai task trên clone của chính repo Agensh. Operator review rồi nghiệm
@@ -88,10 +94,10 @@ Raw logs, receipts, operator credentials, backup trước migration và JSON evi
    vào checkout sạch. Backup DB trước schema upgrade, dừng services khi không
    còn queued/running/unknown, migrate/build rồi restart và kiểm readiness.
 
-F37 tổng vẫn mở: tasks/events/runs pagination và load test nhiều operator chưa
-có. Mirror chưa tự đồng bộ commit mới trong source checkout; F29 cần xử lý
-source/upstream sync có policy. F39a cần thêm chẩn đoán failure boundary. Chưa
-có cơ chế tự chạy toàn bộ backlog hoặc tự nghiệm thu code do agent sinh ra.
+Sử dụng **Đồng bộ nguồn** để yêu cầu kiểm tra commit mới. Đối chiếu
+source, base và SHA trước khi duyệt. Factory chỉ tiến nhánh tích hợp
+trong mirror riêng. Việc đưa commit về checkout phát triển là một bước
+Git riêng. Không bật tự duyệt cho agent.
 
 ## Lần chạy F37c ngày 23 tháng 12 năm 2026
 
@@ -139,3 +145,27 @@ bước trên head `29f4b1782ceb367ebaaa8f4642cca222f77a8d4c` (117 backend và
 độc lập SQLite/MySQL với API ghép nối, xem diff rồi duyệt trong mirror.
 Checkout phát triển nhận commit bằng fast-forward. Run đã gửi lệnh stop,
 không đẩy source lên remote.
+
+## F42b với Codex trực tiếp
+
+Ngày 23 tháng 12 năm 2026, sau khi đồng bộ `758c3db` qua sáu bước kiểm
+tra, Factory giao task `aea31afa` trên run `2cb5f25c` bằng `codex exec`.
+Mục tiêu là cho phép công cụ render tìm đúng Docker Compose khi tách
+HOME khỏi người dùng. Không chuyển tài khoản Docker vào nơi render.
+
+| Attempt | Head | Token | Kết quả |
+| --- | --- | ---: | --- |
+| `87b7ca46` | `3fa8d14` | 163.723 | Ruff format báo lỗi bố cục file test. Lượt này giữ trạng thái failed |
+| `2d3b3763` | `3ec729b` | 70.873 | Sửa định dạng trong clone mới, qua đủ sáu bước và được duyệt |
+
+Hai lần chạy có hai generation, mỗi lần một turn. Tổng cộng 234.596
+token. So sánh hai patch cho thấy phần triển khai giống nhau, file test
+khớp từng byte với kết quả định dạng độc lập. Trên SHA được duyệt có
+248 ca pytest và bốn subtest qua, 21 ca opt-in bỏ qua. Ruff check,
+Ruff format, npm ci, build và 18 E2E qua. Hai E2E Gitea chạy riêng.
+
+Sau khi kiểm tra receipt, SHA và diff, API ghi nhận accepted. Run đã
+dừng, mirror và checkout nhận đúng commit bằng fast-forward. Khi so
+render với `1d454dc` trên Docker Desktop macOS và trong Linux ARM64
+dùng Compose plugin 5.1.4, cả hai chỉ thêm `stacks/software_factory`.
+Các prompt, profile và stack benchmark có sẵn đều giữ nguyên.

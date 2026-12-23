@@ -1691,30 +1691,95 @@ Ngày 23 tháng 12, `test_codex_telemetry.py` đã thử đọc giữa dòng, ro
 với các test recovery/capability trên hai DB, hai ca login opt-in chạy riêng.
 Phiên thật `55832404` có một turn và 53.194 token, xem [báo cáo](../docs/factory-smoke.md).
 
-#### [ ] F42a3 — Hiển thị phiên trực tiếp
+#### [x] F42a3 — Hiển thị phiên trực tiếp
 
 Nối tab Sessions và bằng chứng với dữ liệu direct exec, phân biệt thời điểm
 worker quan sát với timestamp từ ACP. Kiểm tra qua trình duyệt khi giao F42b.
 
-#### [ ] F42b — Tương thích render
+Ngày 23 tháng 12, browser mở attempt thật `87b7ca46` đang chạy. Worker
+đã ghi nhận thread, một turn và 8 sự kiện khi kiểm tra. Không tràn ngang
+ở 1280, 768, 320px. Axe trên dialog 320px không báo lỗi. Sau khi CLI
+thoát, session chuyển sang stopped trong khi runner tiếp tục kiểm tra.
+
+#### [x] F42b — Tương thích render
 
 Kiểm tra render sạch trên Docker Desktop và Linux. Giữ môi trường render
 tách biệt với tài khoản người dùng, review diff với baseline.
+
+Ngày 23 tháng 12, chính Factory giao Codex trực tiếp và nghiệm thu
+`3ec729b`. Kiểm tra so với `1d454dc` trên macOS và Linux chỉ thêm
+`stacks/software_factory`. Xem [hai lần giao](../docs/factory-self-development.md).
 
 #### [ ] F42c — Lệnh nghiệm thu và CI
 
 Nối Gitea, kiểm tra policy, router, web, MySQL và các lệnh opt-in vào quy
 trình kiểm tra. Giữ riêng ca dùng quota Codex và ca cần Docker đặc quyền.
 
+#### [ ] F42c1 — Thư viện TestClient
+
+Tách dependency dành riêng cho TestClient vào nhóm dev và xử lý cảnh
+báo khi chạy phiên bản Starlette đang khóa.
+
 #### [ ] F42d — Phiên bản và hướng dẫn
 
 Đồng bộ phiên bản API, web và lockfile. Cập nhật hướng dẫn khởi động,
 hợp đồng và sơ đồ hệ thống theo bản đã chạy.
 
+#### [ ] F42d1 — Metadata bản 0.3
+
+Lấy phiên bản giao diện và API từ metadata gói. Cập nhật hai lockfile
+và xác nhận version khi build, cài đặt và khởi động.
+
+#### [ ] F42d2 — Tài liệu sử dụng và vận hành
+
+Cập nhật README, contracts, hướng dẫn cho agent và trạng thái triển khai.
+Đối chiếu lệnh và liên kết với mã nguồn phát hành.
+
 #### [ ] F42e — Nghiệm thu và ma trận hỗ trợ
 
 Đối chiếu tám tình huống trong plan, bằng chứng theo tab và giới hạn hỗ trợ.
 Đưa bản đã kiểm tra lên instance local và đồng bộ project Agensh qua Factory.
+
+#### [x] F42e1 — Tương phản và trạng thái tải trên Giao việc
+
+Với project thật, axe báo chữ số thứ tự quá nhạt ở 1440px. Kiểm tra cả
+thanh tiến độ desktop và các trạng thái chưa có dữ liệu. Cải thiện khoảng
+cách trong hộp thoại phiên.
+
+Ngày 23 tháng 12, bài thử `factory.spec.ts` bắt lỗi color-contrast
+trước sửa. Sau sửa, 5 ca Playwright của Giao việc, Sessions và Usage qua.
+
+#### [x] F42e2 — Số phiên model theo project và run
+
+Tách số thread Codex đã ghi nhận và phiên đang mở khỏi số generation,
+bao gồm tình huống baseline, thiếu ID, reconnect, mất heartbeat và thao tác
+đã sang giai đoạn kiểm thử.
+
+Ngày 23 tháng 12, 16 ca capacity, scheduler và concurrent slots qua trên
+SQLite và MySQL. Mất heartbeat trả null cho số phiên đang mở.
+
+#### [ ] F42e3 — Hiển thị số phiên
+
+Cập nhật thẻ thống kê Sessions, kiểm tra thao tác theo scope, axe, layout
+và dữ liệu thực từ phiên phát triển F42b.
+
+#### [ ] F42e4 — Kiểm tra tải thống kê phiên
+
+Thêm API capacity vào phép đo hiện có với 20.000 attempts, bốn tài khoản,
+100 mẫu trên mỗi DB, giới hạn p95 dưới 250 ms. Ghi kết quả và giới hạn đo.
+
+Lần đầu đo MySQL p95 373,90 ms. Truy vấn DISTINCT tốn 215–225 ms,
+tra container đang chạy tốn 73–75 ms khi lịch sử có 20.000 lần dừng.
+
+##### [ ] F42e4a — Đếm ID theo byte
+
+Dùng cùng quy tắc phân biệt ID trên MySQL và SQLite. Kiểm tra ID chỉ
+khác chữ hoa, giữ DISTINCT với reconnect và đo lại thời gian.
+
+##### [ ] F42e4b — Index trạng thái Gitea
+
+Thêm index cho worker và tab Sessions để bỏ qua lịch sử đã dừng, kiểm
+tra migration và EXPLAIN, sau đó chạy lại benchmark.
 
 ### Checkpoint C14 — Bản vận hành nhóm
 
