@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from .domain import Rejected, audit, enqueue, get_project
 from .gitops import GitError, conflict_check, git, mirror_path, resolve, validate_repository
-from .models import Attempt, Conflict, Project, Task, serialize
+from .models import Attempt, Conflict, Project, Task, present
 
 
 class SyncRequest(BaseModel):
@@ -124,10 +124,10 @@ def register_source_routes(app, DB, USER, settings):
             .order_by(Attempt.created_at.desc())
             .limit(1)
         )
-        return {**revisions(settings, project), "latest": serialize(recent) if recent else None}
+        return {**revisions(settings, project), "latest": present(db, recent) if recent else None}
 
     @router.post("/sync", status_code=202)
     def sync(project_id: str, payload: SyncRequest, db=DB, user=USER):
-        return serialize(request_sync(db, settings, project_id, payload, user))
+        return present(db, request_sync(db, settings, project_id, payload, user))
 
     app.include_router(router)

@@ -70,10 +70,13 @@ chặn; session/logout/CSRF policy có test, không tin header identity từ cli
 migration, `factory/storage/identities.py`, `factory/tests/test_auth.py`.
 **Scope:** M.
 
-#### F04a — Định danh, session và API
+#### [x] F04a — Định danh, session và API
 
 Migration tài khoản, membership và session thu hồi được. CLI cấp tài khoản,
 dependency chặn theo project, kiểm thử giả danh, thu hồi, CSRF và truy cập chéo.
+2026-12-23, `test_auth.py`, `test_attempt_pages.py`, `test_runs.py` và
+`test_control_plane.py` qua 62 cases trên SQLite/MySQL. Phiên trước 0005 cần
+đăng nhập lại. Tài khoản bootstrap vẫn lấy từ file quyền 0600.
 
 #### F04b — Phân quyền trên giao diện
 

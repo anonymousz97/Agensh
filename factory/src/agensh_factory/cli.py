@@ -16,6 +16,10 @@ def main():
     init = sub.add_parser("init")
     init.add_argument("--username", default="operator")
     sub.add_parser("migrate")
+    for action in ("add-user", "reset-password"):
+        account = sub.add_parser(action)
+        account.add_argument("username")
+        account.add_argument("--password-stdin", action="store_true")
     serve = sub.add_parser("serve")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", default=8787, type=int)
@@ -42,6 +46,30 @@ def main():
     settings = Settings.load()
     if args.action == "migrate":
         migrate(settings.database_url)
+    elif args.action in ("add-user", "reset-password"):
+        import sys
+
+        from .auth import create_account, reset_password
+
+        password = (
+            sys.stdin.readline().rstrip("\r\n") if args.password_stdin else getpass.getpass("New password: ")
+        )
+        engine, sessions = connect(settings.database_url)
+        try:
+            with sessions.begin() as db:
+                if args.action == "add-user":
+                    create_account(db, settings, args.username, password)
+                else:
+                    reset_password(db, args.username, password)
+        except ValueError as error:
+            parser.error(str(error))
+        finally:
+            engine.dispose()
+        print(
+            "Account provisioned without project access."
+            if args.action == "add-user"
+            else "Password updated. Previous sessions revoked."
+        )
     elif args.action == "serve":
         import uvicorn
 

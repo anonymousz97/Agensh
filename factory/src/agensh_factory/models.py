@@ -26,6 +26,26 @@ class Base(DeclarativeBase):
     pass
 
 
+class Account(Base):
+    __tablename__ = "accounts"
+    username: Mapped[str] = mapped_column(String(120), primary_key=True)
+    password_hash: Mapped[str] = mapped_column(String(512))
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    username: Mapped[str] = mapped_column(String(120), index=True)
+    expires_at: Mapped[float] = mapped_column(Double, index=True)
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    username: Mapped[str] = mapped_column(ForeignKey("accounts.username"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(16))
+
+
 class Project(Base):
     __tablename__ = "projects"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
@@ -181,4 +201,42 @@ class Control(Base):
 
 
 def serialize(row):
+    if isinstance(row, (Account, LoginSession)):
+        raise TypeError("Identities cannot be serialized")
     return {column.name: getattr(row, column.name) for column in row.__table__.columns}
+
+
+def present(db, row):
+    """Project-scoped public data. Raw check output and host details require ownership."""
+    result = serialize(row)
+    if isinstance(row, Attempt):
+        result.update(workspace=None, telemetry_identity=None)
+    if db.info.get("role") == "owner":
+        return result
+    for key in ("sync_key", "idempotency_key", "source_key"):
+        result.pop(key, None)
+    if isinstance(row, Attempt):
+        result["checks"] = [
+            {
+                "head_sha": check.get("head_sha"),
+                "exit_code": check.get("exit_code"),
+                "command": [],
+                "output": "",
+                "restricted": True,
+            }
+            for check in row.checks
+        ]
+        for field in ("error", "telemetry_error"):
+            if result[field]:
+                result[field] = "Private diagnostics available to project owners"
+    if isinstance(row, Run):
+        result.pop("checks", None)
+        if row.preflight:
+            result["preflight"] = {key: row.preflight.get(key) for key in ("transport", "harness_version")}
+    if isinstance(row, Event):
+        result["detail"] = {
+            k: v
+            for k, v in row.detail.items()
+            if k in ("task_id", "run_id", "status", "state", "head_sha", "base_sha", "generation", "version")
+        }
+    return result

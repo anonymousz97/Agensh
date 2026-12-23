@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from .domain import Rejected, audit, get_project
-from .models import Run, RunCommand, serialize
+from .models import Run, RunCommand, present
 from .runs import request_action, scoped_run, used_tokens
 
 
@@ -43,7 +43,7 @@ def register_run_routes(app, DB, USER, settings):
     def list_runs(project_id: str, db=DB, user=USER):
         get_project(db, project_id)
         return [
-            {**serialize(row), "used_tokens": used_tokens(db, row.id)}
+            {**present(db, row), "used_tokens": used_tokens(db, row.id)}
             for row in db.scalars(
                 select(Run).where(Run.project_id == project_id).order_by(Run.created_at.desc()).limit(100)
             )
@@ -60,21 +60,22 @@ def register_run_routes(app, DB, USER, settings):
         db.add(row)
         db.flush()
         audit(db, project_id, "run.created", user, {"run_id": row.id, "runtime": row.runtime})
-        return serialize(row)
+        return present(db, row)
 
     @router.post("/{run_id}/commands", status_code=202)
     def command(project_id: str, run_id: str, payload: RunAction, db=DB, user=USER):
-        return serialize(
+        return present(
+            db,
             request_action(
                 db, project_id, run_id, payload.action, payload.version, payload.idempotency_key, user
-            )
+            ),
         )
 
     @router.get("/{run_id}/commands")
     def commands(project_id: str, run_id: str, db=DB, user=USER):
         scoped_run(db, project_id, run_id)
         return [
-            serialize(row)
+            present(db, row)
             for row in db.scalars(
                 select(RunCommand)
                 .where(RunCommand.run_id == run_id)

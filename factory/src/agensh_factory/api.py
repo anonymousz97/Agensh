@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
@@ -28,7 +29,8 @@ from .gitops import (
     safe_check,
     validate_repository,
 )
-from .models import Attempt, Conflict, Event, Project, Task, serialize
+from .models import Attempt, Conflict, Event, Membership, Project, Task, present
+from .permissions import authorize, project_view, register_permissions, visible_projects
 from .schemas import (
     ConflictInput,
     ControlInput,
@@ -57,16 +59,24 @@ def create_app(settings: Settings | None = None):
 
     @app.middleware("http")
     async def request_boundary(request: Request, call_next):
-        if (
-            request.method not in ("GET", "HEAD", "OPTIONS")
-            and request.headers.get("x-factory-request") != "1"
-        ):
-            return JSONResponse({"detail": "Missing same-origin request marker"}, status_code=403)
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            if request.headers.get("x-factory-request") != "1" or (
+                origin is not None and origin != f"{request.url.scheme}://{request.url.netloc}"
+            ):
+                return JSONResponse({"detail": "Same-origin request required"}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Frame-Options"] = "DENY"
         return response
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_, error):
+        # Pydantic's default response echoes input, including passwords.
+        errors = [{"loc": item["loc"], "msg": item["msg"], "type": item["type"]} for item in error.errors()]
+        return JSONResponse({"detail": errors}, status_code=422)
 
     @app.exception_handler(Rejected)
     async def domain_error(_, error):
@@ -83,12 +93,17 @@ def create_app(settings: Settings | None = None):
             yield db
 
     DB = Depends(database)
-    USER = Depends(auth.require)
+
+    def authenticated(request: Request, db=DB):
+        return authorize(db, request, settings, auth.require(db, request))
+
+    USER = Depends(authenticated)
     from .run_api import register_run_routes
     from .source_sync import register_source_routes
 
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)
+    register_permissions(app, DB, USER, settings)
 
     @app.get("/healthz")
     def health():
@@ -104,35 +119,42 @@ def create_app(settings: Settings | None = None):
         return {"ready": ok}
 
     @app.post("/api/login")
-    def login(payload: Login, request: Request, response: Response):
-        token = auth.login(request, payload)
+    def login(payload: Login, request: Request, response: Response, db=DB):
+        token = auth.login(db, request, payload)
         response.set_cookie(
             COOKIE, token, max_age=MAX_AGE, httponly=True, secure=settings.secure_cookie, samesite="strict"
         )
-        return {"username": settings.username, "role": "owner"}
+        return {
+            "username": payload.username,
+            "role": "owner" if payload.username == settings.username else "member",
+        }
 
     @app.post("/api/logout")
-    def logout(response: Response):
+    def logout(request: Request, response: Response, db=DB):
+        auth.logout(db, request)
         response.delete_cookie(COOKIE)
         return {"ok": True}
 
     @app.get("/api/me")
-    def me(user=USER):
-        return {"username": user, "role": "owner", "mode": "local-trusted-repository"}
+    def me(db=DB, user=USER):
+        return {"username": user, "role": db.info["role"], "mode": "local-trusted-repository"}
 
     @app.get("/api/system")
     def system(db=DB, user=USER):
         row = control(db)
         fresh = row.runner_heartbeat is not None and time.time() - row.runner_heartbeat < 15
+        unknown = select(func.count()).select_from(Attempt).where(Attempt.status == "unknown")
+        if user != settings.username:
+            unknown = unknown.where(
+                Attempt.project_id.in_(select(Membership.project_id).where(Membership.username == user))
+            )
         return {
-            **serialize(row),
+            **present(db, row),
             "runner_online": fresh,
             "max_workers": settings.max_workers,
-            "unknown_attempts": db.scalar(
-                select(func.count()).select_from(Attempt).where(Attempt.status == "unknown")
-            ),
+            "unknown_attempts": db.scalar(unknown),
             "codex_available": shutil.which(settings.codex_binary) is not None,
-            "repository_root": str(settings.repository_root),
+            "repository_root": str(settings.repository_root) if user == settings.username else None,
             "budget_mode": "soft",
             "mode": "local-trusted-repository",
             "observed_at": time.time(),
@@ -144,11 +166,11 @@ def create_app(settings: Settings | None = None):
         row.paused, row.token_limit = payload.paused, payload.token_limit
         for project_id in db.scalars(select(Project.id)):
             audit(db, project_id, "factory.control", user, payload.model_dump())
-        return serialize(row)
+        return present(db, row)
 
     @app.get("/api/projects")
     def projects(db=DB, user=USER):
-        return [serialize(row) for row in db.scalars(select(Project).order_by(Project.created_at))]
+        return visible_projects(db, user, settings)
 
     @app.post("/api/projects", status_code=201)
     def add_project(payload: ProjectInput, db=DB, user=USER):
@@ -165,13 +187,13 @@ def create_app(settings: Settings | None = None):
         db.flush()
         create_mirror(settings, project)
         audit(db, project.id, "project.created", user, {"name": project.name})
-        return serialize(project)
+        return project_view(project, db.info["role"])
 
     @app.get("/api/projects/{project_id}/tasks")
     def tasks(project_id: str, offset: int = 0, db=DB, user=USER):
         get_project(db, project_id)
         return [
-            serialize(row)
+            present(db, row)
             for row in db.scalars(
                 select(Task)
                 .where(Task.project_id == project_id)
@@ -199,7 +221,7 @@ def create_app(settings: Settings | None = None):
             raise Rejected("Finish or resolve active attempts before changing acceptance policy")
         project.checks = payload.checks
         audit(db, project_id, "project.checks_updated", user, {"count": len(payload.checks)})
-        return serialize(project)
+        return project_view(project, db.info["role"])
 
     @app.post("/api/projects/{project_id}/tasks", status_code=201)
     def add_task(project_id: str, payload: TaskInput, db=DB, user=USER):
@@ -210,20 +232,21 @@ def create_app(settings: Settings | None = None):
         db.add(task)
         db.flush()
         audit(db, project_id, "task.created", user, {"task_id": task.id, "title": task.title})
-        return serialize(task)
+        return present(db, task)
 
     @app.put("/api/projects/{project_id}/tasks/{task_id}")
     def update_task(project_id: str, task_id: str, payload: TaskEdit, db=DB, user=USER):
         edit_task(db, project_id, task_id, payload.version, payload.model_dump(exclude={"version"}), user)
         db.expire_all()
-        return serialize(get_task(db, project_id, task_id))
+        return present(db, get_task(db, project_id, task_id))
 
     @app.post("/api/projects/{project_id}/tasks/{task_id}/dispatch", status_code=202)
     def dispatch(project_id: str, task_id: str, payload: Dispatch, db=DB, user=USER):
         get_project(db, project_id)
         if payload.runtime == "codex" and not shutil.which(settings.codex_binary):
             raise HTTPException(409, "Codex executable unavailable on API host; configure runner first")
-        return serialize(
+        return present(
+            db,
             enqueue(
                 db,
                 project_id,
@@ -233,7 +256,7 @@ def create_app(settings: Settings | None = None):
                 payload.idempotency_key,
                 user,
                 payload.run_id,
-            )
+            ),
         )
 
     @app.get("/api/projects/{project_id}/attempts")
@@ -244,7 +267,7 @@ def create_app(settings: Settings | None = None):
 
             scoped_run(db, project_id, run_id)
         return [
-            serialize(row)
+            present(db, row)
             for row in db.scalars(
                 select(Attempt)
                 .where(Attempt.project_id == project_id, *([Attempt.run_id == run_id] if run_id else []))
@@ -325,7 +348,7 @@ def create_app(settings: Settings | None = None):
         task.version += 1
         task.updated_at = time.time()
         audit(db, project_id, "delivery.accepted", user, row.review, attempt_id)
-        return serialize(row)
+        return present(db, row)
 
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/reject")
     def reject(project_id: str, attempt_id: str, payload: Review, db=DB, user=USER):
@@ -352,7 +375,7 @@ def create_app(settings: Settings | None = None):
         task = get_task(db, project_id, row.task_id)
         task.status, task.version, task.updated_at = "failed", task.version + 1, time.time()
         audit(db, project_id, "delivery.rejected", user, row.review, attempt_id)
-        return serialize(row)
+        return present(db, row)
 
     @app.get("/api/projects/{project_id}/events")
     def events(project_id: str, offset: int = 0, run_id: str | None = None, db=DB, user=USER):
@@ -369,7 +392,7 @@ def create_app(settings: Settings | None = None):
                 )
             ]
         return [
-            serialize(row)
+            present(db, row)
             for row in db.scalars(
                 select(Event)
                 .where(Event.project_id == project_id, *scope)
@@ -440,7 +463,7 @@ def create_app(settings: Settings | None = None):
         )
         output = []
         for row in rows:
-            value = serialize(row)
+            value = present(db, row)
             try:
                 value["stale"] = (
                     resolve(mirror_path(settings, project), row.base_ref) != row.base_sha
@@ -461,7 +484,7 @@ def create_app(settings: Settings | None = None):
         db.add(row)
         db.flush()
         audit(db, project_id, "conflict.checked", user, {"id": row.id, "status": row.status})
-        return serialize(row)
+        return present(db, row)
 
     @app.get("/api/projects/{project_id}/usage")
     def usage(project_id: str, run_id: str | None = None, db=DB, user=USER):

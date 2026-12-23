@@ -4,7 +4,7 @@ import pytest
 from alembic import command as migration
 from alembic.config import Config
 from itsdangerous import URLSafeSerializer
-from sqlalchemy import event, inspect, select
+from sqlalchemy import MetaData, Table, event, inspect, select
 
 from agensh_factory.attempt_pages import CURSOR_SALT
 from agensh_factory.auth import COOKIE
@@ -237,7 +237,17 @@ def test_index_migration_roundtrip_preserves_history(client, project, history, s
             {} if revision == "0002" else expected_indexes
         )
         assert client.get("/readyz").status_code == (503 if revision == "0002" else 200)
-        with client.app.state.sessions() as db:
-            restored = [serialize(row) for row in db.scalars(select(Attempt).order_by(Attempt.id))]
-        assert restored == rows
+        table = Table("attempts", MetaData(), autoload_with=engine)
+        with engine.connect() as connection:
+            restored = list(connection.execute(select(table).order_by(table.c.id)).mappings())
+        if revision == "0002":
+            # Older schemas do not have columns added after the index migration.
+            assert restored == [{key: row[key] for key in table.c.keys()} for row in rows]
+        else:
+            assert restored == rows
+    # Downgrading before the account migration drops all revocable sessions.
+    assert client.get("/api/me").status_code == 401
+    assert client.post(
+        "/api/login", json={"username": "operator", "password": "test-password-123"}
+    ).is_success
     assert len(page(client, project, limit=100)["items"]) == 100

@@ -8,7 +8,7 @@ from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import and_, or_, select
 
 from .domain import get_project
-from .models import Attempt, serialize
+from .models import Attempt, present
 from .runs import scoped_run
 
 CURSOR_SALT = "factory-attempt-page-v1"
@@ -54,4 +54,4 @@ def attempt_page(db, signing_key, project_id, run_id, limit, cursor):
         next_cursor = signer.dumps(
             {"project_id": project_id, "run_id": run_id, "created_at": last.created_at, "id": last.id}
         )
-    return {"items": [serialize(row) for row in items], "next_cursor": next_cursor}
+    return {"items": [present(db, row) for row in items], "next_cursor": next_cursor}
