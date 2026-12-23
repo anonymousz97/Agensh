@@ -41,7 +41,7 @@ PY
     echo "Created private instance. Initial operator password in FACTORY_HOME/secrets/operator"
 }
 
-if [[ "$action" == "init" ]]; then
+if [[ "$action" == "init" || "$action" == "init-offline" ]]; then
     prepare_instance
 fi
 if [[ ! -O "$FACTORY_HOME" || -L "$FACTORY_HOME" || ! -f "$FACTORY_HOME/instance" ]]; then
@@ -121,11 +121,13 @@ bootstrap() {
 }
 
 case "$action" in
-    init)
+    init|init-offline)
         prepare_profile
         compose build api worker
         bootstrap
-        compose up -d --no-build --wait api worker ;;
+        if [[ "$action" == "init" ]]; then
+            compose up -d --no-build --wait api worker
+        fi ;;
     build) prepare_profile; compose build api worker ;;
     bootstrap) bootstrap ;;
     start) services; compose up -d --no-build --wait api worker ;;
@@ -137,5 +139,5 @@ case "$action" in
     recover) compose exec -T worker factory recover "$@" ;;
     login) compose exec worker codex login --device-auth ;;
     compose) compose "$@" ;;
-    *) echo "Usage: stack.sh init|build|bootstrap|start|stop|down|status|admin|recover|login|compose" >&2; exit 2 ;;
+    *) echo "Usage: stack.sh init|init-offline|build|bootstrap|start|stop|down|status|admin|recover|login|compose" >&2; exit 2 ;;
 esac

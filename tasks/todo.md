@@ -1479,7 +1479,7 @@ Bỏ một chiều SQLite trùng. Kiểm tra xóa bị từ chối, liên kết,
 theo project, run, lease và tuổi, hết hạn trích đoạn và chạy lại. Mọi
 checkout và receipt đều được giữ. Xem [runbook](../docs/factory-backup.md).
 
-### [ ] F41 — Compose packaging và operator runbook
+### [x] F41 — Compose packaging và operator runbook
 
 **Mô tả:** Đóng gói API/web/DB/runner, secret references, upgrade/migrations và
 one-host deployment guide; CI daemon tách khỏi host control plane.
@@ -1582,7 +1582,7 @@ worker heartbeat, sandbox Codex, khóa bảo trì xuyên container. Hai daemon
 Linux có ID riêng, Docker chỉ nghe qua socket, worker non-root và API
 không có socket. Chưa cấp credentials model cho container thử nghiệm.
 
-#### [ ] F41d — Kiểm chứng triển khai và nâng cấp
+#### [x] F41d — Kiểm chứng triển khai và nâng cấp
 
 Smoke trên engine Linux với DB mới, nạp nguồn, chạy CI thật và nâng cấp từ
 schema cũ. Xác minh control plane sau khi dừng run và khởi động lại. Ghi lại
@@ -1618,7 +1618,7 @@ và hai daemon được quan sát từ đúng namespace. Không dùng API contai
 success sai, lệnh chạy trong worker chặn đúng. Sau khi dừng group thì
 recover thành công. Đã chặn đường gọi thông qua admin của API.
 
-##### [ ] F41d2 — Hướng dẫn quản trị
+##### [x] F41d2 — Hướng dẫn quản trị
 
 Ghi lệnh thực tế và giới hạn về máy chủ, vận hành nhóm, backup, recovery
 và quyền runtime. Kiểm tra lệnh trên deployment thử nghiệm.
@@ -1632,6 +1632,17 @@ và giữ phiên của thành viên không đổi. Kiểm tra không ghi đè kh
 2026-12-23, 20 tests cấu hình, auth và bảo trì SQLite/MySQL qua. Đổi
 mật khẩu operator bị từ chối khi online. Offline thu hồi đúng phiên,
 giữ session thành viên và ngăn đăng nhập bằng mật khẩu cũ.
+
+###### [x] F41d2b — Restore trực tiếp trên Compose
+
+Tạo deployment nhận backup ở chế độ offline. Tránh heartbeat và tài khoản
+làm bẩn DB đích trước khi restore. Diễn tập với hai thư mục và hai bộ
+volume độc lập, chỉ mở khóa khi máy cũ đã dừng.
+
+2026-12-23, `init-offline`, `restore`, API read-only và `reconcile-restore`
+qua giữa hai instance dùng MySQL độc lập. Đối chiếu 6 project, 5 PR và
+10 trích đoạn. Worker mới giữ pause, mật khẩu cũ bị từ chối. Đã dọn
+hai cụm và volume thử. [Hướng dẫn](../docs/factory-operations.md).
 
 ### [ ] F42 — Release acceptance và compatibility matrix
 
