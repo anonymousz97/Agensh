@@ -7,7 +7,7 @@ import os
 import signal
 from pathlib import Path
 
-from .config import Settings, initialize
+from .config import Settings, file_secret, initialize
 from .db import connect, migrate
 
 
@@ -93,10 +93,19 @@ def main():
         print("Verified", summary["id"], "schema", summary["schema"], "projects", len(summary["projects"]))
         return
     if args.action == "init":
-        password = os.environ.get("FACTORY_INIT_PASSWORD") or getpass.getpass(
-            "Operator password (12+ characters): "
-        )
-        initialize(Path(os.environ.get("FACTORY_DATA", "out/factory")).resolve(), args.username, password)
+        if "FACTORY_INIT_PASSWORD" in os.environ and "FACTORY_INIT_PASSWORD_FILE" in os.environ:
+            parser.error("Choose one bootstrap password source")
+        try:
+            password = (
+                file_secret("FACTORY_INIT_PASSWORD_FILE")
+                or os.environ.get("FACTORY_INIT_PASSWORD")
+                or getpass.getpass("Operator password (12+ characters): ")
+            )
+            initialize(Path(os.environ.get("FACTORY_DATA", "out/factory")).resolve(), args.username, password)
+        except FileExistsError:
+            parser.error("Operator already configured. Check FACTORY_DATA")
+        except (ValueError, RuntimeError) as error:
+            parser.error(str(error))
         print("Operator initialized. Run 'factory migrate', then 'factory serve' and 'factory worker'.")
         return
     from .domain import Rejected

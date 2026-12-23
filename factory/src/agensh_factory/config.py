@@ -3,10 +3,46 @@
 import json
 import os
 import secrets
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
 from pwdlib import PasswordHash
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
+
+
+def file_secret(name):
+    path = os.environ.get(name)
+    if path is None:
+        return None
+    try:
+        with os.fdopen(os.open(path, os.O_NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK), "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError
+            raw = stream.read(16385)
+        value = raw.decode("utf-8").removesuffix("\n").removesuffix("\r")
+        if not value or len(raw) > 16384 or any(c in value for c in ("\n", "\r", "\x00")):
+            raise ValueError
+        return value
+    except (OSError, ValueError):
+        raise RuntimeError(f"Check {name}. Expected one non-empty line in a regular file") from None
+
+
+def database_url(data):
+    url = os.environ.get("FACTORY_DATABASE_URL", f"sqlite:///{data / 'factory.db'}")
+    password = file_secret("FACTORY_DATABASE_PASSWORD_FILE")
+    if password is None:
+        return url
+    try:
+        target = make_url(url)
+        if target.drivername != "mysql+pymysql" or target.password is not None or "password" in target.query:
+            raise ValueError
+        return target.set(password=password).render_as_string(hide_password=False)
+    except (ValueError, ArgumentError):
+        raise RuntimeError(
+            "FACTORY_DATABASE_PASSWORD_FILE requires a password-free mysql+pymysql URL"
+        ) from None
 
 
 @dataclass(frozen=True)
@@ -43,7 +79,7 @@ class Settings:
         account = json.loads(path.read_text())
         return cls(
             data=data,
-            database_url=os.environ.get("FACTORY_DATABASE_URL", f"sqlite:///{data / 'factory.db'}"),
+            database_url=database_url(data),
             repository_root=Path(os.environ.get("FACTORY_REPOSITORY_ROOT", str(Path.cwd().parent))).resolve(),
             username=account["username"],
             password_hash=account["password_hash"],
@@ -61,8 +97,8 @@ class Settings:
 def initialize(data: Path, username: str, password: str):
     if not username.strip() or len(username) > 120:
         raise ValueError("Username must contain 1–120 nonblank characters")
-    if len(password) < 12:
-        raise ValueError("Operator password must contain at least 12 characters")
+    if not 12 <= len(password) <= 1000:
+        raise ValueError("Operator password must contain 12–1000 characters")
     data.mkdir(parents=True, exist_ok=True)
     data.chmod(0o700)
     path = data / "operator.json"

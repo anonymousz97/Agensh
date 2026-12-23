@@ -1506,10 +1506,13 @@ sẵn sàng nhưng vẫn tra cứu được yêu cầu cũ theo idempotency key.
 2026-12-23, 58 cases hai DB qua, gồm kiểm tra Codex CLI đã đăng nhập trên
 worker khi API không tìm thấy binary, snapshot stale, mất heartbeat và replay.
 
-##### [ ] F41a2 — Secret từ file
+##### [x] F41a2 — Secret từ file
 
 Hỗ trợ password MySQL, bootstrap bằng secret file và từ chối cấu hình mơ hồ.
 Đảm bảo cấu hình sai không rò rỉ nội dung bí mật vào log.
+
+2026-12-23, 10 cases config, auth, maintenance qua, gồm mật khẩu có ký tự
+đặc biệt, file sai, nhiều nguồn và init lần hai.
 
 ##### [ ] F41a3 — Hiển thị khả năng trên màn hình giao việc
 
