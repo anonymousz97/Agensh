@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from pwdlib import PasswordHash
 
 from agensh_factory.api import create_app
+from agensh_factory.auth import create_account
 from agensh_factory.config import Settings
 from agensh_factory.db import migrate
 from agensh_factory.gitops import create_mirror, git
@@ -20,6 +21,8 @@ from agensh_factory.runner import Runner
 def history_fixtures(app, settings, repo):
     """Fixture-only writes: never registered by the production application."""
     histories = {}
+    with app.state.sessions.begin() as db:
+        create_account(db, settings, "alice", "browser-member-only-123")
 
     @app.post("/__test__/new-source-commit")
     def advance_source():

@@ -58,7 +58,7 @@ project; schema version mismatch có lỗi rõ ràng.
 - [ ] API/database smoke qua; đã chốt identity/runtime contracts.
 - [ ] Không thay behavior benchmark; lưu command output kiểm chứng.
 
-### [ ] F04 — Operator identity và project permissions
+### [x] F04 — Operator identity và project permissions
 
 **Mô tả:** Dùng thư viện auth được duy trì cho bootstrap/login/session và roles
 owner/operator/viewer; chặn mặc định trước khi có membership.
@@ -78,10 +78,13 @@ dependency chặn theo project, kiểm thử giả danh, thu hồi, CSRF và tru
 `test_control_plane.py` qua 62 cases trên SQLite/MySQL. Phiên trước 0005 cần
 đăng nhập lại. Tài khoản bootstrap vẫn lấy từ file quyền 0600.
 
-#### F04b — Phân quyền trên giao diện
+#### [x] F04b — Phân quyền trên giao diện
 
 Lọc dự án, cấp/thu hồi quyền, hiển thị vai trò và ẩn thao tác vượt quyền trong
 sáu tab. Kiểm tra Playwright bằng tài khoản giới hạn quyền.
+2026-12-23, backend `d5591a7`. `npm run build --prefix factory/web` và toàn bộ
+5 Playwright qua. `permissions.spec.ts` dùng hai phiên đăng nhập thực, kiểm tra
+thay đổi quyền giữa phiên và đóng form khi mất quyền.
 
 ### [x] F05 — Web shell với sáu tab
 
@@ -106,6 +109,17 @@ project selector chỉ hiện project được phép xem, validate URL theo host
 **Files dự kiến:** `factory/api/projects.py`, `factory/domain/projects.py`,
 `factory/web/src/features/projects.tsx`, API client, `factory/tests/test_projects.py`.
 **Scope:** M.
+
+#### F06a — Nguồn Git do máy chủ cấu hình
+
+Thêm danh sách nguồn theo alias và endpoint cho phép, Git clone và fetch có
+xác thực, lưu mapping bất biến. Kiểm tra nguồn cục bộ, URL bị cấm, credential
+và clone từ Gitea riêng.
+
+#### F06b — Chọn nguồn trên giao diện
+
+Đăng ký dự án qua danh sách, lưu branch và policy. Xem lại chi tiết đã lưu
+trong hộp thoại dự án. Kiểm tra reload và quyền giới hạn.
 
 ### Checkpoint C02 — M0
 

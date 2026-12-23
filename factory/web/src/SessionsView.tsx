@@ -123,7 +123,8 @@ export function SessionsView({
                     </td>
                     <td>{date(a.started_at)}</td>
                     <td>
-                      {["queued", "running"].includes(a.status) ? (
+                      {project.role !== "viewer" &&
+                      ["queued", "running"].includes(a.status) ? (
                         <button
                           disabled={a.cancel_requested}
                           onClick={() =>

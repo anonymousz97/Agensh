@@ -4,11 +4,13 @@ import { Modal } from "./components";
 import type { Project, System } from "./types";
 
 export function SettingsForm({
+  admin,
   project,
   system,
   close,
   saved,
 }: {
+  admin: boolean;
   project?: Project;
   system: System;
   close: () => void;
@@ -24,13 +26,14 @@ export function SettingsForm({
     try {
       // Validate JSON before either mutation; API independently enforces the policy boundary.
       const checks = project ? JSON.parse(String(f.get("checks"))) : null;
-      if (project)
+      if (project && JSON.stringify(checks) !== JSON.stringify(project.checks))
         await api(`/projects/${project.id}/checks`, { checks }, "PUT");
-      await api(
-        "/system",
-        { paused: system.paused, token_limit: Number(f.get("limit")) },
-        "PUT",
-      );
+      if (admin && Number(f.get("limit")) !== system.token_limit)
+        await api(
+          "/system",
+          { paused: system.paused, token_limit: Number(f.get("limit")) },
+          "PUT",
+        );
       saved();
       close();
     } catch (error) {
@@ -42,21 +45,23 @@ export function SettingsForm({
   return (
     <Modal title="Cấu hình vận hành" close={close}>
       <form className="form" onSubmit={submit}>
-        <label>
-          Soft token cap toàn factory
-          <input
-            name="limit"
-            type="number"
-            min={0}
-            max={2000000000}
-            defaultValue={system.token_limit}
-            required
-          />
-          <small>
-            0 = không giới hạn. Chặn cấp attempt mới theo usage đã ghi; request
-            đang chạy có thể vượt ngưỡng.
-          </small>
-        </label>
+        {admin && (
+          <label>
+            Soft token cap toàn factory
+            <input
+              name="limit"
+              type="number"
+              min={0}
+              max={2000000000}
+              defaultValue={system.token_limit}
+              required
+            />
+            <small>
+              0 = không giới hạn. Chặn cấp attempt mới theo usage đã ghi;
+              request đang chạy có thể vượt ngưỡng.
+            </small>
+          </label>
+        )}
         {project && (
           <label>
             Acceptance commands: {project.name}

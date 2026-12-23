@@ -61,11 +61,13 @@ export function SourceSync({
         {preview &&
           (preview.integrated ? (
             <Badge status="synced" />
+          ) : project.role === "viewer" ? (
+            <span>Có cập nhật nguồn</span>
           ) : (
             <button
               className="primary"
               disabled={
-                submitting || !!pending || !!error || !project.checks.length
+                submitting || !!pending || !!error || !project.check_count
               }
               onClick={() => {
                 action(async () => {
@@ -104,7 +106,7 @@ export function SourceSync({
             <code title={preview.base_sha}>{short(preview.base_sha)}</code>
           </span>
           <time>{date(preview.observed_at)}</time>
-          {!project.checks.length && <span>Cần cấu hình lệnh kiểm tra</span>}
+          {!project.check_count && <span>Cần cấu hình lệnh kiểm tra</span>}
           {latest && (
             <>
               <Badge status={latest.status} />

@@ -18,7 +18,7 @@ export function Sidebar({
   tabs: { id: string; title: string }[];
   current: string;
   onSelect: (id: string) => void;
-  onAdd: () => void;
+  onAdd?: () => void;
   onLogout: () => void;
 }) {
   return (
@@ -49,9 +49,11 @@ export function Sidebar({
           ))}
         </select>
       </label>
-      <button className="sidebar-add" onClick={onAdd}>
-        ＋ Kết nối dự án
-      </button>
+      {onAdd && (
+        <button className="sidebar-add" onClick={onAdd}>
+          ＋ Kết nối dự án
+        </button>
+      )}
       <span className="nav-heading">DÂY CHUYỀN SẢN XUẤT</span>
       <nav aria-label="Điều hướng công xưởng">
         {tabs.map((t) => (
@@ -79,7 +81,12 @@ export function Sidebar({
           <span className="avatar">{identity[0].toUpperCase()}</span>
           <div>
             <strong>{identity}</strong>
-            <small>Factory owner</small>
+            <small>
+              {onAdd
+                ? "Factory owner"
+                : (projects.find((p) => p.id === selected)?.role ??
+                  "Thành viên")}
+            </small>
           </div>
           <button onClick={onLogout} aria-label="Đăng xuất">
             ↪

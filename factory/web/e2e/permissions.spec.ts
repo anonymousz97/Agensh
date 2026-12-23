@@ -1,0 +1,76 @@
+import { expect, test } from "@playwright/test";
+
+test("project membership, viewer restrictions, operator grant and live revocation", async ({
+  page,
+  browser,
+}) => {
+  const headers = { "x-factory-request": "1" };
+  await page.request.post("/api/login", {
+    headers,
+    data: { username: "operator", password: "browser-tests-only-123" },
+  });
+  const { repository_root } = await (
+    await page.request.get("/api/system")
+  ).json();
+  const { id } = await (
+    await page.request.post("/api/projects", {
+      headers,
+      data: {
+        name: "Restricted team",
+        repository: repository_root + "/fixture",
+        checks: [["python3", "-V"]],
+      },
+    })
+  ).json();
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Chọn dự án" }).selectOption(id);
+  await page.getByRole("button", { name: "Chi tiết dự án" }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal).toContainText("Restricted team");
+  await modal.getByLabel("Tài khoản thành viên").fill("alice");
+  await modal.getByLabel("Vai trò thành viên").selectOption("viewer");
+  await modal.getByRole("button", { name: "Cấp quyền" }).click();
+  await expect(
+    modal.getByRole("button", { name: "Thu hồi quyền của alice" }),
+  ).toBeVisible();
+  const other = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+  });
+  const member = await other.newPage();
+  await member.request.post("/api/login", {
+    headers,
+    data: { username: "alice", password: "browser-member-only-123" },
+  });
+  await member.goto("/");
+  await expect(
+    member.getByRole("combobox", { name: "Chọn dự án" }),
+  ).toHaveValue(id);
+  await expect(
+    member.getByRole("button", {
+      name: /Kết nối dự án|Cấu hình|Tạm dừng cấp việc|Tạo công việc|Tạo run/,
+    }),
+  ).toHaveCount(0);
+  await member.getByRole("link", { name: /Conflicts/ }).click();
+  await expect(
+    member.getByRole("heading", { name: "Conflicts", exact: true }),
+  ).toBeVisible();
+  await expect(
+    member.getByRole("button", { name: /Kiểm tra conflict|Kiểm tra lại/ }),
+  ).toHaveCount(0);
+  await member.goto("/#/tasks");
+  await modal.getByLabel("Tài khoản thành viên").fill("alice");
+  await modal.getByLabel("Vai trò thành viên").selectOption("operator");
+  await modal.getByRole("button", { name: "Cấp quyền" }).click();
+  await expect(
+    member.getByRole("button", { name: "Tạo công việc" }),
+  ).toBeVisible({ timeout: 9000 });
+  await member.getByRole("button", { name: "Tạo công việc" }).click();
+  await expect(member.getByRole("dialog")).toBeVisible();
+  await modal.getByRole("button", { name: "Thu hồi quyền của alice" }).click();
+  await expect(member.getByRole("dialog")).toHaveCount(0, { timeout: 9000 });
+  await expect(member.getByText("Chưa được cấp dự án")).toBeVisible();
+  await expect(
+    member.getByRole("combobox", { name: "Chọn dự án" }),
+  ).toHaveValue("");
+  await other.close();
+});

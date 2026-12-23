@@ -1,9 +1,13 @@
+export type Role = "viewer" | "operator" | "owner";
 export type Project = {
   id: string;
   name: string;
-  repository: string;
+  role: Role;
+  created_at: number;
+  repository?: string;
   base_branch: string;
-  checks: string[][];
+  checks?: string[][];
+  check_count: number;
 };
 export type Task = {
   id: string;
@@ -36,6 +40,7 @@ export type Attempt = {
   error: string | null;
   cancel_requested: boolean;
   checks: {
+    restricted?: boolean;
     command: string[];
     exit_code: number;
     head_sha: string;
@@ -75,7 +80,7 @@ export type System = {
   unknown_attempts: number;
   codex_available: boolean;
   mode: string;
-  repository_root: string;
+  repository_root: string | null;
   observed_at: number;
 };
 export type Event = {

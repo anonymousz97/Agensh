@@ -87,8 +87,10 @@ export function RunBar({
             ))}
           </select>
         </label>
-        <button onClick={() => setCreating(true)}>＋ Tạo run</button>
-        {run && (
+        {project.role !== "viewer" && (
+          <button onClick={() => setCreating(true)}>＋ Tạo run</button>
+        )}
+        {project.role !== "viewer" && run && (
           <div className="row-actions">
             {run.state === "draft" && (
               <button

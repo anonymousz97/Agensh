@@ -140,7 +140,7 @@ function Content({
           >
             ↻ Làm mới
           </button>
-          {tab === "tasks" && (
+          {tab === "tasks" && project.role !== "viewer" && (
             <button className="primary" onClick={() => setForm(true)}>
               ＋ Tạo công việc
             </button>

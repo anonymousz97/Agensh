@@ -136,16 +136,18 @@ export function GitView({ project, data, action, inspect }: ViewProps) {
           >
             Xem diff
           </button>
-          <button
-            disabled={!head}
-            onClick={() =>
-              action(() =>
-                api(`/projects/${project.id}/conflicts`, { base, head }),
-              )
-            }
-          >
-            Kiểm tra conflict
-          </button>
+          {project.role !== "viewer" && (
+            <button
+              disabled={!head}
+              onClick={() =>
+                action(() =>
+                  api(`/projects/${project.id}/conflicts`, { base, head }),
+                )
+              }
+            >
+              Kiểm tra conflict
+            </button>
+          )}
         </div>
         {patch && <pre className="diff">{patch}</pre>}
       </Panel>
@@ -167,46 +169,48 @@ export function ConflictsView({ project, data, action }: ViewProps) {
   const [head, setHead] = useState("");
   return (
     <>
-      <Panel
-        title="Kiểm tra tích hợp"
-        note="Merge-tree trên hai commit cụ thể; không thay đổi checkout nguồn"
-      >
-        <form
-          className="compare"
-          onSubmit={(e) => {
-            e.preventDefault();
-            action(() =>
-              api(`/projects/${project.id}/conflicts`, { base, head }),
-            );
-          }}
+      {project.role !== "viewer" && (
+        <Panel
+          title="Kiểm tra tích hợp"
+          note="Merge-tree trên hai commit cụ thể; không thay đổi checkout nguồn"
         >
-          <label>
-            Base
-            <select value={base} onChange={(e) => setBase(e.target.value)}>
-              {branches.map((b) => (
-                <option key={b.name}>{b.name}</option>
-              ))}
-            </select>
-          </label>
-          <span>→</span>
-          <label>
-            Head
-            <select
-              required
-              value={head}
-              onChange={(e) => setHead(e.target.value)}
-            >
-              <option value="">Chọn branch…</option>
-              {branches.map((b) => (
-                <option key={b.name}>{b.name}</option>
-              ))}
-            </select>
-          </label>
-          <button className="primary" disabled={!head}>
-            Kiểm tra hai revision
-          </button>
-        </form>
-      </Panel>
+          <form
+            className="compare"
+            onSubmit={(e) => {
+              e.preventDefault();
+              action(() =>
+                api(`/projects/${project.id}/conflicts`, { base, head }),
+              );
+            }}
+          >
+            <label>
+              Base
+              <select value={base} onChange={(e) => setBase(e.target.value)}>
+                {branches.map((b) => (
+                  <option key={b.name}>{b.name}</option>
+                ))}
+              </select>
+            </label>
+            <span>→</span>
+            <label>
+              Head
+              <select
+                required
+                value={head}
+                onChange={(e) => setHead(e.target.value)}
+              >
+                <option value="">Chọn branch…</option>
+                {branches.map((b) => (
+                  <option key={b.name}>{b.name}</option>
+                ))}
+              </select>
+            </label>
+            <button className="primary" disabled={!head}>
+              Kiểm tra hai revision
+            </button>
+          </form>
+        </Panel>
+      )}
       <Panel
         title="Conflict queue"
         note="Kết quả cũ được đánh dấu stale khi branch đổi"
@@ -244,18 +248,20 @@ export function ConflictsView({ project, data, action }: ViewProps) {
                   </ul>
                 )}
                 {c.error && <p className="error">{c.error}</p>}
-                <button
-                  onClick={() =>
-                    action(() =>
-                      api(`/projects/${project.id}/conflicts`, {
-                        base: c.base_ref,
-                        head: c.head_ref,
-                      }),
-                    )
-                  }
-                >
-                  Kiểm tra lại
-                </button>
+                {project.role !== "viewer" && (
+                  <button
+                    onClick={() =>
+                      action(() =>
+                        api(`/projects/${project.id}/conflicts`, {
+                          base: c.base_ref,
+                          head: c.head_ref,
+                        }),
+                      )
+                    }
+                  >
+                    Kiểm tra lại
+                  </button>
+                )}
               </article>
             ))}
           </div>

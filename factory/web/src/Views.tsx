@@ -86,6 +86,7 @@ export function TasksView({
                     (a) => a.task_id === task.id,
                   );
                   const ready =
+                    project.role !== "viewer" &&
                     attempt?.runtime !== "sync" &&
                     ["backlog", "ready", "failed", "cancelled"].includes(
                       task.status,
@@ -98,14 +99,18 @@ export function TasksView({
                     <tr key={task.id}>
                       <td>
                         <small className="mono">TASK / {short(task.id)}</small>
-                        <button
-                          className="text-button task-title"
-                          onClick={() =>
-                            ready ? edit(task) : attempt && inspect(attempt)
-                          }
-                        >
-                          {task.title}
-                        </button>
+                        {!ready && !attempt ? (
+                          <strong>{task.title}</strong>
+                        ) : (
+                          <button
+                            className="text-button task-title"
+                            onClick={() =>
+                              ready ? edit(task) : attempt && inspect(attempt)
+                            }
+                          >
+                            {task.title}
+                          </button>
+                        )}
                         <p className="cell-note">{task.criteria}</p>
                         {task.dependencies.length > 0 && (
                           <small>
@@ -471,7 +476,11 @@ export function AttemptDetail({
               {c.exit_code === 0 ? "PASS" : "FAIL"} · {c.command.join(" ")}
             </strong>
             <small>SHA {short(c.head_sha)}</small>
-            <pre>{c.output || "(không có output)"}</pre>
+            {c.restricted ? (
+              <p>Chỉ chủ dự án có thể xem log kiểm tra.</p>
+            ) : (
+              <pre>{c.output || "(không có output)"}</pre>
+            )}
           </div>
         ))}
         {item.base_sha && item.head_sha && (
@@ -495,7 +504,7 @@ export function AttemptDetail({
           </button>
         )}
         {patch && <pre className="diff">{patch}</pre>}
-        {item.status === "review" && (
+        {project.role === "owner" && item.status === "review" && (
           <form
             className="form review-form"
             onSubmit={(e) => {

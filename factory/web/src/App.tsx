@@ -7,6 +7,7 @@ import { Login } from "./Login";
 import { Sidebar } from "./Sidebar";
 import { Workspace } from "./Workspace";
 import { SettingsForm } from "./SettingsForm";
+import { ProjectDetails } from "./ProjectDetails";
 const tabs = [
   {
     id: "tasks",
@@ -39,10 +40,46 @@ const tabs = [
     subtitle: "Phát hiện xung đột tích hợp, kiểm tra lại trước khi bàn giao.",
   },
 ];
+type Identity = { username: string; role: "owner" | "member" };
+
 export function App() {
-  const [identity, setIdentity] = useState<string | null | undefined>(
-    undefined,
+  const [account, setAccount] = useState<Identity | null | undefined>();
+  const identify = useCallback(
+    () =>
+      api<Identity>("/me")
+        .then(setAccount)
+        .catch(() => setAccount(null)),
+    [],
   );
+  useEffect(() => {
+    void identify();
+  }, [identify]);
+  if (account === undefined)
+    return (
+      <main className="loading-screen" role="status">
+        Đang kết nối Factory…
+      </main>
+    );
+  if (!account) return <Login signedIn={identify} />;
+  return (
+    <Dashboard
+      key={account.username}
+      account={account}
+      setAccount={setAccount}
+    />
+  );
+}
+
+function Dashboard({
+  account,
+  setAccount,
+}: {
+  account: Identity;
+  setAccount: (value: Identity | null) => void;
+}) {
+  const identity = account.username;
+  const admin = account.role === "owner";
+  const [details, setDetails] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const [selected, setSelected] = useState("");
   const [system, setSystem] = useState<System | null>(null);
@@ -52,10 +89,15 @@ export function App() {
   const [tab, setTab] = useState(location.hash.slice(2) || "tasks");
   const reload = useCallback(async () => {
     try {
-      const [p, s] = await Promise.all([
+      const [p, s, me] = await Promise.all([
         api<Project[]>("/projects"),
         api<System>("/system"),
+        api<Identity>("/me"),
       ]);
+      if (me.username !== identity || me.role !== account.role) {
+        setAccount(me);
+        return;
+      }
       setProjects(p);
       setSystem(s);
       setSelected((old) =>
@@ -63,14 +105,11 @@ export function App() {
       );
       setError("");
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) setIdentity(null);
+      if (error instanceof ApiError && error.status === 401) setAccount(null);
       else setError(String(error));
     }
-  }, []);
+  }, [identity, account.role, setAccount]);
   useEffect(() => {
-    api<{ username: string }>("/me")
-      .then((me) => setIdentity(me.username))
-      .catch(() => setIdentity(null));
     const hash = () => setTab(location.hash.slice(2) || "tasks");
     window.addEventListener("hashchange", hash);
     return () => window.removeEventListener("hashchange", hash);
@@ -83,22 +122,15 @@ export function App() {
   }, [identity, reload]);
   const project = projects.find((p) => p.id === selected);
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
-  if (identity === undefined)
-    return (
-      <main className="loading-screen" role="status">
-        Đang kết nối Factory…
-      </main>
-    );
-  if (!identity)
-    return (
-      <Login
-        signedIn={() =>
-          api<{ username: string }>("/me").then((me) =>
-            setIdentity(me.username),
-          )
-        }
-      />
-    );
+  const configure = admin || project?.role === "owner";
+  const logout = async () => {
+    try {
+      await api("/logout", {});
+      setAccount(null);
+    } catch (error) {
+      setError(String(error));
+    }
+  };
   return (
     <div className="app">
       <Sidebar
@@ -109,11 +141,8 @@ export function App() {
         tabs={tabs}
         current={current.id}
         onSelect={setSelected}
-        onAdd={() => setAddProject(true)}
-        onLogout={async () => {
-          await api("/logout", {});
-          setIdentity(null);
-        }}
+        onAdd={admin ? () => setAddProject(true) : undefined}
+        onLogout={logout}
       />
       <div className="main">
         <header className="topbar">
@@ -126,20 +155,22 @@ export function App() {
               value={selected}
               onChange={(e) => setSelected(e.target.value)}
             >
-              {!projects.length && <option value="">Khởi tạo dự án</option>}
+              {!projects.length && <option value="">Chưa có dự án</option>}
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
             </select>
-            <button
-              className="mobile-add"
-              aria-label="Kết nối dự án mới"
-              onClick={() => setAddProject(true)}
-            >
-              ＋
-            </button>
+            {admin && (
+              <button
+                className="mobile-add"
+                aria-label="Kết nối dự án mới"
+                onClick={() => setAddProject(true)}
+              >
+                ＋
+              </button>
+            )}
           </div>
           <div className="topbar-right">
             <span className="live-label">
@@ -159,10 +190,15 @@ export function App() {
               <p>{current.subtitle}</p>
             </div>
             <div className="heading-actions">
-              {system && (
+              {project && (
+                <button onClick={() => setDetails(project.id)}>
+                  Chi tiết dự án
+                </button>
+              )}
+              {system && configure && (
                 <button onClick={() => setSettingsOpen(true)}>Cấu hình</button>
               )}
-              {system && (
+              {system && admin && (
                 <button
                   onClick={async () => {
                     try {
@@ -214,11 +250,17 @@ export function App() {
           )}
           {project ? (
             <Workspace
-              key={project.id}
+              key={project.id + project.role}
               project={project}
               tab={current.id}
               system={system}
             />
+          ) : !system ? (
+            <p role="status">Đang tải dự án…</p>
+          ) : !admin ? (
+            <Empty title="Chưa được cấp dự án">
+              Liên hệ chủ dự án để nhận quyền truy cập.
+            </Empty>
           ) : (
             <Empty title="Công xưởng đã sẵn sàng cho dự án đầu tiên">
               Kết nối repository cục bộ để quản lý task, kiểm tra Git và giao
@@ -230,6 +272,9 @@ export function App() {
             </Empty>
           )}
           <footer className="page-footer">
+            <button className="logout-mobile" onClick={logout}>
+              Đăng xuất · {identity}
+            </button>
             <span>
               SWE-Agent-Factory <b>0.2</b>
             </span>
@@ -240,15 +285,25 @@ export function App() {
           </footer>
         </main>
       </div>
-      {addProject && (
+      {details && project?.id === details && (
+        <ProjectDetails
+          key={project.id + project.role}
+          project={project}
+          user={identity}
+          close={() => setDetails("")}
+        />
+      )}
+      {admin && addProject && (
         <ProjectForm
           close={() => setAddProject(false)}
           saved={reload}
           root={system?.repository_root ?? ""}
         />
       )}
-      {settingsOpen && system && (
+      {settingsOpen && system && configure && (
         <SettingsForm
+          key={project?.id}
+          admin={admin}
           project={project}
           system={system}
           close={() => setSettingsOpen(false)}
