@@ -481,10 +481,15 @@ gate test suite, acceptance fixture.
 Cùng F20a, bổ sung chế độ strict cho helper cũ. Unknown, pending, thiếu
 command, sai SHA và approval không còn hiệu lực đều không đủ bằng chứng.
 
-#### [ ] F19b — CI độc lập
+#### [x] F19b — CI độc lập
 
 Kiểm tra base và head trong các container dùng một lần, không có mạng hoặc
 socket Docker. Mỗi kết quả gắn command, SHA, nguồn và trạng thái thực thi.
+
+2026-12-23, hai case isolated_ci qua, chạy trực tiếp Docker Linux.
+Không có route hoặc socket Docker, lệnh chạy non-root, tách file tạm và
+biến môi trường, bảo toàn exit code 42. Dùng index sạch nên export-ignore
+và checkout đang sửa không làm lệch nội dung.
 
 ### [ ] F20 — Review theo revision và reviewer authority
 

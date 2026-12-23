@@ -127,7 +127,7 @@ class Runner:
         if cancel or self.stopping.is_set():
             raise Cancelled("Cancellation requested before execution")
 
-    def process(self, attempt_id, arguments, directory, name, generation):
+    def process(self, attempt_id, arguments, directory, name, generation, *, archive=None):
         self.checkpoint(attempt_id, generation)
         logs = self.settings.data / "attempts" / attempt_id
         logs.mkdir(parents=True, exist_ok=True)
@@ -139,7 +139,7 @@ class Runner:
                 cwd=directory,
                 stdout=stream,
                 stderr=subprocess.STDOUT,
-                stdin=subprocess.PIPE if name == "agent-acp" else subprocess.DEVNULL,
+                stdin=subprocess.PIPE if name == "agent-acp" else archive or subprocess.DEVNULL,
                 start_new_session=True,
                 env={
                     key: value
