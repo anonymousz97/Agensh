@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { Modal } from "./components";
 import type { Project, Task } from "./types";
@@ -9,24 +9,39 @@ export function ProjectForm({
   root,
 }: {
   close: () => void;
-  saved: () => void;
+  saved: (project: Project) => void;
   root: string;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sources, setSources] = useState<{ alias: string; url: string }[]>([]);
+  const [source, setSource] = useState("");
+  useEffect(() => {
+    let active = true;
+    api<typeof sources>("/repositories")
+      .then((result) => {
+        if (active) setSources(result);
+      })
+      .catch((reason) => {
+        if (active) setError(String(reason));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
     try {
-      await api("/projects", {
+      const created = await api<Project>("/projects", {
         name: form.get("name"),
-        repository: form.get("repository"),
+        repository: source || form.get("repository"),
         base_branch: form.get("base"),
         checks: JSON.parse(String(form.get("checks"))),
       });
-      saved();
+      saved(created);
       close();
     } catch (error) {
       setError(String(error));
@@ -50,31 +65,41 @@ export function ProjectForm({
             placeholder="Camera AI Application"
           />
         </label>
-        <label>
-          Đường dẫn repository
-          <input
-            name="repository"
-            required
-            placeholder={`${root}/camera-ai-application`}
-          />
-          <small>Thư mục được phép: {root}</small>
-        </label>
+        {sources.length > 0 && (
+          <label>
+            Nguồn đã đăng ký
+            <select value={source} onChange={(e) => setSource(e.target.value)}>
+              <option value="">Thư mục cục bộ</option>
+              {sources.map((row) => (
+                <option key={row.alias} value={row.url}>
+                  {row.alias}
+                </option>
+              ))}
+            </select>
+            {source && <small>{source}</small>}
+          </label>
+        )}
+        {!source && (
+          <label>
+            Đường dẫn repository
+            <input
+              name="repository"
+              required
+              placeholder={`${root}/camera-ai-application`}
+            />
+            <small>Thư mục được phép: {root}</small>
+          </label>
+        )}
         <label>
           Base branch
           <input name="base" defaultValue="main" required />
         </label>
         <label>
           Acceptance commands (JSON argv)
-          <textarea
-            name="checks"
-            rows={4}
-            defaultValue={
-              '[["python3", "-m", "compileall", "-q", "libs/contracts/src"]]'
-            }
-            required
-          />
+          <textarea name="checks" rows={4} defaultValue="[]" required />
           <small>
-            Chạy trong clone riêng, không qua shell. Chỉ kết nối repository bạn
+            Ví dụ <code>[["npm","test"]]</code>. Cần ít nhất một lệnh trước khi
+            giao việc. Các lệnh chạy trong clone riêng. Chỉ kết nối repository
             tin cậy.
           </small>
         </label>

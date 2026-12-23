@@ -81,7 +81,13 @@ function Dashboard({
   const admin = account.role === "owner";
   const [details, setDetails] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
-  const [selected, setSelected] = useState("");
+  const key = "factory-project:" + identity;
+  const [selected, setSelected] = useState(
+    () => sessionStorage.getItem(key) ?? "",
+  );
+  useEffect(() => {
+    sessionStorage.setItem(key, selected);
+  }, [key, selected]);
   const [system, setSystem] = useState<System | null>(null);
   const [error, setError] = useState("");
   const [addProject, setAddProject] = useState(false);
@@ -296,7 +302,14 @@ function Dashboard({
       {admin && addProject && (
         <ProjectForm
           close={() => setAddProject(false)}
-          saved={reload}
+          saved={(created) => {
+            setProjects((previous) => [
+              ...previous.filter((p) => p.id !== created.id),
+              created,
+            ]);
+            setSelected(created.id);
+            void reload();
+          }}
           root={system?.repository_root ?? ""}
         />
       )}

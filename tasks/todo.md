@@ -98,7 +98,7 @@ tab chưa nối hiện unavailable, không sinh số liệu giả.
 `factory/web/e2e/shell.spec.ts` — tách scaffolding khỏi UI nếu diff lớn.
 **Scope:** M.
 
-### [ ] F06 — Đăng ký và chọn project
+### [x] F06 — Đăng ký và chọn project
 
 **Mô tả:** API/UI tạo project với repository/base branch, acceptance policy và
 server-side credential reference; thêm read-only project details.
@@ -118,14 +118,17 @@ và clone từ Gitea riêng.
 2026-12-23, `FACTORY_TEST_GITEA=1` chạy `test_projects.py` và `test_source_sync.py`
 trên SQLite/MySQL, 20 cases qua với Gitea 1.22.6 loopback, gồm thu hồi credential.
 
-#### F06b — Chọn nguồn trên giao diện
+#### [x] F06b — Chọn nguồn trên giao diện
 
 Đăng ký dự án qua danh sách, lưu branch và policy. Xem lại chi tiết đã lưu
 trong hộp thoại dự án. Kiểm tra reload và quyền giới hạn.
+2026-12-23, `FACTORY_TEST_GITEA=1 npm run test:e2e --prefix factory/web -- project.spec.ts`
+qua với backend `e392e6d`, Gitea private và Chrome headless. Server thử nghiệm thu
+hồi container sau khi Playwright dừng.
 
 ### Checkpoint C02 — M0
 
-- [ ] Login → create/select project → reload hoạt động; project isolation có test.
+- [x] Login → create/select project → reload hoạt động; project isolation có test.
 - [ ] Web build/typecheck và API tests qua; chụp trạng thái shell/live-unavailable.
 
 ## M1 — Giao việc và run

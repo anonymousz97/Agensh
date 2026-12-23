@@ -1,8 +1,11 @@
 """Disposable browser-test deployment; never uses the operator's real factory data."""
 
+import os
+import signal
 import tempfile
 import threading
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import uvicorn
@@ -110,7 +113,7 @@ def history_fixtures(app, settings, repo):
         return {"ok": True}
 
 
-with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory:
+with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitStack() as stack:
     root = Path(directory)
     repo = root / "fixture"
     repo.mkdir()
@@ -132,12 +135,19 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory:
         timeout=10,
     )
     migrate(settings.database_url)
+    if os.environ.get("FACTORY_TEST_GITEA") == "1":
+        from forge import disposable_forge
+
+        forge = stack.enter_context(disposable_forge())
+        forge.source(data, forge.provision("team-owner"), "sample")
     runner = Runner(settings)
     thread = threading.Thread(target=runner.run, daemon=True)
     thread.start()
     try:
         app = create_app(settings)
         history_fixtures(app, settings, repo)
+        # Uvicorn replays SIGTERM after serving. Let the outer ExitStack remove disposable resources.
+        signal.signal(signal.SIGTERM, lambda *_: None)
         uvicorn.run(app, host="127.0.0.1", port=8790, log_level="warning")
     finally:
         runner.stopping.set()

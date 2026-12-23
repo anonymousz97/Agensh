@@ -9,6 +9,7 @@ export default defineConfig({
     command: "uv run --project .. python ../tests/e2e_server.py",
     url: "http://127.0.0.1:8790/healthz",
     reuseExistingServer: false,
+    gracefulShutdown: { signal: "SIGTERM", timeout: 15000 },
     timeout: 30000,
   },
 });
