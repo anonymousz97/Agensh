@@ -1448,10 +1448,15 @@ Chỉ nhập vào đích sạch. Xác minh Git, giữ audit và mapping, vô hi�
 credential cũ. Lưu dấu lệnh pending, chặn side effect trước khi xác nhận
 máy cũ đã dừng và đối soát publication. Không tự replay khi mở lại.
 
-##### [ ] F40c1 — Áp dụng trạng thái an toàn
+##### [x] F40c1 — Áp dụng trạng thái an toàn
 
 Các chuyển đổi DB và đối soát có audit. Thử task đã xong, chưa chạy, đang
 chạy hoặc chờ merge cùng dữ liệu từ máy cũ.
+
+2026-12-23, hai test SQLite/MySQL qua. Giữ intent và SHA khi ảnh chụp
+có yêu cầu merge đang gửi, một attempt queued, một start pending và một
+Git check queued. Từ chối reconcile thiếu xác nhận hoặc sai archive ID.
+Không có việc được phát lại kể cả sau khi bỏ pause.
 
 ##### [ ] F40c2 — Restore thực tế trên hai DB
 
