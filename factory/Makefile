@@ -1,8 +1,39 @@
-.PHONY: test check web
+.DEFAULT_GOAL := test
+.PHONY: setup test check web e2e acceptance compose-smoke live
+
+setup:
+	uv sync --locked
+	npm ci --prefix web --no-audit --no-fund
+
+# Limit collection to this checkout even if the repo hosts its own workspaces.
 test:
-	uv run --project . pytest -c pyproject.toml tests -q
+	uv run --locked pytest -c pyproject.toml tests -q --tb=short -rs
+
 check:
-	uv run --project . ruff check src tests
-	uv run --project . ruff format --check src tests
+	uv run --locked ruff check src tests deploy
+	uv run --locked ruff format --check src tests deploy
+	bash -n dev.sh
+	bash -n deploy/stack.sh
+
 web:
 	npm --prefix web run build
+
+e2e: web
+	npm --prefix web run test:e2e
+
+# Requires a disposable factory_test database, local images and Chromium.
+acceptance: export FACTORY_TEST_GITEA = 1
+acceptance: export FACTORY_LIVE_CODEX = 0
+acceptance: export FACTORY_TEST_DEPLOY = 0
+acceptance:
+	@test -n "$$FACTORY_TEST_MYSQL_URL" || { echo "Set FACTORY_TEST_MYSQL_URL to a disposable MySQL factory_test database" >&2; exit 2; }
+	$(MAKE) check test e2e
+
+# Only on a trusted host. Starts two privileged nested Docker daemons.
+compose-smoke:
+	FACTORY_TEST_DEPLOY=1 uv run --locked pytest -c pyproject.toml tests/test_compose.py -qs --tb=short
+
+# Explicitly opt in to billable real Codex calls. Run once on disposable SQLite.
+live:
+	env -u FACTORY_TEST_MYSQL_URL FACTORY_TEST_GITEA=1 FACTORY_LIVE_CODEX=1 \
+		uv run --locked pytest -c pyproject.toml tests/test_live_*.py -qs --tb=short
