@@ -277,6 +277,17 @@ line, duplicate và container mất kết nối.
 `factory/storage/sessions.py`, session adapter, test suite.
 **Scope:** M.
 
+#### [x] F15a — Model thực tế và counter chi tiết của Codex
+
+Đọc model từ kết quả thread/start, tách reroute theo turn, giữ các bộ đếm
+cache write/reasoning dưới dạng thành phần. Kiểm tra trên Codex cài tại host
+và kiểm tra không đổi hành vi của pack benchmark.
+
+#### F15b — Timeline và độ mới
+
+Ràng buộc emitter, generation và turn với DB. Kiểm thử truncate, replay, gap
+và reconnect. API và UI Sessions chung phạm vi với F16.
+
 ### Checkpoint C05 — F13–F15
 
 - [ ] Factory mode không tranh owner với backlog sync cũ.
@@ -331,9 +342,15 @@ thiếu credential được ghi blocked, không ghi pass.
 `docs/factory-smoke.md`.
 **Scope:** M.
 
+#### [x] F18a — Opt-in live smoke
+
+Repo Git dùng một lần, deadline độc lập, một lượt dừng vì token và một lượt
+bàn giao có thay đổi. Dùng Codex đã đăng nhập. Kiểm tra Git, receipt và usage.
+Hai ca qua 2026-12-23 cùng F15a và F35. [Bằng chứng](../docs/factory-smoke.md).
+
 ### Checkpoint C06 — M2
 
-- [ ] Một attempt thật liên kết đúng task/session và command receipt.
+- [x] Một attempt thật liên kết đúng task/session và command receipt.
 - [ ] Trước tăng agent, kiểm lại crash/reconnect và CPU/RAM/concurrency cap.
 
 ## M3 — Delivery, quality và tiến độ
@@ -644,7 +661,7 @@ xử lý request lỗi hay thiếu usage trên proxy riêng. Kiểm tra regressi
 loopback. Request cạnh tranh, thiếu usage, lỗi provider, giữ chỗ qua restart
 và ghép nhầm generation đều được kiểm tra. Cả hai loại giới hạn đều là soft.
 
-### [ ] F35 — Budget stop/pause/resume reconciliation
+### [x] F35 — Budget stop/pause/resume reconciliation
 
 **Mô tả:** Nối token-budget request_stop vào run control, ngừng dispatch và đối soát
 request/worker đang chạy; resume có quyết định ngân sách mới rõ ràng.

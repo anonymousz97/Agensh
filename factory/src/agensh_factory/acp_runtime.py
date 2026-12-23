@@ -18,10 +18,32 @@ def adapter(root, config):
     class FactoryAdapter(core.Adapter):
         def __init__(self):
             super().__init__()
-            self.totals = {"input_tokens": 0, "output_tokens": 0, "cached_input_tokens": 0}
+            self.model = "unknown"
+            self.reroutes = {}
+            self.totals = dict.fromkeys(
+                (
+                    "input_tokens",
+                    "output_tokens",
+                    "cached_input_tokens",
+                    "cache_creation_input_tokens",
+                    "reasoning_tokens",
+                ),
+                0,
+            )
+
+        def observe_thread(self, result):
+            self.model = result.get("model") or "unknown"
+            self.reroutes.clear()
 
         def create_process(self):
-            return core.CodexProcess(
+            class ObservedProcess(core.CodexProcess):
+                def request(process, method, parameters, timeout=60):
+                    response = super().request(method, parameters, timeout)
+                    if method in ("thread/start", "thread/resume"):
+                        self.observe_thread(response)
+                    return response
+
+            return ObservedProcess(
                 self.on_event,
                 self.on_exit,
                 [
@@ -42,12 +64,18 @@ def adapter(root, config):
             return options
 
         def on_event(self, method, parameters):
-            if method == "thread/tokenUsage/updated" and parameters.get("threadId") == self.session_id:
+            current = parameters.get("threadId") == self.session_id
+            turn = parameters.get("turnId")
+            if current and method == "model/rerouted" and turn and parameters.get("toModel"):
+                self.reroutes[turn] = parameters["toModel"]
+            if current and method == "thread/tokenUsage/updated":
                 raw = (parameters.get("tokenUsage") or {}).get("total") or {}
                 total = {
                     "input_tokens": raw.get("inputTokens"),
                     "output_tokens": raw.get("outputTokens"),
                     "cached_input_tokens": raw.get("cachedInputTokens"),
+                    "cache_creation_input_tokens": raw.get("cacheWriteInputTokens", 0),
+                    "reasoning_tokens": raw.get("reasoningOutputTokens", 0),
                 }
                 if all(
                     isinstance(v, int) and not isinstance(v, bool) and v >= self.totals[k]
@@ -64,7 +92,7 @@ def adapter(root, config):
                                     "update": {
                                         "sessionUpdate": "usage_update",
                                         "usage": delta,
-                                        "model": config.get("model") or "unknown",
+                                        "model": self.reroutes.get(turn, self.model),
                                     },
                                 },
                             }

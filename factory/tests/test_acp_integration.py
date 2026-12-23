@@ -135,3 +135,58 @@ def test_factory_profile_keeps_core_default_options_and_uses_workspace_sandbox(s
         "sandbox": "workspace-write",
         "ephemeral": True,
     }
+
+
+def test_model_and_cache_follow_the_confirmed_session_and_turn(settings, monkeypatch):
+    monkeypatch.setenv("HARNESS_VERSION", "0.180.0")
+    factory = adapter(settings.agensh_root, {"codex_binary": "codex"})
+    factory.session_id = "one"
+    sent = []
+    factory.send = sent.append
+    factory.observe_thread({"thread": {"id": "one"}, "model": "resolved-model"})
+
+    def emit(turn, amount):
+        factory.on_event(
+            "thread/tokenUsage/updated",
+            {
+                "threadId": "one",
+                "turnId": turn,
+                "tokenUsage": {
+                    "total": {
+                        "inputTokens": 10 * amount,
+                        "outputTokens": 5 * amount,
+                        "cachedInputTokens": 3 * amount,
+                        "reasoningOutputTokens": 2 * amount,
+                        "cacheWriteInputTokens": amount,
+                    }
+                },
+            },
+        )
+
+    emit("first", 1)
+    factory.on_event("model/rerouted", {"threadId": "other", "turnId": "second", "toModel": "wrong"})
+    emit("second", 2)
+    factory.on_event("model/rerouted", {"threadId": "one", "turnId": "third", "toModel": "rerouted-model"})
+    emit("third", 3)
+    emit("third", 3)
+    emit("fourth", 4)
+    updates = [
+        e["params"]["update"] for e in sent if e["params"]["update"].get("sessionUpdate") == "usage_update"
+    ]
+    assert [e["model"] for e in updates] == [
+        "resolved-model",
+        "resolved-model",
+        "rerouted-model",
+        "resolved-model",
+    ]
+    assert all(
+        e["usage"]
+        == dict(
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=3,
+            cache_creation_input_tokens=1,
+            reasoning_tokens=2,
+        )
+        for e in updates
+    )
