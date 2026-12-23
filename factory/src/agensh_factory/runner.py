@@ -17,6 +17,7 @@ from sqlalchemy import or_, select
 from .assignment import identity, instructions
 from .budget import interrupt_if_exhausted
 from .capacity import Processes
+from .conflict_jobs import advance as check_next
 from .container_stats import observe as observe_containers
 from .db import connect
 from .domain import audit
@@ -62,6 +63,7 @@ class Runner:
     def tick(self, *, controls=True):
         if controls:
             self.controls()
+            check_next(self.sessions, self.settings)
         broken = []
         for future in list(self.futures):
             if future.done():
@@ -444,8 +446,8 @@ class Runner:
             self.recover()
             try:
                 # Keep supervision, cancellation and slot heartbeats responsive during cold stack starts.
-                with ThreadPoolExecutor(max_workers=2, thread_name_prefix="control") as lifecycle:
-                    controller = sampler = None
+                with ThreadPoolExecutor(max_workers=3, thread_name_prefix="control") as lifecycle:
+                    controller = sampler = checker = None
                     next_sample = 0
                     while not self.stopping.is_set():
                         if controller is None or controller.done():
@@ -457,6 +459,10 @@ class Runner:
                                 sampler.result()
                             sampler = lifecycle.submit(observe_containers, self.sessions)
                             next_sample = time.monotonic() + 8
+                        if checker is None or checker.done():
+                            if checker:
+                                checker.result()
+                            checker = lifecycle.submit(check_next, self.sessions, self.settings)
                         self.tick(controls=False)
                         self.stopping.wait(1)
             finally:

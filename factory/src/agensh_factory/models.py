@@ -272,6 +272,22 @@ class Event(Base):
 
 class Conflict(Base):
     __tablename__ = "conflicts"
+    __table_args__ = (
+        Index("uq_conflict_request", "project_id", "request_key", unique=True),
+        Index("ix_conflict_claim", "status", "lease_until", "created_at", "id"),
+        Index("ix_conflict_page", "project_id", "created_at", "id"),
+        Index("ix_conflict_status", "project_id", "status", "created_at", "id"),
+    )
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    requested_by: Mapped[str | None] = mapped_column(String(120))
+    request_key: Mapped[str | None] = mapped_column(String(100))
+    lease_id: Mapped[str | None] = mapped_column(String(32))
+    lease_until: Mapped[float | None] = mapped_column(Double)
+    tries: Mapped[int] = mapped_column(Integer, default=0)
+    path_count: Mapped[int | None] = mapped_column(Integer)
+    recheck_of: Mapped[str | None] = mapped_column(String(32), index=True)
+    resolution_id: Mapped[str | None] = mapped_column(String(32))
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
     base_ref: Mapped[str] = mapped_column(String(200))
@@ -374,6 +390,9 @@ def serialize(row):
 def present(db, row):
     """Project-scoped public data. Raw check output and host details require ownership."""
     result = serialize(row)
+    if isinstance(row, Conflict):
+        result.pop("request_key")
+        result.pop("lease_id")
     if isinstance(row, Run):
         result.pop("prepare_token")
         result.pop("prepare_until")

@@ -790,19 +790,15 @@ Kiểm cả rename/rename, tên chứa tab và newline, file binary và khác g�
 Lưu snapshot, phiên bản, idempotency và trạng thái đối soát. Worker kiểm tra
 ref trước và sau, phục hồi lệnh đã hết lease. API không chạy merge.
 
-#2026-12-23, 29 tests Git, source và conflict qua. SHA-256 của mọi file
-trong checkout kể cả .git khớp trước/sau. Git không chạy custom driver.
-Kiểm cả rename/rename, tên chứa tab và newline, file binary và khác gốc.
-
-#### [ ] F27b1 — Mô hình và worker
+##### [x] F27b1 — Mô hình và worker
 
 Migration tương thích conflict từ bản cũ. Chặn lease cũ và retry quá giới hạn.
 
-#2026-12-23, 29 tests Git, source và conflict qua. SHA-256 của mọi file
-trong checkout kể cả .git khớp trước/sau. Git không chạy custom driver.
-Kiểm cả rename/rename, tên chứa tab và newline, file binary và khác gốc.
+2026-12-23, 22 cases migration, attempts, conflict jobs trên hai DB.
+Hai scheduler tranh một lệnh, hết lease, branch đổi trong lúc chạy,
+từ chối receipt cũ và dừng retry sau ba lượt đã qua.
 
-#### [ ] F27b2 — Action HTTP và kiểm tra nguồn
+##### [ ] F27b2 — Action HTTP và kiểm tra nguồn
 
 API nhận lệnh 202 theo cặp SHA. Một lần đọc refs mỗi trang. Đồng bộ nguồn
 chỉ coi unmerged paths là conflict và giữ cả hai commit khi thất bại.
