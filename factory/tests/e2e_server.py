@@ -103,16 +103,27 @@ def history_fixtures(app, settings, repo):
             return {"id": project.id, "base": base, "head": head, "feature": feature}
 
     @app.post("/__test__/metered-project")
-    def metered():
+    def metered(zero: bool = False):
         from agensh_factory.models import SessionTrace, SessionTurn, UsageFeed
         from agensh_factory.pricing import publish
         from agensh_factory.telemetry import record
 
         with app.state.sessions.begin() as db:
-            p = Project(name="Metered project", repository=str(repo), checks=[])
+            p = Project(name="Zero usage" if zero else "Metered project", repository=str(repo), checks=[])
             db.add(p)
             db.flush()
             create_mirror(settings, p)
+            if zero:
+                record(
+                    db,
+                    p.id,
+                    "reported-zero",
+                    {
+                        "agent": "idle",
+                        "usage": {"input_tokens": 0, "output_tokens": 0, "cached_input_tokens": 0},
+                    },
+                )
+                return {"project": p.id}
             run = Run(
                 project_id=p.id,
                 name="Budget test",

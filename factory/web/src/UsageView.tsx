@@ -6,6 +6,17 @@ import type { UsageFilter } from "./useWorkspaceData";
 import type { ViewProps } from "./Views";
 
 const exact = (value: number | null) => value?.toLocaleString("vi-VN") ?? "—";
+function componentTotal(
+  value: number | null,
+  records: number,
+  measured: number,
+) {
+  if (value == null || !records) return "—";
+  return records < measured
+    ? exact(value) + " (" + records + "/" + measured + ")"
+    : exact(value);
+}
+
 const windows = [
   [0, "Toàn bộ"],
   [5, "5 phút"],
@@ -14,7 +25,8 @@ const windows = [
   [10080, "7 ngày"],
 ] as const;
 function Chart({ usage: u }: { usage: Usage }) {
-  const peak = Math.max(1, ...u.buckets.map((b) => b.input + b.output));
+  const peak = Math.max(0, ...u.buckets.map((b) => b.input + b.output));
+  const scale = peak ? 180 / peak : 0;
   const step = u.bucket_seconds;
   const first = Math.floor(u.chart_start / step);
   const count = Math.floor(u.observed_at / step) - first + 1;
@@ -60,8 +72,8 @@ function Chart({ usage: u }: { usage: Usage }) {
           >
             {u.buckets.map((b) => {
               const x = (b.at / step - first + 0.5) * bar - width / 2;
-              const input = (b.input * 180) / peak,
-                output = (b.output * 180) / peak;
+              const input = b.input * scale,
+                output = b.output * scale;
               return (
                 <g key={b.at}>
                   <title>
@@ -121,8 +133,8 @@ function Cost({ usage: u }: { usage: Usage }) {
             u.requests +
             " bản ghi có giá · " +
             cost.unpriced +
-            " số đo thiếu đơn giá · tính riêng từng tiền tệ"
-          : "Chưa có bảng giá phù hợp cho số đo này"
+            " số đo thiếu giá hoặc chi tiết cache · tính riêng từng tiền tệ"
+          : "Chưa có giá phù hợp hoặc chưa đủ chi tiết cache để ước tính"
       }
     >
       {cost && (
@@ -288,12 +300,25 @@ export function UsageView({
               <div className="usage-summary">
                 <span>
                   Input <b>{exact(u.input_tokens)}</b> · đọc cache{" "}
-                  {exact(u.cached_tokens)} · ghi cache{" "}
-                  {exact(u.cache_creation_tokens)}
+                  {componentTotal(
+                    u.cached_tokens,
+                    u.component_records.cached,
+                    u.measured_requests,
+                  )}{" "}
+                  · ghi cache{" "}
+                  {componentTotal(
+                    u.cache_creation_tokens,
+                    u.component_records.written,
+                    u.measured_requests,
+                  )}
                 </span>
                 <span>
                   Output <b>{exact(u.output_tokens)}</b> · reasoning{" "}
-                  {exact(u.reasoning_tokens)}
+                  {componentTotal(
+                    u.reasoning_tokens,
+                    u.component_records.reasoning,
+                    u.measured_requests,
+                  )}
                 </span>
               </div>
               <Chart usage={u} />
@@ -398,7 +423,13 @@ export function UsageView({
                           </td>
                           <td>{exact(g.input)}</td>
                           <td>{exact(g.output)}</td>
-                          <td>{exact(g.cached)}</td>
+                          <td>
+                            {componentTotal(
+                              g.cached,
+                              g.cached_records,
+                              g.measured,
+                            )}
+                          </td>
                           <td>{date(g.last_at)}</td>
                         </tr>
                       );
@@ -411,7 +442,9 @@ export function UsageView({
           {u.available && <Cost usage={u} />}
           <p className="footnote">
             Giới hạn mềm áp dụng lúc cấp lượt. Lượt đang chạy có thể vượt mức.
-            Các số liệu chỉ phản ánh usage đã nhận từ Codex và proxy.
+            Các số liệu chỉ phản ánh usage đã nhận từ Codex và proxy. Tỷ lệ
+            trong ngoặc cho biết bao nhiêu bản ghi đã đo có báo thành phần đó.
+            Dấu — biểu thị chưa có số đo.
           </p>
         </>
       )}

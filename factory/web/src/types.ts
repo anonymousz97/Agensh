@@ -320,7 +320,7 @@ export type Usage = {
   unattributed_requests: number;
   input_tokens: number;
   output_tokens: number;
-  cached_tokens: number;
+  cached_tokens: number | null;
   budget_tokens: number;
   burn_per_minute: number | null;
   burn_window_minutes: number;
@@ -332,8 +332,9 @@ export type Usage = {
   bucket_seconds: number;
   total_tokens: number;
   final_tokens: number;
-  cache_creation_tokens: number;
-  reasoning_tokens: number;
+  cache_creation_tokens: number | null;
+  reasoning_tokens: number | null;
+  component_records: { cached: number; written: number; reasoning: number };
   feeds: {
     source_id: string;
     state: string;
@@ -354,6 +355,7 @@ export type Usage = {
     input: number | null;
     output: number | null;
     cached: number | null;
+    cached_records: number;
     last_at: number;
   }[];
   groups_truncated: boolean;

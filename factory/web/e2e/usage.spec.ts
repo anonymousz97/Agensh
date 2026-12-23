@@ -18,6 +18,13 @@ test("usage windows show unknown rate, missing records, evaluation split, attrib
     .selectOption(project);
   await expect(page.getByText("2,25 USD", { exact: true })).toBeVisible();
   await expect(page.getByText(/25 token đánh giá cuối/)).toBeVisible();
+  await expect(page.locator(".usage-summary")).toContainText(
+    "đọc cache 300.000 (1/2)",
+  );
+  await expect(page.locator(".usage-summary")).toContainText(
+    "ghi cache 100.000 (1/2)",
+  );
+  await expect(page.locator(".usage-summary")).toContainText("reasoning —");
   await expect(page.getByText(/1 bản ghi thiếu usage/)).toBeVisible();
   await expect(page.getByText(/legacy · rotated/)).toBeVisible();
   await expect(
@@ -48,4 +55,33 @@ test("usage windows show unknown rate, missing records, evaluation split, attrib
   ).toBeVisible();
   await expect(page.getByText("2,25 USD", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/1 bản ghi thiếu usage/)).toBeVisible();
+});
+
+test("zero-token reports keep a zero peak and distinguish missing detail", async ({
+  page,
+}) => {
+  const headers = { "x-factory-request": "1" };
+  await page.request.post("/api/login", {
+    headers,
+    data: { username: "operator", password: "browser-tests-only-123" },
+  });
+  const { project } = await (
+    await page.request.post("/__test__/metered-project?zero=true", { headers })
+  ).json();
+  await page.goto("/#/usage");
+  await page
+    .getByRole("combobox", { name: "Chọn dự án" })
+    .selectOption(project);
+  await expect(
+    page.getByRole("img", { name: /cao nhất 0 token/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Đỉnh 0 token/phút")).toBeVisible();
+  await expect(page.locator(".usage-summary")).toContainText(
+    "đọc cache 0 · ghi cache —",
+  );
+  await expect(page.locator(".usage-summary")).toContainText("reasoning —");
+  await expect(
+    page.locator(".metric").filter({ hasText: "Burn rate" }),
+  ).toContainText("0/phút");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
