@@ -5,7 +5,7 @@ import time
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
-from .capacity import fresh
+from .capacity import fresh, session_observed
 from .domain import Rejected, audit, enqueue
 from .leases import retry_version
 from .models import Attempt, Event, Project, SessionTrace, SessionTurn, present, serialize
@@ -28,7 +28,7 @@ def report(db, row):
     if feed:
         if feed.closed_at:
             state = "stopped"
-        elif row.status == "running" and fresh(row.heartbeat_at, time.time()) and feed.last_seq:
+        elif row.status == "running" and fresh(row.heartbeat_at, time.time()) and session_observed(row, feed):
             state = "running" if feed.active_turn is not None else "idle"
         elif row.status not in ("unknown", "queued", "running") and row.ended_at:
             state = "stopped"

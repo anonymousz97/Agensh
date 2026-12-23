@@ -56,6 +56,10 @@ def fresh(value, now):
     return value is not None and 0 <= now - value < 15
 
 
+def session_observed(row, trace):
+    return bool(trace and trace.last_seq and row.native_session and not row.telemetry_error)
+
+
 def distinct_id(value):
     # Opaque IDs must not use MySQL's case- and accent-insensitive text collation.
     return func.count(cast(value, LargeBinary).distinct())
@@ -98,7 +102,7 @@ def report(db, project_id, run_id, capacity):
         if item.runtime in runtimes:
             # An attempt may retain its slot for checks after the native process exits.
             if not trace or not trace.closed_at:
-                if health != "active" or not item.native_session or not trace or not trace.last_seq:
+                if health != "active" or not session_observed(item, trace):
                     confirmed = False
                 else:
                     active_threads.add(item.native_session)
@@ -125,7 +129,9 @@ def report(db, project_id, run_id, capacity):
                 distinct_id(Attempt.generation).label("generations"),
                 distinct_id(case((agent, Attempt.native_session))).label("observed"),
                 func.count(
-                    case((and_(agent, Attempt.received_at.is_not(None), Attempt.native_session.is_(None)), 1))
+                    # Older generations predate the receiver timestamp. Count the
+                    # assignment gap without treating it as a confirmed session.
+                    case((and_(agent, Attempt.generation.is_not(None), Attempt.native_session.is_(None)), 1))
                 ).label("missing_identity"),
                 *[
                     func.count(case((Attempt.status == state, 1))).label(state)

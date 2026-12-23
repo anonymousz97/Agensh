@@ -165,6 +165,15 @@ def test_counts_distinct_observed_codex_sessions_and_stale_runtime(client, proje
     assert scoped["counts"]["generations"] == 3
     assert scoped["waiting"][0]["id"] == waiting["id"]
     with sessions.begin() as db:
+        # 0.2 generations predate the durable receiver timestamp.
+        db.get(Attempt, missed["id"]).received_at = None
+        db.get(Attempt, reconnect["id"]).telemetry_error = "Interrupted telemetry"
+    detail = client.get(root(project) + "/attempts/" + reconnect["id"] + "/session").json()
+    assert detail["state"] == "unknown"
+    historical = capacity(client, project, run)
+    assert historical["sessions"] == dict(observed=1, open=None, missing_identity=1)
+    with sessions.begin() as db:
+        db.get(Attempt, reconnect["id"]).telemetry_error = None
         db.get(Attempt, reconnect["id"]).heartbeat_at -= 60
     assert capacity(client, project, run)["sessions"]["open"] is None
     with sessions.begin() as db:

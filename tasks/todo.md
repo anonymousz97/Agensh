@@ -1781,13 +1781,29 @@ khác chữ hoa, giữ DISTINCT với reconnect và đo lại thời gian.
 Thêm index cho worker và tab Sessions để bỏ qua lịch sử đã dừng, kiểm
 tra migration và EXPLAIN, sau đó chạy lại benchmark.
 
-#### [ ] F42e5 — Xác nhận tiến trình sau dừng vì ngân sách
+#### [x] F42e5 — Xác nhận tiến trình sau dừng vì ngân sách
 
 Ngày 23 tháng 12, lượt Codex thật `9e1bf4c1` nhận stop theo token.
 Sau SIGTERM và SIGKILL, phép thử `killpg(pid, 0)` trả EPERM, sau đó
 trả ESRCH. Giữ slot khi không có bằng chứng. Thử lại phép quan sát
 trong thời hạn hữu hạn, không gửi lại lệnh chạy hoặc cấp quyền mới.
 Kiểm tra cả EPERM kéo dài, tiến trình còn sống và Codex thật.
+
+Ngày 23 tháng 12, ba ca hồi quy thất bại trước sửa. Sau sửa,
+30 ca trên hai DB qua, cùng 50 nhóm tiến trình con thật. Chạy lại
+`make -C factory live`, năm ca qua gồm dừng `91679749` tại ngưỡng
+mềm, không tạo commit. Xem [kết quả](../docs/factory-smoke.md).
+
+#### [x] F42e6 — Phủ lượt cũ khi đếm phiên
+
+Đối chiếu dữ liệu camera sau nâng cấp có một generation Codex trước
+thời điểm lưu biên nhận. Có usage nhưng không có ID phiên đã xác minh.
+Báo riêng mọi generation model thiếu ID, loại checks, sync và lượt chờ
+chưa cấp slot. Không nhập lại token từ log. Phiên còn mở với telemetry
+bị gián đoạn phải báo chưa rõ.
+
+Ngày 23 tháng 12, tái hiện trên hai DB. 40 ca capacity, ingestion ACP
+và Codex trực tiếp qua sau sửa.
 
 ### Checkpoint C14 — Bản vận hành nhóm
 
