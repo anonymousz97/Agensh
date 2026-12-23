@@ -1398,7 +1398,7 @@ qua ACP được phục hồi 49.318 token, không chạy lại model. Xem
 - [x] Có báo cáo performance và recovery, không dùng con số benchmark upstream thay bằng chứng.
 - [x] Hai project cạnh tranh tài nguyên vẫn đúng quyền và không thất lạc work.
 
-### [ ] F40 — Backup, restore và retention
+### [x] F40 — Backup, restore và retention
 
 **Mô tả:** Backup factory DB cùng artifact/run mappings, retention policy không
 xóa dữ liệu của active run; restore vào deployment mới.
@@ -1468,11 +1468,16 @@ Bản sao máy đang dùng giữ 535 event, 51 trích đoạn, 93 dòng usage,
 4.175.410 token và cả hai base SHA. API chặn bỏ pause trước đối soát.
 Xem [hướng dẫn và bằng chứng](../docs/factory-backup.md).
 
-#### [ ] F40d — Dọn dữ liệu đã hết hạn
+#### [x] F40d — Dọn dữ liệu đã hết hạn
 
 Dry-run theo project và tuổi. Chỉ xóa tệp đã biết khi người vận hành
 chọn apply, có audit. Giữ run đang hoạt động, checkout chưa bàn giao,
 mirror, receipt và evidence. Kiểm tra đường dẫn lạ, symlink, chạy lại.
+
+2026-12-23, 33 tests hai DB qua trên maintenance, backup, restore, retention.
+Bỏ một chiều SQLite trùng. Kiểm tra xóa bị từ chối, liên kết, FIFO, lọc
+theo project, run, lease và tuổi, hết hạn trích đoạn và chạy lại. Mọi
+checkout và receipt đều được giữ. Xem [runbook](../docs/factory-backup.md).
 
 ### [ ] F41 — Compose packaging và operator runbook
 

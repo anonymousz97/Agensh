@@ -86,3 +86,30 @@ bản sao schema 0020 từ hệ đang dùng được nạp vào SQLite tạm. Ha
 giữ nguyên SHA, 13 task, 9 run, 16 attempt, 535 event, 51 digest trích đoạn,
 10 session, 93 dòng usage và 4.175.410 token. Đã kiểm tra API đọc và lệnh ghi
 bị chặn. Chỉ diễn tập mở khóa trên fixture riêng vì máy nguồn vẫn hoạt động.
+
+## Hạn giữ log và trích đoạn
+
+Dừng API và worker như khi backup. Xem trước rồi so sánh danh sách attempt,
+số byte, số file, số trích đoạn và mục bị bỏ qua. Ví dụ với mốc 30 ngày
+
+```sh
+factory retention --project-id "$project" --older-than-days 30
+factory retention --project-id "$project" --older-than-days 30 --apply
+```
+
+Chỉ log agent, check, transcript, activity, assignment và event ACP đã quá
+hạn mới được chọn. Chỉ xét lượt accepted, rejected, cancelled hoặc failed
+đã kết thúc đủ lâu, không còn slot hoặc lease, không có lượt cùng task
+chưa xong, có run đã stopped hoặc không thuộc run, không chờ tích hợp.
+Giữ dữ liệu ACP chưa đóng hoặc lỗi telemetry. Bỏ qua file đặc biệt, liên
+kết và đường dẫn bất thường. Không xóa checkout, Git, receipt, audit, token
+hay evidence đã lập chỉ mục. Không thể dùng log gốc đã xóa để lập lại chỉ mục.
+
+Muốn bỏ cả nội dung trích đoạn, thêm `--expire-excerpts` vào **cả bước xem
+trước và bước áp dụng**. Chỉ áp dụng cho trích đoạn quá hạn, giữ lại digest,
+kích thước và thời điểm. UI hiển thị hết hạn. Bản sao cũ vẫn có thể chứa dữ
+liệu, cần áp dụng chính sách lưu trữ riêng cho chúng.
+
+Đối chiếu cặp audit `retention.requested` và `retention.applied` theo mã
+operation. Nếu thiếu kết quả, kiểm tra dữ liệu trên đĩa rồi xem trước lại.
+Lệnh chỉ xử lý phần còn lại. Không có lịch dọn tự động.

@@ -28,6 +28,11 @@ def main():
     release.add_argument("--reason", required=True)
     release.add_argument("--confirm-old-host-stopped", action="store_true")
     release.add_argument("--confirm-publications-reviewed", action="store_true")
+    cleanup = sub.add_parser("retention", help="Preview old log removal for one offline project")
+    cleanup.add_argument("--project-id", required=True)
+    cleanup.add_argument("--older-than-days", required=True, type=int)
+    cleanup.add_argument("--apply", action="store_true", help="Delete the selected logs")
+    cleanup.add_argument("--expire-excerpts", action="store_true", help="Also expire old evidence text")
     sub.add_parser("index-checkouts", help="Refresh finished worker checkout observations on the runner host")
     sub.add_parser("index-evidence", help="Index redacted check excerpts for completed historical attempts")
     archived = sub.add_parser(
@@ -146,6 +151,23 @@ def perform(parser, args, settings):
                         args.confirm_publications_reviewed,
                     )
                 print("Reconciled", args.archive_id, "retired attempts", count, "admission remains paused")
+        finally:
+            engine.dispose()
+    elif args.action == "retention":
+        from .retention import prune
+
+        engine, sessions = connect(settings.database_url)
+        try:
+            summary = prune(
+                settings,
+                sessions,
+                args.project_id,
+                args.older_than_days,
+                apply=args.apply,
+                expire_excerpts=args.expire_excerpts,
+                emit=lambda item: print(json.dumps(item)),
+            )
+            print(json.dumps(summary))
         finally:
             engine.dispose()
     elif args.action == "index-checkouts":
