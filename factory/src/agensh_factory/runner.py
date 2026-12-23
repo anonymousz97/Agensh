@@ -6,6 +6,7 @@ After an unclean runner shutdown, running attempts become unknown and remain fen
 
 import fcntl
 import json
+import logging
 import os
 import subprocess
 import threading
@@ -13,6 +14,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import or_, select
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from .assignment import identity, instructions
 from .budget import interrupt_if_exhausted
@@ -35,6 +38,20 @@ from .telemetry import record
 from .worktrees import observe as observe_checkout
 
 
+def completed(future, name):
+    if not future:
+        return True
+    if not future.done():
+        return False
+    # Let the next controller read committed state and leases. Never blindly
+    # repeat the operation that failed or log SQL parameters from its exception.
+    try:
+        future.result()
+    except Exception as exc:
+        logging.error("Factory %s failed (%s). Rechecking durable state", name, type(exc).__name__)
+    return True
+
+
 class Cancelled(Exception):
     pass
 
@@ -47,6 +64,7 @@ class Runner:
         self.pool = ThreadPoolExecutor(max_workers=settings.max_workers)
         self.futures = set()
         self.owners = {}
+        self.reconcile_ids = set()
         self.generations = {}
         self.processes = Processes()
 
@@ -64,16 +82,17 @@ class Runner:
         if controls:
             self.controls()
             check_next(self.sessions, self.settings)
-        broken = []
+        queued = None
         for future in list(self.futures):
             if future.done():
                 attempt_id = self.owners.pop(future, None)
                 if attempt_id:
                     # A finished receiver must have made a terminal transition. A
                     # fenced return can also leave a running assignment behind.
-                    broken.append(attempt_id)
+                    self.reconcile_ids.add(attempt_id)
                     self.generations.pop(attempt_id, None)
                 self.futures.remove(future)
+        broken = self.reconcile_ids.copy()
         observation = self.processes.observe()
         with self.sessions.begin() as db:
             if self.engine.dialect.name == "sqlite":
@@ -105,16 +124,21 @@ class Runner:
                 task = db.get(Task, row.task_id)
                 task.status, task.version = "cancelled", task.version + 1
                 audit(db, row.project_id, "attempt.cancelled", "runner", attempt_id=row.id)
-            if state.paused or len(self.futures) >= self.settings.max_workers:
-                return
-            queued = Admission(db, self.settings.max_workers).next()
-            if not queued:
-                return
-            attempt_id, generation = queued.id, queued.generation
+            if not state.paused and len(self.futures) < self.settings.max_workers:
+                queued = Admission(db, self.settings.max_workers).next()
+            if queued:
+                attempt_id, generation = queued.id, queued.generation
+                # If COMMIT succeeds but the ACK is lost, the next tick sees
+                # an ownerless assignment and fences it before any new dispatch.
+                self.reconcile_ids.add(attempt_id)
+        self.reconcile_ids.difference_update(broken)
+        if not queued:
+            return
         self.generations[attempt_id] = generation
         future = self.pool.submit(self.execute, attempt_id)
         self.futures.add(future)
         self.owners[future] = attempt_id
+        self.reconcile_ids.discard(attempt_id)
 
     def assignment(self, db, attempt_id, generation):
         scope = db.execute(select(Attempt.project_id, Attempt.run_id).where(Attempt.id == attempt_id)).one()
@@ -395,6 +419,8 @@ class Runner:
             if isinstance(error, CleanupUnconfirmed):
                 phase = "cleanup"
             diagnostic(directory, phase, generation, error)
+            if isinstance(error, SQLAlchemyError):
+                error = Unconfirmed("Database transaction interrupted. Inspect receipts before retry")
             observation = observe_checkout(self.settings, attempt_id, str(directory / "work"))
             with self.sessions.begin() as db:
                 try:
@@ -443,27 +469,30 @@ class Runner:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise RuntimeError("Another runner owns this data directory") from None
-            self.recover()
             try:
+                while not self.stopping.is_set():
+                    try:
+                        self.recover()
+                        break
+                    except (DBAPIError, PoolTimeout) as exc:
+                        logging.warning("Waiting for database during recovery (%s)", type(exc).__name__)
+                        self.stopping.wait(2)
                 # Keep supervision, cancellation and slot heartbeats responsive during cold stack starts.
                 with ThreadPoolExecutor(max_workers=3, thread_name_prefix="control") as lifecycle:
                     controller = sampler = checker = None
                     next_sample = 0
                     while not self.stopping.is_set():
-                        if controller is None or controller.done():
-                            if controller:
-                                controller.result()
+                        if completed(controller, "lifecycle"):
                             controller = lifecycle.submit(self.controls)
-                        if time.monotonic() >= next_sample and (sampler is None or sampler.done()):
-                            if sampler:
-                                sampler.result()
+                        if time.monotonic() >= next_sample and completed(sampler, "container sampling"):
                             sampler = lifecycle.submit(observe_containers, self.sessions)
                             next_sample = time.monotonic() + 8
-                        if checker is None or checker.done():
-                            if checker:
-                                checker.result()
+                        if completed(checker, "conflict check"):
                             checker = lifecycle.submit(check_next, self.sessions, self.settings)
-                        self.tick(controls=False)
+                        try:
+                            self.tick(controls=False)
+                        except (DBAPIError, PoolTimeout) as exc:
+                            logging.warning("Supervisor transaction interrupted (%s)", type(exc).__name__)
                         self.stopping.wait(1)
             finally:
                 self.stopping.set()

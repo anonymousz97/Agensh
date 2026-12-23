@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 
 def connect(url):
-    options = {"pool_pre_ping": True}
+    options = {"pool_pre_ping": True, "hide_parameters": True}
     if url.startswith("sqlite:"):
         options["connect_args"] = {"check_same_thread": False, "timeout": 30}
     elif url.startswith("mysql"):

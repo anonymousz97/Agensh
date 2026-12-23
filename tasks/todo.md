@@ -1320,6 +1320,20 @@ Giữ runner và heartbeat còn hoạt động sau lỗi DB tạm thời hoặc 
 thất bại. Ghi lại claim mất xác nhận commit và fence trước khi nhận lệnh
 kế tiếp. Không đưa lỗi SQL, tham số hoặc traceback ra HTTP.
 
+##### [x] F39b1 — Thử lại giám sát có đối soát
+
+Thử mất ACK sau commit thật và lỗi DB sau receipt. Ghi lỗi nội bộ tối
+thiểu cho controller lỗi, tiếp tục heartbeat, giữ trạng thái chưa xác định.
+
+2026-12-23, 54 cases hai DB qua trong recovery, runner failures, lifecycle,
+control plane và assignments. Giữ slot và trạng thái unknown khi DB xác
+nhận không rõ, không lộ chuỗi thử bí mật vào API hay log supervisor.
+
+##### [ ] F39b2 — Tuần tự hóa lệnh ghi SQLite
+
+Xác minh transaction đã giữ khóa ghi trước khi kiểm tra chủ sở hữu và
+cho phép receiver chạy. Dùng cùng ranh giới cho bước publish và prepare.
+
 #### [ ] F39c — Đối soát lần chạy bị ngắt
 
 Kiểm tra process group, generation, CI, PR và nhánh đã publish trước retry.

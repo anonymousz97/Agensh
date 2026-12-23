@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
+from sqlalchemy.exc import SQLAlchemyError
 
 from . import approval, claims
 from .attempt_pages import attempt_page
@@ -85,6 +86,12 @@ def create_app(settings: Settings | None = None):
         # Pydantic's default response echoes input, including passwords.
         errors = [{"loc": item["loc"], "msg": item["msg"], "type": item["type"]} for item in error.errors()]
         return JSONResponse({"detail": errors}, status_code=422)
+
+    @app.exception_handler(SQLAlchemyError)
+    async def storage_error(_, error):
+        return JSONResponse(
+            {"detail": "Database unavailable. Check status before retrying a command"}, status_code=503
+        )
 
     @app.exception_handler(Rejected)
     async def domain_error(_, error):
