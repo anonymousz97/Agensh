@@ -17,7 +17,8 @@ from agensh_factory.auth import create_account
 from agensh_factory.config import Settings
 from agensh_factory.db import migrate
 from agensh_factory.gitops import create_mirror, git
-from agensh_factory.models import Attempt, Event, Project, Run, Task
+from agensh_factory.leases import free_slot
+from agensh_factory.models import Attempt, Event, Project, Run, Task, identifier
 from agensh_factory.runner import Runner
 
 
@@ -201,6 +202,10 @@ def history_fixtures(app, settings, repo):
                     )
                     db.add(row)
                     if row.status == "running":
+                        row.slot = free_slot(db, settings.max_workers)
+                        assert row.slot is not None
+                        row.lease_until = time.time() + 120
+                        row.generation = identifier()
                         old_active = row
             db.flush()
             value = {
@@ -214,14 +219,25 @@ def history_fixtures(app, settings, repo):
             histories[projects[0].id] = (tasks[0].id, runs[0].id, old_active.id)
             return value
 
+    def release_lease(db, attempt_id):
+        row = db.get(Attempt, attempt_id)
+        if row.status == "running":
+            row.status, row.ended_at = "failed", time.time()
+            row.slot = row.lease_until = None
+
+    @app.delete("/__test__/session-history/{project_id}")
+    def release_history(project_id: str):
+        with app.state.sessions.begin() as db:
+            release_lease(db, histories.pop(project_id)[2])
+        return {"ok": True}
+
     @app.post("/__test__/session-history/{project_id}/advance")
     def advance_history(project_id: str):
         if project_id not in histories:
             raise HTTPException(404, "No browser fixture")
         task_id, run_id, old_active_id = histories[project_id]
         with app.state.sessions.begin() as db:
-            row = db.get(Attempt, old_active_id)
-            row.status, row.ended_at = "failed", time.time()
+            release_lease(db, old_active_id)
             # More than one new page must not displace the previously loaded tail.
             db.add_all(
                 Attempt(

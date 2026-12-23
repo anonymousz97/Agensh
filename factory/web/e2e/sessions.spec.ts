@@ -20,6 +20,19 @@ const more = (page: Page) =>
 const manualRefresh = (page: Page) =>
   page.getByRole("button", { name: "Làm mới dữ liệu" });
 
+const leases = new WeakMap<Page, string>();
+test.afterEach(async ({ page }) => {
+  const project = leases.get(page);
+  if (project)
+    expect(
+      (
+        await page.request.delete("/__test__/session-history/" + project, {
+          headers: marker,
+        })
+      ).ok(),
+    ).toBeTruthy();
+});
+
 async function setup(page: Page): Promise<Fixture> {
   await page.request.post("/api/login", {
     headers: marker,
@@ -30,6 +43,7 @@ async function setup(page: Page): Promise<Fixture> {
   });
   expect(response.ok()).toBeTruthy();
   const fixture: Fixture = await response.json();
+  leases.set(page, fixture.project_id);
   await page.goto("/#/sessions");
   await page
     .getByRole("combobox", { name: "Chọn dự án" })
