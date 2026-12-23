@@ -1286,7 +1286,7 @@ do một hàng đợi hết budget.
 chống bỏ đói, hai worker đồng thời và project hết hạn mức. Slot có nguồn gốc
 không rõ vẫn chặn admission, slot đã định danh được giữ ở project sở hữu.
 
-### [ ] F39 — Restart recovery matrix
+### [x] F39 — Restart recovery matrix
 
 **Mô tả:** Fault-injection vào API/runner/collector/receiver và các boundary
 commit/send/receipt/merge; bổ sung reconciliation còn thiếu được phát hiện.
@@ -1367,7 +1367,7 @@ PR. Kiểm tra ngắt và lỗi ngoại lệ ở cả local và Gitea.
 Sau mất phản hồi tạo PR, chặn khi CI còn sống và khi PR mở. Xác nhận
 đóng đúng PR không merge, giữ issue, SHA và yêu cầu cấp việc lại rõ ràng.
 
-#### [ ] F39d — Dừng tiến trình và chạy lại
+#### [x] F39d — Dừng tiến trình và chạy lại
 
 Thử crash thật với runner, session và server tạm. Kiểm chứng idempotency
 khi client gửi lại lệnh, khởi động lại với native Codex và đối soát
@@ -1383,15 +1383,20 @@ ghi thất bại. Không báo nhận khi chưa commit.
 hai DB. Trước sửa POST có thể trả 202 trong khi commit bị từ chối. Sau sửa
 trả 503 khi lỗi. Dừng ngay sau 202 rồi replay trả đúng ID ban đầu.
 
-##### [ ] F39d2 — Restart tiến trình thật
+##### [x] F39d2 — Restart tiến trình thật
 
 Kiểm tra fixture hai dự án với local checks, kill API và worker, sau đó
 kiểm tra riêng việc khôi phục phiên Codex thật đã được phép thực thi.
 
+2026-12-23, SIGKILL API và worker trên SQLite/MySQL, chặn nhả slot khi
+process group còn sống. Project thứ hai tới review. Một lượt Codex thật
+qua ACP được phục hồi 49.318 token, không chạy lại model. Xem
+[ma trận recovery](../docs/factory-recovery.md).
+
 ### Checkpoint C13 — F37–F39
 
-- [ ] Có báo cáo performance và recovery, không dùng con số benchmark upstream thay bằng chứng.
-- [ ] Hai project cạnh tranh tài nguyên vẫn đúng quyền và không thất lạc work.
+- [x] Có báo cáo performance và recovery, không dùng con số benchmark upstream thay bằng chứng.
+- [x] Hai project cạnh tranh tài nguyên vẫn đúng quyền và không thất lạc work.
 
 ### [ ] F40 — Backup, restore và retention
 

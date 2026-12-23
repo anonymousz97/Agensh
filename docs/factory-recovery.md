@@ -1,0 +1,84 @@
+# Phục hồi sau khi mất kết nối hoặc dừng đột ngột
+
+## Khi lệnh chưa có kết quả rõ ràng
+
+1. Đọc trạng thái task, attempt và run ở đúng project. Kiểm tra lý do trong
+   Sessions, giao dịch review và timeline. Lưu mã attempt và generation.
+2. Khi mất phản hồi HTTP, tra cứu lại trước. Nếu cần gửi lại, dùng đúng
+   idempotency key, actor, task version, runtime và run. API chỉ trả kết
+   quả thành công sau khi giao dịch DB đã commit. Có thể mất phản hồi sau
+   khi commit. Không tạo khóa mới chỉ vì chưa đọc được phản hồi.
+3. Nếu thấy `unknown`, runner giữ slot của generation cũ và chặn cấp việc
+   cho project đó. Nếu thiếu slot hợp lệ, runner chặn mọi project. Máy có
+   thể chạy các project còn lại khi còn slot đủ an toàn.
+4. Trên máy runner, chủ hệ thống kiểm tra tệp riêng ở
+   `$FACTORY_DATA/attempts/<id>/` gồm `execution.receipt`, `process.json`,
+   `failure.json` nếu có và `acp/receipt.json` với ACP. Đối chiếu
+   generation, PID, thời điểm, process group và con cháu với `ps`. Một mã
+   PID có thể được dùng lại. Không gửi tín hiệu chỉ dựa trên PID đã lưu.
+   Kiểm tra cả CI theo nhãn `io.agensh.attempt`, `io.agensh.generation`,
+   `io.agensh.project` trên đúng daemon. Chờ dừng hoặc kiểm tra thủ công
+   trước khi đối soát. Giữ các log, checkout và receipt ở quyền riêng tư.
+5. Sau khi chắc chắn tiến trình đã dừng, chạy trong cùng cấu hình với worker.
+
+```sh
+factory recover "$ATTEMPT_ID" --confirm-stopped --reason "Đã đối chiếu generation, process group và CI"
+```
+
+CLI từ chối nếu process group tồn tại hoặc không thể xác minh, receipt lệch
+generation, CI còn container hoặc nhánh đã publish khác revision. Nếu PR của
+lần **chưa bàn giao** vẫn mở, kiểm tra head, issue và base trên Gitea. Sau khi
+quyết định bỏ PR đó mới thêm `--close-unmerged-pr` vào lệnh. Lệnh sẽ xác
+minh lại số PR, tác giả, SHA, trạng thái đóng chưa merge và nhánh chính.
+Không đóng một PR có danh tính khác. Nếu bằng chứng hỏng, giữ hàng rào,
+phục hồi dữ liệu riêng từ nguồn tin cậy và kiểm tra lại. Không sửa SQL để
+ép chuyển trạng thái.
+
+Khi đối soát thành công, CLI đọc nốt event của generation đã dừng, lưu bằng
+chứng, ghi `attempt.recovered`, chuyển lượt sang `failed` và nhả slot. Điều
+này vẫn áp dụng khi Codex đã trả lời nhưng chưa chạy xong các bước bàn giao.
+Retry là lệnh mới sau khi kiểm tra lại task, budget và run. Với source sync,
+tạo lệnh đồng bộ mới. Không tự nhận phần sửa chưa kiểm chứng từ workspace cũ.
+
+## Khi không rõ merge đã thành công
+
+Lượt `accepting` có quyết định riêng và khóa tích hợp theo project. Khôi phục
+kết nối tới Gitea của run. Sau thời gian lease, runner đọc lại PR và nhánh.
+Khi đã ghi ý định gửi merge, runner không gửi lại yêu cầu merge. Nếu merge đã
+xong đúng head, nó đối soát nhánh mirror và ghi nghiệm thu. Nếu PR thực sự
+chưa merge, owner có thể yêu cầu rút quyết định từ chi tiết bàn giao. Runner
+phải xác nhận PR đóng chưa merge đúng SHA và base cũ trước khi nhả khóa.
+Không dùng `factory recover` để bỏ qua bước này. Xem thêm
+[quy trình bàn giao](factory-delivery.md).
+
+## Ma trận đã diễn tập ngày 23-12-2026
+
+| Điểm dừng | Bằng chứng | Kết quả |
+| --- | --- | --- |
+| Commit DB bị từ chối và dừng ngay sau HTTP 202 | `test_recovery.py`, `test_restart.py` | HTTP 503 khi lỗi, sau 202 gửi lại trả cùng ID |
+| Mất ACK commit sau khi claim | `test_recovery.py` | Không gọi receiver lần hai, fence ở tick tiếp theo |
+| Heartbeat, job điều khiển và collector lỗi | `test_recovery.py` | Supervisor tiếp tục, lỗi không đưa tham số SQL lên HTTP |
+| Receiver chưa có grant, sai phiên hoặc hết lease | `test_dispatch.py`, `test_assignments.py` | Không chạy prompt hoặc publish dưới quyền cũ |
+| Cursor event rollback, lặp, thay inode | `test_acp_integration.py`, `test_usage_ingestion.py` | Replay không đếm trùng, nhận biết thiếu dữ liệu |
+| Dừng worker giữa check ở project A | `test_restart.py` | A bị chặn, B tới review, CLI từ chối khi group còn sống |
+| Mất phản hồi sau push và sau mở PR | `test_publish_recovery.py` | Giữ đúng branch, chỉ một PR, ngăn retry trước khi đối soát |
+| Dừng quanh merge | `test_integration.py` | Đọc lại commit đã merge hoặc chờ rút quyết định có xác minh |
+| Dừng worker sau grant Codex thật | `test_live_restart.py` | Ghi đủ usage, không chạy lại, không tự nghiệm thu |
+
+SQLite và MySQL 8.4 qua trên máy macOS ARM64. Dừng API và runner bằng SIGKILL
+chỉ trên tiến trình thử. Các lỗi giao dịch và ranh giới gửi PR/merge dùng
+fault injection tại bước tương ứng với Git, Gitea và CI Docker thật.
+Trong ca trả phí riêng trên SQLite, run `d182d858008f48199ddaf043395fd8fb`,
+attempt `39c4759e345b4118bf24478984cf8a45`, generation
+`c0bfbf16bbcc4f9ca3cd9fe3cc955f22`, model `gpt-6.3-astra`. Sau SIGKILL,
+receiver vẫn hoàn tất trên clone riêng. Đối soát nhập thêm 10 event, ghi
+3 usage records tổng 49.318 token, không thay đổi repo nguồn và không tạo
+attempt thứ hai. Gọi CLI lại không thay đổi số token. Không khẳng định host
+mất điện, PID namespace khác hoặc model khác có cùng cách thoát tiến trình.
+
+```sh
+uv run --project factory --locked pytest -c factory/pyproject.toml factory/tests/test_restart.py factory/tests/test_recovery.py factory/tests/test_reconcile.py
+FACTORY_TEST_GITEA=1 uv run --project factory --locked pytest -c factory/pyproject.toml factory/tests/test_publish_recovery.py factory/tests/test_integration.py
+# Opt-in, thực sự sử dụng token
+FACTORY_LIVE_CODEX=1 uv run --project factory --locked pytest -c factory/pyproject.toml -s factory/tests/test_live_restart.py
+```
