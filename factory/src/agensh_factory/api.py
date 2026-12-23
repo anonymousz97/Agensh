@@ -102,6 +102,7 @@ def create_app(settings: Settings | None = None):
     from .budget_api import register_budget_routes
     from .capacity import register_capacity
     from .history import register_history_routes
+    from .progress import register_progress
     from .run_api import register_run_routes
     from .session_queries import register_sessions
     from .source_sync import register_source_routes
@@ -110,6 +111,7 @@ def create_app(settings: Settings | None = None):
     register_capacity(app, DB, USER, settings)
     register_sessions(app, DB, USER)
     register_history_routes(app, DB, USER, settings)
+    register_progress(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)
     register_permissions(app, DB, USER, settings)
@@ -450,44 +452,6 @@ def create_app(settings: Settings | None = None):
                 .limit(100)
             )
         ]
-
-    @app.get("/api/projects/{project_id}/progress")
-    def progress(project_id: str, run_id: str | None = None, db=DB, user=USER):
-        get_project(db, project_id)
-        if run_id:
-            from collections import Counter
-
-            from .runs import scoped_run
-
-            scoped_run(db, project_id, run_id)
-            latest = {
-                row.task_id: row.status
-                for row in db.scalars(
-                    select(Attempt).where(Attempt.run_id == run_id).order_by(Attempt.created_at, Attempt.id)
-                )
-            }
-            mapping = {"accepted": "done", "rejected": "failed", "queued": "assigned"}
-            counts = dict(Counter(mapping.get(status, status) for status in latest.values()))
-            return {
-                "counts": counts,
-                "total": len(latest),
-                "accepted": counts.get("done", 0),
-                "observed_at": time.time(),
-                "source": "latest-run-attempt-per-task",
-            }
-        counts = dict(
-            db.execute(
-                select(Task.status, func.count()).where(Task.project_id == project_id).group_by(Task.status)
-            ).all()
-        )
-        total = sum(counts.values())
-        return {
-            "counts": counts,
-            "total": total,
-            "accepted": counts.get("done", 0),
-            "observed_at": time.time(),
-            "source": "factory-state",
-        }
 
     @app.get("/api/projects/{project_id}/git")
     def git_inventory(project_id: str, db=DB, user=USER):

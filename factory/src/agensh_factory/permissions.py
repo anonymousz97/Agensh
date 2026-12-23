@@ -26,6 +26,7 @@ PROJECT_READ = {
     "task_detail",
     "events",
     "progress",
+    "pipeline",
     "list_runs",
     "commands",
     "source",

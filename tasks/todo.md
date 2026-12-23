@@ -583,10 +583,14 @@ partial source không bị hiển thị thành toàn dự án khỏe mạnh.
 **Files dự kiến:** progress queries, API, web Progress view, browser test, query tests.
 **Scope:** M.
 
-#### [ ] F22a — Tổng hợp và truy vấn pipeline
+#### [x] F22a — Tổng hợp và truy vấn pipeline
 
 Đếm một hàng mỗi task theo scope và liệt kê task theo cursor có lọc.
 Chỉ tính đã nghiệm thu với bằng chứng tương ứng. Trả blockers và độ phủ.
+
+2026-12-23, 42 cases progress, control plane và history qua hai DB. Khi
+4 operator cùng đọc 20.000 task, trang 50 hàng dưới 50 ms p95 nhưng MySQL
+tổng hợp p95 946 ms, vượt mốc 250 ms. F37e tối ưu trước khi bật trên web.
 
 #### [ ] F22b — Lọc và xem chi tiết trên web
 
@@ -1008,6 +1012,12 @@ attempts và events. Ghi máy, DB, kích thước mẫu và giới hạn đo và
 qua sau build. `benchmark_workspace.py` qua cả hai DB với p95 cao nhất 43,76 ms,
 [phương pháp và giới hạn](../docs/factory-performance.md). Tiếp tục rà F37 sau
 khi tích hợp các nguồn Git, usage và evidence.
+
+#### [ ] F37e — Tham chiếu nghiệm thu bất biến
+
+Ghi ID lượt đã nghiệm thu trong cùng giao dịch với trạng thái done. Backfill
+theo actor, SHA và receipt cho release cũ. Giảm số lần join dữ liệu check
+và JSON khi tổng hợp. Đo lại p95 ở F37 và kiểm tra migration trên hai DB.
 
 ### [x] F38 — Capacity scheduling nhiều project
 
