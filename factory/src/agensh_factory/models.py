@@ -3,7 +3,18 @@
 import time
 import uuid
 
-from sqlalchemy import JSON, BigInteger, Boolean, Double, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    Double,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -81,7 +92,12 @@ class RunCommand(Base):
 
 class Attempt(Base):
     __tablename__ = "attempts"
-    __table_args__ = (UniqueConstraint("task_id", "idempotency_key"),)
+    __table_args__ = (
+        UniqueConstraint("task_id", "idempotency_key"),
+        # Reverse index scans support created_at DESC, id DESC after the equality prefix.
+        Index("ix_attempts_project_created_id", "project_id", "created_at", "id"),
+        Index("ix_attempts_project_run_created_id", "project_id", "run_id", "created_at", "id"),
+    )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
     task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)

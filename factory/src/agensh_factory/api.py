@@ -6,11 +6,12 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
 
+from .attempt_pages import attempt_page
 from .auth import COOKIE, MAX_AGE, Auth
 from .config import Settings
 from .db import connect, ready
@@ -249,6 +250,18 @@ def create_app(settings: Settings | None = None):
                 .limit(100)
             )
         ]
+
+    @app.get("/api/projects/{project_id}/attempts/page")
+    def paginated_attempts(
+        project_id: str,
+        run_id: str | None = Query(default=None, min_length=1, max_length=32),
+        limit: int = Query(default=50, ge=1, le=100),
+        cursor: str | None = Query(default=None, min_length=1, max_length=1024),
+        db=DB,
+        user=USER,
+    ):
+        """Read older history; refresh without a cursor to see newer inserts."""
+        return attempt_page(db, settings.signing_key, project_id, run_id, limit, cursor)
 
     def attempt_for(db, project_id, attempt_id):
         row = db.get(Attempt, attempt_id)
