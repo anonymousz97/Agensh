@@ -599,7 +599,12 @@ ghi rõ runtime/harness đã kiểm chứng.
 helper, `docs/factory-recovery.md`.
 **Scope:** M; bug riêng phát hiện ở đây thành subticket, không gộp refactor lớn.
 
-### [ ] F39a — Chẩn đoán lỗi sau khi ACP đã completed
+### [x] F39a — Chẩn đoán lỗi sau khi ACP đã completed
+
+**Kiểm chứng 2026-12-23.** `test_runner_failures.py`, `test_lifecycle.py` và
+`test_acp_integration.py` qua trên SQLite và MySQL, 28 cases. EPERM khi không
+xác nhận được process group chặn retry. Phase và traceback nằm trong
+`failure.json` riêng. Lượt cũ không có traceback nên chưa suy ra syscall cũ.
 
 **Nguồn:** Self-development F37a, 2026-12-23. Native receipt completed nhưng
 runner báo `Operation not permitted` trước commit/checks; chưa lưu phase/stack

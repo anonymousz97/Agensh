@@ -7,7 +7,6 @@ After an unclean runner shutdown, running attempts become unknown and remain fen
 import fcntl
 import json
 import os
-import signal
 import subprocess
 import threading
 import time
@@ -18,6 +17,7 @@ from sqlalchemy.orm import aliased
 
 from .db import connect
 from .domain import audit, control
+from .execution import Unconfirmed, cleanup_group, diagnostic, private_json
 from .gitops import git, redact, resolve, workspace
 from .models import Attempt, Control, Project, Run, Task, Usage, identifier
 from .runs import reconcile
@@ -161,8 +161,16 @@ class Runner:
                 stdin=subprocess.DEVNULL,
                 start_new_session=True,
             )
-            (logs / "process.json").write_text(json.dumps({"pid": process.pid, "started_at": time.time()}))
             try:
+                private_json(
+                    logs / "process.json",
+                    {
+                        "pid": process.pid,
+                        "started_at": time.time(),
+                        "phase": name,
+                        "generation": generation,
+                    },
+                )
                 while process.poll() is None:
                     with self.sessions.begin() as db:
                         row, run = self.assignment(db, attempt_id, generation)
@@ -182,20 +190,7 @@ class Runner:
                     time.sleep(0.2)
                 return process.returncode, output
             finally:
-                # A check may leave descendants running even after its parent exits.
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                try:
-                    process.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    pass
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                process.wait(timeout=3)
+                cleanup_group(process)
 
     def capture_usage(self, db, row, output):
         observed = False
@@ -215,6 +210,8 @@ class Runner:
 
     def execute(self, attempt_id):
         generation = None
+        directory = self.settings.data / "attempts" / attempt_id
+        phase = "assignment"
         try:
             with self.sessions() as db:
                 row = db.get(Attempt, attempt_id)
@@ -230,7 +227,7 @@ class Runner:
                     "Do not push, deploy, change secrets, or start subagents. Make the smallest useful change. "
                     "Report what you changed and verified."
                 )
-            directory = self.settings.data / "attempts" / row.id
+            phase = "receipt"
             directory.mkdir(parents=True, exist_ok=True)
             try:
                 with os.fdopen(
@@ -240,7 +237,7 @@ class Runner:
                     receipt.flush()
                     os.fsync(receipt.fileno())
             except FileExistsError:
-                raise Fenced("Execution receipt already exists; refusing command replay") from None
+                raise Unconfirmed("Execution receipt already exists. Reconcile before retry") from None
             with self.sessions.begin() as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 if active.cancel_requested:
@@ -253,11 +250,13 @@ class Runner:
                     {"generation": generation, "run_id": row.run_id},
                     attempt_id,
                 )
+            phase = "workspace"
             path, base, branch = workspace(self.settings, project, row)
             with self.sessions.begin() as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 active.workspace, active.base_sha, active.branch = str(path), base, branch
             if row.runtime == "agensh":
+                phase = "agent-acp"
                 from .acp_dispatch import command, confirmed
 
                 code, _ = self.process(
@@ -273,6 +272,7 @@ class Runner:
                         "Agensh ACP receiver did not confirm successful completion; inspect private adapter.log"
                     )
             elif row.runtime == "codex":
+                phase = "agent"
                 model_args = ["--model", run.model] if run and run.model else []
                 code, output = self.process(
                     attempt_id,
@@ -298,12 +298,14 @@ class Runner:
                     self.capture_usage(db, active, output)
                 if code != 0:
                     raise ValueError("Codex failed; private agent.log contains diagnostics")
+            phase = "commit"
             git(path, "add", "--all")
             if git(path, "status", "--porcelain"):
                 git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
             head = resolve(path, "HEAD")
             checks = []
             for index, check in enumerate(run.checks if run else project.checks):
+                phase = f"check-{index}"
                 code, output = self.process(attempt_id, check, path, f"check-{index}", generation)
                 checks.append(
                     {
@@ -313,8 +315,10 @@ class Runner:
                         "output": redact(output.read_text(errors="replace")[-4000:]),
                     }
                 )
+            phase = "verify"
             if git(path, "status", "--porcelain") or resolve(path, "HEAD") != head:
                 raise ValueError("Acceptance command changed the revision or checkout; evidence invalid")
+            phase = "publish"
             git(path, "push", "origin", f"HEAD:refs/heads/{branch}", timeout=60)
             with self.sessions.begin() as db:
                 active, _ = self.assignment(db, attempt_id, generation)
@@ -328,6 +332,9 @@ class Runner:
         except Fenced:
             return  # A stale receiver cannot publish results or change its successor's task.
         except Exception as error:
+            if isinstance(error, Unconfirmed) and phase != "receipt":
+                phase = "cleanup"
+            diagnostic(directory, phase, generation, error)
             with self.sessions.begin() as db:
                 try:
                     active, _ = self.assignment(db, attempt_id, generation)
@@ -337,8 +344,27 @@ class Runner:
                     from .acp_telemetry import ingest
 
                     ingest(db, self.settings, active, finished=True)
-                active.error = redact(str(error))
-                self.finish(db, active, "cancelled" if isinstance(error, Cancelled) else "failed")
+                message = (
+                    type(error).__name__
+                    if isinstance(error, (OSError, subprocess.SubprocessError))
+                    and not isinstance(error, TimeoutError)
+                    else redact(error)
+                )
+                active.error = f"{phase}: {message}"
+                if isinstance(error, Unconfirmed):
+                    active.status = "unknown"
+                    task = db.get(Task, active.task_id)
+                    task.status, task.version, task.updated_at = "blocked", task.version + 1, time.time()
+                    audit(
+                        db,
+                        active.project_id,
+                        "attempt.unknown",
+                        "runner",
+                        {"phase": phase, "reason": active.error},
+                        active.id,
+                    )
+                else:
+                    self.finish(db, active, "cancelled" if isinstance(error, Cancelled) else "failed")
 
     def finish(self, db, row, result):
         row.status, row.ended_at, row.heartbeat_at = result, time.time(), time.time()
