@@ -350,10 +350,14 @@ function RunForm({
         </div>
         <p className="muted">
           Run giữ bộ lệnh nghiệm thu tại lúc tạo. Thời hạn tính cả lúc tạm dừng.
-          Khi pause, runner hủy lượt còn chạy sau thời gian chờ và giữ các việc
-          đang xếp hàng. Mức giữ chỗ lấy số lớn hơn giữa dự án và run. Lượt
-          checks không giữ token. Giới hạn mềm có thể bị vượt do request đang xử
-          lý.
+          Mức giữ chỗ lấy số lớn hơn giữa dự án và run. Lượt checks không giữ
+          token.
+        </p>
+        <p className="muted">
+          Hạn mức là ngưỡng mềm. Khi tạm dừng cấp việc, hàng đợi được giữ lại.
+          Lượt đang chạy vẫn có thể dùng token và sẽ bị yêu cầu hủy khi hết thời
+          gian chờ. Nếu dự án hoặc run chọn dừng ngay, worker yêu cầu hủy khi
+          phát hiện hết hạn mức.
         </p>
         {error && (
           <p className="error" role="alert">

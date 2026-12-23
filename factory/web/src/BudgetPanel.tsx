@@ -29,8 +29,8 @@ export function ReservationFields({ policy }: { policy?: Budget["policy"] }) {
           name="on_exhaustion"
           defaultValue={policy?.on_exhaustion ?? "pause"}
         >
-          <option value="pause">Tạm dừng sau lượt đang chạy</option>
-          <option value="stop">Dừng cả lượt đang chạy</option>
+          <option value="pause">Tạm dừng cấp việc</option>
+          <option value="stop">Yêu cầu dừng ngay</option>
         </select>
       </label>
     </>
@@ -129,7 +129,7 @@ export function BudgetDecision({
               " / " +
               fmt(run.token_limit) +
               " token. Sau khi duyệt, chọn Resume run để chạy tiếp."
-            : "0 token nghĩa là không giới hạn. Đặt 0 slot để dùng giới hạn của host. Nếu run hoặc dự án yêu cầu dừng thì các lượt đang chạy sẽ nhận yêu cầu dừng khi cạn ngân sách."}
+            : "0 token nghĩa là không giới hạn. Đặt 0 slot để dùng giới hạn của host. Khi tạm dừng cấp việc, lượt đang chạy vẫn có thể dùng token. Mỗi run hủy lượt chưa xong khi hết thời gian chờ. Nếu dự án hoặc run chọn dừng ngay, worker gửi yêu cầu hủy khi phát hiện hết hạn mức."}
         </p>
         <label>
           Lý do thay đổi

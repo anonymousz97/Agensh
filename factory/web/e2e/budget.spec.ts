@@ -18,6 +18,11 @@ test("project reservation, stale edits and a distinct grant on a spent run", asy
     .selectOption(project);
   const open = page.getByRole("button", { name: "Hạn mức dự án" });
   await open.click();
+  const behavior = page.getByLabel("Khi hết ngân sách");
+  await expect(behavior.locator("option:checked")).toHaveText(
+    "Tạm dừng cấp việc",
+  );
+  await expect(page.getByRole("dialog")).toContainText("vẫn có thể dùng token");
   await page.getByLabel("Hạn mức token dự án").fill("3000000");
   await page.getByLabel("Giữ chỗ mỗi lượt").fill("200000");
   await page.getByLabel("Số slot tối đa").fill("1");
@@ -27,6 +32,17 @@ test("project reservation, stale edits and a distinct grant on a spent run", asy
   const report = page.getByRole("region", { name: "Ngân sách và giữ chỗ" });
   await expect(report).toContainText("200.000 token/lượt");
   await expect(report).toContainText("1.900.000");
+  await page.getByRole("button", { name: /Tạo run/ }).click();
+  await expect(behavior.locator("option:checked")).toHaveText(
+    "Tạm dừng cấp việc",
+  );
+  await expect(page.getByRole("dialog")).toContainText("hết thời gian chờ");
+  await expect(page.getByRole("dialog")).toContainText("vẫn có thể dùng token");
+  await behavior.selectOption("stop");
+  await expect(behavior.locator("option:checked")).toHaveText(
+    "Yêu cầu dừng ngay",
+  );
+  await page.getByRole("button", { name: "Đóng" }).click();
   await open.click();
   const write = await page.request.put("/api/projects/" + project + "/budget", {
     headers,
