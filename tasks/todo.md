@@ -207,6 +207,16 @@ request; log che thông tin bí mật và không đọc tùy ý URL/path do clie
 `factory/api/runtime.py`, web preflight panel, test suite.
 **Scope:** M.
 
+#### [x] F10a — Kiểm tra trên host runner
+
+Kiểm tra mirror, quyền đọc source, command, ổ đĩa, Codex và phiên bản.
+Khi chạy chế độ PR kiểm thêm Docker, Compose, image Gitea và CI có sẵn.
+Không gọi model. Bảng kết quả và lệnh kiểm tra riêng nằm trong F12b.
+
+2026-12-23, tám cases preflight trên hai DB và probe trực tiếp repo Agensh
+với sáu lệnh. Codex CLI 0.180.0 đã đăng nhập, Docker 29.7.2, Compose 5.5.1,
+hai image có sẵn. Không thực thi model trong preflight.
+
 ### [ ] F11 — Prepare một run
 
 **Mô tả:** Runner điều khiển prepare/render/provision/seed qua helper Agensh; lưu
@@ -218,6 +228,17 @@ các bước được reconcile, không xóa output/stack của project khác.
 **Files dự kiến:** run migration, `factory/runner/prepare.py`, project lifecycle
 adapter, `factory/api/runs.py`, test suite.
 **Scope:** M; tách từng adapter nếu cần quá năm file nghiệp vụ.
+
+#### [ ] F11a — Lease và checkpoint
+
+Điều khiển theo run/version, chỉ ghi nhận kết quả của lease hiện tại. Tách
+I/O khỏi DB transaction, giữ cấu hình chạy và kiểm tra trên cả hai DB.
+
+#### [ ] F11b — Compose Gitea và seed
+
+Mỗi run PR dùng Gitea riêng trên loopback, cấu hình từ profile với image ID,
+network, volume và nhãn ownership. Chỉ push từ mirror tới repository riêng
+của run. Dừng/khởi động lại giữ volume để đối soát.
 
 ### [ ] F12 — Điều khiển lifecycle run
 
@@ -231,6 +252,16 @@ chỉ succeeded khi đã đối soát runtime, không tự coi HTTP timeout là 
 **Files dự kiến:** `factory/domain/runs.py`, `factory/runner/control.py`, run actions
 API, web run controls, test suite.
 **Scope:** M.
+
+#### [ ] F12a — Lifecycle và grace
+
+Khi pause cho phép lượt hiện tại hoàn tất trong thời gian có hạn. Dừng
+chờ xác minh stack và xử lý command pending/unknown qua restart.
+
+#### [ ] F12b — Run controls
+
+Cấu hình chính sách bàn giao và grace. Xem preflight, trạng thái mong muốn
+và thực tế, checkpoint, lỗi và kết quả lệnh trên UI.
 
 ### Checkpoint C04 — M1
 
@@ -376,6 +407,11 @@ Gồm F38b về quan sát capacity. Container bổ sung cùng runtime stack.
 F17b và F38b ghép adapter với API và UI. Ba mươi cases qua trên hai DB và
 hai E2E Sessions qua. Host báo thông tin nhóm process, worker không gửi PID
 hoặc tham số dòng lệnh. [Chi tiết](../docs/factory-self-development.md).
+
+#### [ ] F17c — Container trong stack
+
+Hiển thị CPU, RAM và sức khỏe của Gitea theo đúng run. Không suy ra đây là
+chi phí của riêng agent và không đọc stats ngoài phạm vi run được cấp.
 
 ### [ ] F18 — Smoke một attempt thật
 
