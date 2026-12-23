@@ -8,9 +8,10 @@ from sqlalchemy import and_, case, func, select
 
 from .gitops import redact
 from .models import Attempt, Usage, UsageFeed
-from .pricing import estimate
+from .pricing import CACHE_READ_REPORTED, estimate
 
 MEASURED = and_(Usage.input_tokens.is_not(None), Usage.output_tokens.is_not(None))
+READ_MEASURED = and_(MEASURED, CACHE_READ_REPORTED)
 TEAM = Usage.final_evaluation.is_(False)
 TOKENS = Usage.input_tokens + Usage.output_tokens
 
@@ -63,6 +64,7 @@ def attribution(db, project_id, scope):
             summed(Usage.input_tokens),
             summed(Usage.output_tokens),
             summed(Usage.cached_tokens),
+            summed(1, READ_MEASURED),
             func.max(Usage.created_at),
         )
         .where(*scope)
@@ -105,6 +107,7 @@ def attribution(db, project_id, scope):
         inputs,
         outputs,
         cache,
+        cached_records,
         last,
     ) in rows:
         groups.append(
@@ -120,7 +123,8 @@ def attribution(db, project_id, scope):
                 measured=measured,
                 input=int(inputs) if measured else None,
                 output=int(outputs) if measured else None,
-                cached=int(cache) if measured else None,
+                cached=int(cache) if cached_records else None,
+                cached_records=int(cached_records),
                 last_at=last,
             )
         )
@@ -194,6 +198,9 @@ def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
             summed(Usage.cached_tokens).label("cached"),
             summed(Usage.cache_creation_tokens).label("written"),
             summed(Usage.reasoning_tokens).label("reasoning"),
+            summed(1, READ_MEASURED).label("cached_records"),
+            summed(1, and_(MEASURED, Usage.cache_creation_tokens.is_not(None))).label("written_records"),
+            summed(1, and_(MEASURED, Usage.reasoning_tokens.is_not(None))).label("reasoning_records"),
             summed(TOKENS, and_(MEASURED, TEAM)).label("budget"),
             summed(TOKENS, recent).label("recent_tokens"),
             summed(1, recent).label("recent_count"),
@@ -230,9 +237,14 @@ def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
         "unattributed_requests": int(row.unattributed),
         "input_tokens": int(row.inputs),
         "output_tokens": int(row.outputs),
-        "cached_tokens": int(row.cached),
-        "cache_creation_tokens": int(row.written),
-        "reasoning_tokens": int(row.reasoning),
+        "cached_tokens": int(row.cached) if row.cached_records else None,
+        "cache_creation_tokens": int(row.written) if row.written_records else None,
+        "reasoning_tokens": int(row.reasoning) if row.reasoning_records else None,
+        "component_records": {
+            "cached": int(row.cached_records),
+            "written": int(row.written_records),
+            "reasoning": int(row.reasoning_records),
+        },
         "total_tokens": total,
         "budget_tokens": int(row.budget),
         "final_tokens": total - int(row.budget),
@@ -245,5 +257,7 @@ def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
         "bucket_seconds": step,
         "chart_start": chart_start,
         "cost": cost,
-        "cost_reason": "Estimated from versioned rates" if cost else "No matching price snapshots",
+        "cost_reason": "Estimated from versioned rates"
+        if cost
+        else "Missing matching prices or required cache counters",
     }

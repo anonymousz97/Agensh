@@ -149,3 +149,49 @@ def test_usage_concurrent_readers_share_only_identical_live_queries(client, proj
         record(db, pid, "late", {"usage": {"input_tokens": 5, "output_tokens": 1}})
     assert client.get(url).json()["total_tokens"] == 6
     assert sorted(calls) == [0, 0, 5]
+
+
+def test_component_counts_distinguish_absent_explicit_zero_and_legacy(client, project):
+    pid = project["id"]
+    path = f"/api/projects/{pid}/usage"
+    with client.app.state.sessions.begin() as db:
+        record(db, pid, "absent", {"agent": "old", "usage": {"input_tokens": 20, "output_tokens": 4}})
+    result = client.get(path).json()
+    assert result["cached_tokens"] is result["cache_creation_tokens"] is result["reasoning_tokens"] is None
+    assert result["groups"][0]["cached"] is None
+    assert result["component_records"] == dict(cached=0, written=0, reasoning=0)
+    with client.app.state.sessions.begin() as db:
+        record(
+            db,
+            pid,
+            "zero",
+            {
+                "agent": "new",
+                "usage": {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "cached_input_tokens": 0,
+                    "cache_creation_input_tokens": 0,
+                    "reasoning_tokens": 0,
+                },
+            },
+        )
+        record(db, pid, "invalid", {"agent": "new", "usage": {"input_tokens": 5, "reasoning_tokens": 2}})
+        db.add(
+            Usage(
+                project_id=pid,
+                source_key="historical",
+                agent="old",
+                provider="proxy",
+                input_tokens=10,
+                output_tokens=1,
+                cached_tokens=8,
+            )
+        )
+    result = client.get(path).json()
+    assert result["component_records"] == dict(cached=2, written=1, reasoning=1)
+    assert result["cached_tokens"] == 8 and result["cache_creation_tokens"] == result["reasoning_tokens"] == 0
+    assert result["budget_tokens"] == 35 and result["measured_requests"] == 3
+    groups = {item["agent"]: item for item in result["groups"]}
+    assert groups["new"]["cached"] == 0 and groups["new"]["cached_records"] == 1
+    assert groups["old"]["cached"] == 8 and groups["old"]["cached_records"] == 1

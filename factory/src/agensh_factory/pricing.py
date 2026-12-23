@@ -67,6 +67,14 @@ def quote(db, provider, model, at):
     return next((rate for start, rate in schedules[key] if start <= at), None)
 
 
+# The original cached_tokens column defaults to zero. Only an explicit
+# counter in the normalized record distinguishes a reported zero from absence.
+CACHE_READ_REPORTED = or_(
+    Usage.cached_tokens > 0,
+    Usage.raw_usage["cached_input_tokens"].as_integer().is_not(None),
+)
+
+
 def estimate(db, scope, measured):
     if not measured:
         return None
@@ -79,9 +87,21 @@ def estimate(db, scope, measured):
             func.sum(Usage.cache_creation_tokens),
             func.sum(Usage.output_tokens),
         )
+        .join(Price, Price.id == Usage.price_id)
         .where(
             *scope,
-            Usage.price_id.is_not(None),
+            # Missing detail is harmless when its rate is the base rate or
+            # when the other component already accounts for all input.
+            or_(
+                Price.read_micros == Price.input_micros,
+                CACHE_READ_REPORTED,
+                Usage.input_tokens == func.coalesce(Usage.cache_creation_tokens, 0),
+            ),
+            or_(
+                Price.write_micros == Price.input_micros,
+                Usage.cache_creation_tokens.is_not(None),
+                Usage.input_tokens == Usage.cached_tokens,
+            ),
             Usage.input_tokens.is_not(None),
             Usage.output_tokens.is_not(None),
         )

@@ -176,6 +176,9 @@ def seed(settings):
                         "price_id": price.id,
                         "input_tokens": 500,
                         "output_tokens": 100,
+                        "cached_tokens": 0,
+                        "cache_creation_tokens": 0,
+                        "raw_usage": {"cached_input_tokens": 0, "cache_creation_input_tokens": 0},
                     }
                     for row in common
                 ],

@@ -71,3 +71,37 @@ def test_reject_conflicting_versions_negative_and_nonfinite_rates(client):
         ):
             with pytest.raises(ValueError):
                 add(db, **params)
+
+
+def test_missing_cache_details_only_block_prices_that_depend_on_them(client, project):
+    pid = project["id"]
+    with client.app.state.sessions.begin() as db:
+        add(db)
+        totals = {"input_tokens": 1000000, "output_tokens": 100000}
+        for key, detail in (
+            ("unset", {}),
+            ("read", {"cached_input_tokens": 0}),
+            ("write", {"cache_creation_input_tokens": 0}),
+        ):
+            record(db, pid, key, {"model": "sample", "ts": 120, "usage": {**totals, **detail}})
+        assert usage_report(db, pid)["cost"] is None
+        record(
+            db,
+            pid,
+            "explicit",
+            {
+                "model": "sample",
+                "ts": 120,
+                "usage": {
+                    **totals,
+                    "cached_input_tokens": 0,
+                    "cache_creation_input_tokens": 0,
+                },
+            },
+        )
+        add(db, version="uniform", effective_at=150, read_rate="2", write_rate="2")
+        record(db, pid, "same-rates", {"model": "sample", "ts": 200, "usage": totals})
+        result = usage_report(db, pid)
+        assert result["budget_tokens"] == 5500000
+        assert result["cost"]["priced"] == 2 and result["cost"]["unpriced"] == 3
+        assert [estimate["amount"] for estimate in result["cost"]["estimates"]] == ["2.6", "2.6"]
