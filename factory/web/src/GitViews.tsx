@@ -2,8 +2,9 @@ import { useState } from "react";
 import { api } from "./api";
 import { Badge, date, Empty, Panel, short } from "./components";
 import type { ViewProps } from "./Views";
+import { SourceSync } from "./SourceSync";
 
-export function GitView({ project, data, action }: ViewProps) {
+export function GitView({ project, data, action, inspect }: ViewProps) {
   const [base, setBase] = useState(project.base_branch);
   const [head, setHead] = useState("");
   const [patch, setPatch] = useState("");
@@ -32,6 +33,12 @@ export function GitView({ project, data, action }: ViewProps) {
           Mirror riêng · {g.branches.length} branches · {date(g.observed_at)}
         </span>
       </div>
+      <SourceSync
+        project={project}
+        action={action}
+        inspect={inspect}
+        observedAt={g.observed_at}
+      />
       <div className="git-layout">
         <Panel title="Branches" note="Ahead / behind so với base">
           <ul className="branches">

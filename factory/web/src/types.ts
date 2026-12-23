@@ -28,6 +28,7 @@ export type Attempt = {
   telemetry_error: string | null;
   branch: string | null;
   base_sha: string | null;
+  source_sha: string | null;
   head_sha: string | null;
   started_at: number | null;
   ended_at: number | null;

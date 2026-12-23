@@ -522,7 +522,24 @@ pre {
   border-color: #f2e1b9;
   color: #9b7423;
 }
+.source-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 20px;
+  font-size: 13px;
+}
+.source-info time {
+  margin-right: auto;
+}
+.source-sync .panel-header {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  gap: 12px;
+}
 .badge.done,
+.badge.synced,
 .badge.accepted,
 .badge.clean {
   background: #eaf4ed;

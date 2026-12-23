@@ -85,12 +85,11 @@ export function TasksView({
                   const attempt = data.attempts.find(
                     (a) => a.task_id === task.id,
                   );
-                  const ready = [
-                    "backlog",
-                    "ready",
-                    "failed",
-                    "cancelled",
-                  ].includes(task.status);
+                  const ready =
+                    attempt?.runtime !== "sync" &&
+                    ["backlog", "ready", "failed", "cancelled"].includes(
+                      task.status,
+                    );
                   const blocked = task.dependencies.some(
                     (id) =>
                       data.tasks.find((t) => t.id === id)?.status !== "done",
@@ -125,6 +124,10 @@ export function TasksView({
                       </td>
                       <td>
                         <div className="row-actions">
+                          {attempt?.runtime === "sync" &&
+                            task.status === "failed" && (
+                              <a href="#/git">Đồng bộ lại ở Git tree</a>
+                            )}
                           {ready && (
                             <>
                               <button
@@ -401,7 +404,11 @@ export function AttemptDetail({
   project,
   close,
   action,
+  busy,
+  error,
 }: {
+  busy: boolean;
+  error: string;
   item: Attempt;
   project: Project;
   close: () => void;
@@ -409,9 +416,15 @@ export function AttemptDetail({
 }) {
   const [reason, setReason] = useState("");
   const [patch, setPatch] = useState("");
+  const [diffError, setDiffError] = useState("");
   return (
     <Modal title={`Attempt ${short(item.id)}`} close={close}>
       <div className="detail">
+        {(error || diffError) && (
+          <p className="error" role="alert">
+            {error || diffError}
+          </p>
+        )}
         <div className="detail-heading">
           <Badge status={item.status} />
           <span>{item.runtime}</span>
@@ -421,6 +434,12 @@ export function AttemptDetail({
           <dd className="mono">{item.generation ?? "Chưa bắt đầu"}</dd>
           <dt>Branch</dt>
           <dd>{item.branch ?? "—"}</dd>
+          {item.source_sha && (
+            <>
+              <dt>Commit nguồn</dt>
+              <dd className="mono">{item.source_sha}</dd>
+            </>
+          )}
           <dt>Project Run</dt>
           <dd className="mono">{item.run_id ?? "Trực tiếp / legacy"}</dd>
           <dt>Native session</dt>
@@ -457,14 +476,20 @@ export function AttemptDetail({
         ))}
         {item.base_sha && item.head_sha && (
           <button
-            onClick={() =>
-              action(async () => {
-                const d = await api<{ patch: string }>(
+            onClick={async () => {
+              setDiffError("");
+              try {
+                const d = await api<{ patch: string; truncated: boolean }>(
                   `/projects/${project.id}/diff?base=${item.base_sha}&head=${item.head_sha}`,
                 );
-                setPatch(d.patch || "(Không có thay đổi code)");
-              })
-            }
+                setPatch(
+                  (d.patch || "(Không có thay đổi code)") +
+                    (d.truncated ? "\n… Diff đã rút gọn" : ""),
+                );
+              } catch (e) {
+                setDiffError(String(e));
+              }
+            }}
           >
             Xem diff bàn giao
           </button>
@@ -498,12 +523,12 @@ export function AttemptDetail({
               Chấp nhận sẽ cập nhật base branch của mirror riêng. Không push về
               repository nguồn.
             </p>
-            <button className="primary">
+            <button className="primary" disabled={busy}>
               Nghiệm thu revision {short(item.head_sha)}
             </button>
             <button
               type="button"
-              disabled={reason.trim().length < 5}
+              disabled={busy || reason.trim().length < 5}
               onClick={() =>
                 action(async () => {
                   await api(

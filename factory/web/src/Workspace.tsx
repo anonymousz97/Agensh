@@ -174,6 +174,8 @@ function Content({
       )}
       {detail && (
         <AttemptDetail
+          busy={busy}
+          error={error}
           item={
             (tab === "sessions" ? history.items : data.attempts).find(
               (a) => a.id === detail.id,

@@ -21,6 +21,12 @@ def history_fixtures(app, settings, repo):
     """Fixture-only writes: never registered by the production application."""
     histories = {}
 
+    @app.post("/__test__/new-source-commit")
+    def advance_source():
+        (repo / "README.md").write_text(f"Additional revision {time.time_ns()}\n")
+        git(repo, "commit", "-qam", "Browser sync revision")
+        return {"sha": git(repo, "rev-parse", "HEAD")}
+
     @app.post("/__test__/session-history")
     def seed_history():
         with app.state.sessions.begin() as db:

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from .domain import Rejected, audit, enqueue, get_project
-from .gitops import conflict_check, git, mirror_path, resolve, validate_repository
+from .gitops import GitError, conflict_check, git, mirror_path, resolve, validate_repository
 from .models import Attempt, Conflict, Project, Task, serialize
 
 
@@ -27,9 +27,18 @@ def source_head(settings, project):
 
 
 def revisions(settings, project):
+    mirror = mirror_path(settings, project)
+    base = resolve(mirror, f"refs/heads/{project.base_branch}")
+    source = source_head(settings, project)
+    try:
+        integrated = source == base or git(mirror, "merge-base", base, source) == source
+    except GitError:
+        # A new source object need not exist in the mirror until the isolated fetch.
+        integrated = False
     return {
-        "base_sha": resolve(mirror_path(settings, project), f"refs/heads/{project.base_branch}"),
-        "source_sha": source_head(settings, project),
+        "base_sha": base,
+        "source_sha": source,
+        "integrated": integrated,
         "observed_at": time.time(),
     }
 
@@ -48,8 +57,8 @@ def request_sync(db, settings, project_id, payload, actor):
     current = revisions(settings, project)
     if current["source_sha"] != payload.source_sha or current["base_sha"] != payload.base_sha:
         raise Rejected("Source or mirror changed. Refresh before requesting a sync")
-    if payload.base_sha == payload.source_sha:
-        raise Rejected("Source already matches the mirror")
+    if current["integrated"]:
+        raise Rejected("Source is already integrated in the mirror")
     if db.scalar(
         select(Attempt.id)
         .where(

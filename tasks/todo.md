@@ -70,6 +70,16 @@ chặn; session/logout/CSRF policy có test, không tin header identity từ cli
 migration, `factory/storage/identities.py`, `factory/tests/test_auth.py`.
 **Scope:** M.
 
+#### F04a — Định danh, session và API
+
+Migration tài khoản, membership và session thu hồi được. CLI cấp tài khoản,
+dependency chặn theo project, kiểm thử giả danh, thu hồi, CSRF và truy cập chéo.
+
+#### F04b — Phân quyền trên giao diện
+
+Lọc dự án, cấp/thu hồi quyền, hiển thị vai trò và ẩn thao tác vượt quyền trong
+sáu tab. Kiểm tra Playwright bằng tài khoản giới hạn quyền.
+
 ### [x] F05 — Web shell với sáu tab
 
 **Mô tả:** Scaffold React/TypeScript, login state, project/run selector và sáu route;
@@ -426,18 +436,23 @@ Gitea flow + strict-mode rendered diff.
 factory skill pack config, test suite.
 **Scope:** M.
 
-#### F29a — Đồng bộ từ checkout nguồn vào mirror
+#### [x] F29a — Đồng bộ từ checkout nguồn vào mirror
 
 Tạo task và attempt có khóa chống lặp, lưu hai SHA. Worker fetch vào clone riêng,
 kiểm tra drift, chạy checks và ghi evidence khi có conflict. Review chặn nếu
 source hoặc base đã đổi. Phạm vi gồm model/migration, sync adapter, runner và API.
 Kiểm tra bằng repository thật trên SQLite và MySQL.
 
-#### F29b — Điều khiển sync trên Git tree
+#### [x] F29b — Điều khiển sync trên Git tree
 
 Xem trước hai SHA, yêu cầu sync, truy cập attempt/checks/review và recheck khi
 có conflict. Playwright kiểm tra đường đi từ commit nguồn tới nghiệm thu. Gitea
 dùng chung policy tạo PR và hàng đợi tích hợp ở F20–F21 và F30.
+
+Kiểm chứng 2026-12-23, F29a/b (`bbe8398` và UI kế tiếp). `test_source_sync.py`
+qua 10 cases SQLite/MySQL. Build TypeScript và `source.spec.ts` qua từ commit
+nguồn tới review, xem diff, kiểm tra PASS, xác nhận mirror trước và sau duyệt.
+Kiểm tra nguồn đã nằm trong lịch sử mirror ngăn tạo task thừa.
 
 ### [ ] F30 — Serialized integration queue
 
@@ -701,4 +716,4 @@ UI commit `319bd8f`; 87 backend tests SQLite/MySQL, ba browser E2E và axe/respo
 Benchmark 20k rows: p95 5,47 ms project / 5,84 ms run (SQLite local, serial).
 Chi tiết, retries và giới hạn: [self-development report](../docs/factory-self-development.md).
 F37 tổng vẫn unchecked: pagination tasks/events/runs và load test nhiều operator
-chưa triển khai. Source sync theo F29 và chẩn đoán F39a là các bước tiếp theo.
+chưa triển khai. Đã bổ sung đồng bộ cục bộ F29a/b và chẩn đoán F39a bên trên.

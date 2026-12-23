@@ -108,3 +108,23 @@ def test_source_conflict_is_recorded_and_never_merged(client, project, repositor
     assert conflict["base_sha"] == base and conflict["head_sha"] == head and not conflict["stale"]
     assert git(mirror, "rev-parse", "main") == base
     assert git(repository, "status", "--porcelain") == ""
+
+
+def test_source_already_in_mirror_does_not_create_work(client, project, repository, runner, tmp_path):
+    path = f"/api/projects/{project['id']}"
+    mirror = runner.settings.data / "projects" / project["id"] / "repository.git"
+    copy = tmp_path / "other"
+    git(tmp_path, "clone", str(mirror), str(copy))
+    git(copy, "config", "user.name", "Tests")
+    git(copy, "config", "user.email", "worker@example.org")
+    base = change(copy, "accepted first")
+    git(copy, "push", "origin", "main")
+    head = git(repository, "rev-parse", "HEAD")
+    assert client.get(path + "/source").json()["integrated"]
+    assert (
+        client.post(
+            path + "/sync", json=dict(base_sha=base, source_sha=head, idempotency_key="no-work-created")
+        ).status_code
+        == 409
+    )
+    assert client.get(path + "/tasks").json() == []

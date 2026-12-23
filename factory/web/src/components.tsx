@@ -16,6 +16,7 @@ export const labels: Record<string, string> = {
   review: "Chờ nghiệm thu",
   done: "Đã nghiệm thu",
   accepted: "Đã chấp nhận",
+  synced: "Đã đồng bộ",
   rejected: "Yêu cầu sửa",
   failed: "Thất bại",
   cancelled: "Đã hủy",
