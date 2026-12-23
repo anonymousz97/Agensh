@@ -27,7 +27,6 @@ from .gitops import (
     mirror_path,
     resolve,
     safe_check,
-    validate_repository,
 )
 from .models import Attempt, Conflict, Event, Membership, Project, Task, present
 from .permissions import authorize, project_view, register_permissions, visible_projects
@@ -42,6 +41,7 @@ from .schemas import (
     TaskEdit,
     TaskInput,
 )
+from .sources import prepare_repository, registry, source_head
 
 
 def create_app(settings: Settings | None = None):
@@ -172,20 +172,23 @@ def create_app(settings: Settings | None = None):
     def projects(db=DB, user=USER):
         return visible_projects(db, user, settings)
 
+    @app.get("/api/repositories")
+    def registered_repositories(user=USER):
+        return [{"alias": alias, "url": url} for url, (alias, _) in registry(settings).items()]
+
     @app.post("/api/projects", status_code=201)
     def add_project(payload: ProjectInput, db=DB, user=USER):
         for check in payload.checks:
             safe_check(check)
-        repository = validate_repository(payload.repository, settings.repository_root)
-        from .gitops import git
-
-        git(repository, "check-ref-format", f"refs/heads/{payload.base_branch}")
-        resolve(repository, f"refs/heads/{payload.base_branch}")
-        resolve(repository, payload.base_branch)
+        repository = prepare_repository(settings, payload.repository, payload.base_branch)
         project = Project(**{**payload.model_dump(), "repository": repository})
         db.add(project)
         db.flush()
-        create_mirror(settings, project)
+        try:
+            create_mirror(settings, project)
+        except Exception:
+            shutil.rmtree(mirror_path(settings, project).parent, ignore_errors=True)
+            raise
         audit(db, project.id, "project.created", user, {"name": project.name})
         return project_view(project, db.info["role"])
 
@@ -318,8 +321,6 @@ def create_app(settings: Settings | None = None):
         if row.status != "review" or row.head_sha != payload.head_sha:
             raise Rejected("Attempt is not reviewable at this revision")
         if row.runtime == "sync":
-            from .source_sync import source_head
-
             if source_head(settings, project) != row.source_sha:
                 raise Rejected("Source branch changed. Reject this revision and request a fresh sync")
         if not row.checks or any(

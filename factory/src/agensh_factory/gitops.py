@@ -11,12 +11,12 @@ class GitError(ValueError):
 
 
 def git_environment():
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "FACTORY_"))}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
     return env
 
 
-def git(repository, *args, timeout=30):
+def git(repository, *args, timeout=30, extra_env=None):
     result = subprocess.run(
         [
             "git",
@@ -33,7 +33,7 @@ def git(repository, *args, timeout=30):
         capture_output=True,
         text=True,
         timeout=timeout,
-        env=git_environment(),
+        env={**git_environment(), **(extra_env or {})},
     )
     if result.returncode:
         raise GitError(result.stderr.strip()[-1500:] or "Git operation failed")
@@ -60,12 +60,18 @@ def mirror_path(settings, project):
 
 
 def create_mirror(settings, project):
+    from .sources import source_git
+
     path = mirror_path(settings, project)
     path.parent.mkdir(parents=True, exist_ok=True)
-    git(
+    source_git(
+        settings,
+        project,
         path.parent,
         "clone",
         "--bare",
+        "--branch",
+        project.base_branch,
         "--no-local",
         "--no-hardlinks",
         "--",
@@ -73,6 +79,7 @@ def create_mirror(settings, project):
         str(path),
         timeout=120,
     )
+    resolve(path, f"refs/heads/{project.base_branch}")
     git(path, "config", "user.name", "Factory Operator")
     git(path, "config", "user.email", "factory@localhost")
     return path

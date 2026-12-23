@@ -110,11 +110,13 @@ project selector chỉ hiện project được phép xem, validate URL theo host
 `factory/web/src/features/projects.tsx`, API client, `factory/tests/test_projects.py`.
 **Scope:** M.
 
-#### F06a — Nguồn Git do máy chủ cấu hình
+#### [x] F06a — Nguồn Git do máy chủ cấu hình
 
 Thêm danh sách nguồn theo alias và endpoint cho phép, Git clone và fetch có
 xác thực, lưu mapping bất biến. Kiểm tra nguồn cục bộ, URL bị cấm, credential
 và clone từ Gitea riêng.
+2026-12-23, `FACTORY_TEST_GITEA=1` chạy `test_projects.py` và `test_source_sync.py`
+trên SQLite/MySQL, 20 cases qua với Gitea 1.22.6 loopback, gồm thu hồi credential.
 
 #### F06b — Chọn nguồn trên giao diện
 

@@ -1,15 +1,15 @@
 """Import a pinned source revision as an ordinary checked, reviewable delivery."""
 
 import time
-from pathlib import Path
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from .domain import Rejected, audit, enqueue, get_project
-from .gitops import GitError, conflict_check, git, mirror_path, resolve, validate_repository
+from .gitops import GitError, conflict_check, git, mirror_path, resolve
 from .models import Attempt, Conflict, Project, Task, present
+from .sources import source_git, source_head
 
 
 class SyncRequest(BaseModel):
@@ -17,13 +17,6 @@ class SyncRequest(BaseModel):
     base_sha: str = Field(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
     source_sha: str = Field(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
     idempotency_key: str = Field(min_length=8, max_length=100)
-
-
-def source_head(settings, project):
-    repository = validate_repository(project.repository, settings.repository_root)
-    if Path(repository) != Path(project.repository):
-        raise Rejected("Source path changed since registration")
-    return resolve(repository, f"refs/heads/{project.base_branch}")
 
 
 def revisions(settings, project):
@@ -91,8 +84,17 @@ def import_source(settings, project, attempt, directory, base):
     if base != attempt.base_sha or source_head(settings, project) != attempt.source_sha:
         raise Rejected("Sync revisions changed while queued. Request a fresh sync")
     ref = f"refs/heads/{project.base_branch}"
-    git(
-        directory, "fetch", "--no-tags", "--no-recurse-submodules", "--", project.repository, ref, timeout=120
+    source_git(
+        settings,
+        project,
+        directory,
+        "fetch",
+        "--no-tags",
+        "--no-recurse-submodules",
+        "--",
+        project.repository,
+        ref,
+        timeout=120,
     )
     if resolve(directory, "FETCH_HEAD") != attempt.source_sha:
         raise Rejected("Source changed during fetch")
