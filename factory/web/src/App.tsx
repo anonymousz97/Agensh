@@ -79,7 +79,6 @@ function Dashboard({
   setAccount: (value: Identity | null) => void;
 }) {
   const identity = account.username;
-  const admin = account.role === "owner";
   const [details, setDetails] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const key = "factory-project:" + identity;
@@ -150,7 +149,11 @@ function Dashboard({
       generation.current++;
     };
   }, [identity, reload]);
-  const project = projects.find((p) => p.id === selected);
+  const restored = system?.restore_id;
+  const admin = account.role === "owner" && !restored;
+  const visible = projects.find((p) => p.id === selected);
+  const project: Project | undefined =
+    restored && visible ? { ...visible, role: "viewer" } : visible;
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
   const configure = admin || project?.role === "owner";
   const logout = async () => {
@@ -204,7 +207,7 @@ function Dashboard({
           </div>
           <div className="topbar-right">
             <span className="live-label">
-              <i /> LIVE DATA
+              <i /> {restored ? "CHỈ ĐỌC" : "LIVE DATA"}
             </span>
             <span className="mode-label">LOCAL FACTORY</span>
           </div>
@@ -259,23 +262,31 @@ function Dashboard({
               <button onClick={reload}>Thử lại</button>
             </div>
           )}
-          {!system?.runner_online && (
+          {restored && (
+            <div role="status" className="banner warning">
+              <strong>Đã khôi phục dữ liệu, đang chờ đối soát.</strong> Chỉ có
+              thể xem lịch sử. Chủ hệ thống cần kiểm tra máy cũ và các lệnh chưa
+              hoàn tất trước khi chạy <code>factory reconcile-restore</code>. Mã
+              bản sao <code>{restored.slice(0, 8)}</code>.
+            </div>
+          )}
+          {!restored && !system?.runner_online && (
             <div className="banner warning">
               <strong>Runner chưa kết nối.</strong> Dữ liệu vẫn lưu; khởi động{" "}
               <code>factory worker</code> để nhận việc trong hàng đợi.
             </div>
           )}
-          {system?.paused && (
+          {!restored && system?.paused && (
             <div className="banner warning">
               Đang tạm dừng cấp việc mới. Attempt đang chạy tiếp tục đến điểm
               kết thúc hoặc được hủy riêng.
             </div>
           )}
-          {!!system?.unknown_attempts && (
+          {!restored && !!system?.unknown_attempts && (
             <div className="banner error">
               Có {system.unknown_attempts} attempt chưa rõ trạng thái sau
-              restart. Runner ngừng cấp việc để tránh thực thi trùng; operator
-              cần đối soát tiến trình trước khi recovery.
+              restart. Cần đối soát tiến trình trước khi cấp việc lại cho dự án
+              bị ảnh hưởng.
             </div>
           )}
           {project ? (

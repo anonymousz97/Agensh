@@ -73,7 +73,26 @@ def main():
         initialize(Path(os.environ.get("FACTORY_DATA", "out/factory")).resolve(), args.username, password)
         print("Operator initialized. Run 'factory migrate', then 'factory serve' and 'factory worker'.")
         return
+    from .domain import Rejected
+    from .maintenance import access, writable
+
     settings = Settings.load()
+    exclusive = args.action in ("migrate", "backup", "restore", "reconcile-restore", "retention")
+    try:
+        with access(settings, exclusive=exclusive):
+            if args.action not in ("migrate", "serve", "worker", "restore", "reconcile-restore", "export"):
+                engine, sessions = connect(settings.database_url)
+                try:
+                    with sessions() as db:
+                        writable(db)
+                finally:
+                    engine.dispose()
+            perform(parser, args, settings)
+    except Rejected as error:
+        parser.error(str(error))
+
+
+def perform(parser, args, settings):
     if args.action == "migrate":
         migrate(settings.database_url)
     elif args.action == "index-checkouts":

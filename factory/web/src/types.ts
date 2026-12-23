@@ -134,6 +134,7 @@ export type RunRecord = {
   } | null;
 };
 export type System = {
+  restore_id: string | null;
   runner_online: boolean;
   paused: boolean;
   token_limit: number;

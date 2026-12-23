@@ -142,3 +142,41 @@ test("rejected run cursor is replaced without losing an older selection", async 
   ).toHaveCount(1);
   await expect(runs).toHaveValue(selected);
 });
+
+test("restored system offers history without dispatch and control actions", async ({
+  page,
+}) => {
+  const root = await setup(page);
+  // Server-side enforcement is covered separately by test_maintenance.py.
+  await page.route("**/api/system", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        restore_id: "2".repeat(32),
+        paused: true,
+        runner_online: false,
+      },
+    });
+  });
+  await page.reload();
+  await expect(
+    page.getByText("Đã khôi phục dữ liệu, đang chờ đối soát."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "Task number 111" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: /Tạo công việc|Kiểm tra baseline|Tiếp tục cấp việc|Cấu hình|Tạo run/,
+    }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: /Tiến độ/ }).click();
+  await expect(
+    page.getByRole("region", { name: "Tiến độ công việc" }),
+  ).toContainText("Task number 111");
+  await expect(page.getByRole("combobox", { name: "Chọn dự án" })).toHaveValue(
+    root.split("/").at(-1)!,
+  );
+});
