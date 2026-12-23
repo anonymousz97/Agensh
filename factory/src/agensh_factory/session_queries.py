@@ -15,7 +15,11 @@ def report(db, row):
     feed = db.get(SessionTrace, row.id)
     if feed and feed.generation != row.generation:
         feed = None
-    condition = (Event.attempt_id == row.id, Event.project_id == row.project_id, Event.kind.like("acp.%"))
+    condition = (
+        Event.attempt_id == row.id,
+        Event.project_id == row.project_id,
+        Event.kind.like("codex.%" if row.runtime == "codex" else "acp.%"),
+    )
     total = db.scalar(select(func.count()).select_from(Event).where(*condition))
     partial = bool(row.telemetry_error or not feed)
     state = "unknown"

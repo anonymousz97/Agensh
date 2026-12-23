@@ -1680,11 +1680,21 @@ khi khóa project trước. Ngày 23 tháng 12, 34 ca run/transaction qua,
 hai skip theo dialect. Compose sạch nâng cấp 0003, merge PR #2
 `49f2d3bd2898` và qua bài thử restart.
 
-#### [ ] F42a2 — Sessions cho Codex trực tiếp
+#### [x] F42a2 — Sessions cho Codex trực tiếp
 
 Đọc JSONL thật từ `codex exec` để ghi nhận thread, turn, hoạt động,
 cache write và reasoning. Kiểm tra replay, thiếu telemetry và phân quyền.
 Hiển thị nguồn/thời điểm quan sát trên web và kiểm tra bằng CLI đã đăng nhập.
+
+Ngày 23 tháng 12, `test_codex_telemetry.py` đã thử đọc giữa dòng, rollback,
+đổi thread, lỗi tiến trình, log bị viết lại và lặp completion. 24 ca qua
+với các test recovery/capability trên hai DB, hai ca login opt-in chạy riêng.
+Phiên thật `55832404` có một turn và 53.194 token, xem [báo cáo](../docs/factory-smoke.md).
+
+#### [ ] F42a3 — Hiển thị phiên trực tiếp
+
+Nối tab Sessions và bằng chứng với dữ liệu direct exec, phân biệt thời điểm
+worker quan sát với timestamp từ ACP. Kiểm tra qua trình duyệt khi giao F42b.
 
 #### [ ] F42b — Tương thích render
 

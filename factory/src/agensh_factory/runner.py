@@ -36,7 +36,6 @@ from .preflight import harness
 from .prepare import advance
 from .runs import reconcile
 from .scheduler import Admission
-from .telemetry import record
 from .worktrees import observe as observe_checkout
 
 
@@ -231,6 +230,10 @@ class Runner:
                                         {"generation": generation, "slot": row.slot},
                                         row.id,
                                     )
+                        elif row.runtime == "codex" and name == "agent":
+                            from .codex_telemetry import ingest
+
+                            ingest(db, row, output)
                         cancel = row.cancel_requested
                         timeout = run.timeout if run else self.settings.timeout
                     if cancel or self.stopping.is_set():
@@ -250,35 +253,10 @@ class Runner:
                         process.stdin.close()
 
     @staticmethod
-    def capture_usage(db, row, output):
-        from .acp_dispatch import read_file
+    def capture_usage(db, row, output, *, reason="interrupted"):
+        from .codex_telemetry import ingest
 
-        try:
-            data = read_file(output, 20 * 1024 * 1024).decode(errors="replace")
-        except (OSError, ValueError):
-            row.telemetry_error = "Codex usage log unavailable or oversized"
-            data = ""
-        observed = False
-        summary = None
-        for index, line in enumerate(data.splitlines()):
-            try:
-                item = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            if isinstance(item, dict) and item.get("type") == "item.completed":
-                message = item.get("item")
-                if isinstance(message, dict) and message.get("type") == "agent_message":
-                    summary = message.get("text")
-            if isinstance(item, dict) and item.get("type") == "turn.completed":
-                observed = True
-                usage = item.get("usage") or {}
-                record(
-                    db, row.project_id, f"codex:{row.id}:{index}", {"agent": "codex", "usage": usage}, row.id
-                )
-        if observed and summary:
-            index_evidence(db, row, agent_text=summary)
-        if not observed:
-            record(db, row.project_id, f"codex:{row.id}:missing", {"agent": "codex"}, row.id)
+        return ingest(db, row, output, reason)
 
     def execute(self, attempt_id):
         generation = self.generations.get(attempt_id)
@@ -387,9 +365,11 @@ class Runner:
                 )
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
-                    self.capture_usage(db, active, output)
-                if code != 0:
-                    raise ValueError("Codex failed; private agent.log contains diagnostics")
+                    success = self.capture_usage(
+                        db, active, output, reason="completed" if code == 0 else "failed"
+                    )
+                if not success:
+                    raise ValueError("Codex did not confirm a successful turn. Inspect private agent.log")
             phase = "commit"
             self.checkpoint(attempt_id, generation)
             git(path, "add", "--all")

@@ -91,3 +91,24 @@ số sự kiện và thời điểm đóng archive ACP, cùng báo cáo tự kha
 Bài kiểm thử tự đăng nhập tài khoản duyệt trên fixture cục bộ. Trạng thái
 done chỉ tính một task. Không lưu nội dung báo cáo, log thô hay credential
 trong tài liệu này.
+
+## Codex trực tiếp
+
+Chạy `FACTORY_LIVE_CODEX=1 uv run --project factory --locked pytest -c factory/pyproject.toml factory/tests/test_live_factory.py::test_real_direct_codex_dispatch -qs`
+để kiểm tra lệnh giao ngoài Project Run. Lệnh có dùng quota của tài khoản
+Codex đã đăng nhập. Test yêu cầu worker báo sẵn sàng, thêm một tệp trên
+checkout riêng, kiểm tra đúng SHA và ghi nhận nghiệm thu. Gửi lại cùng
+lệnh phải trả đúng attempt ban đầu.
+
+Worker đọc [JSONL của Codex exec](https://learn.chatgpt.com/docs/non-interactive-mode)
+trong lúc tiến trình chạy. Phiên trực tiếp dùng một prompt tạm thời. Thời gian
+hiển thị là lúc worker nhận sự kiện. Chỉ kết thúc thành công khi CLI thoát
+với mã 0, thread đã được nhận diện và turn có `turn.completed`. Mã thoát
+cũng như kết quả của agent đều không tự nghiệm thu task. Ghi usage khi
+tiến trình kết thúc, giữ model ở `unknown` nếu JSONL không cung cấp model.
+Với đường chạy này, giới hạn mềm có thể vượt cả một lượt.
+
+Ngày 23 tháng 12 năm 2026, lần đầu nhận commit `28bc2c0311f0` và 53.288 token.
+Sau khi nối timeline, lần chạy trên macOS arm64 với Codex 0.180.0 nhận
+commit `44df0ef10209` và 53.194 token. API ghi nhận một thread, một turn và
+trạng thái `stopped`. Cả hai lần checkout nguồn vẫn giữ nguyên.

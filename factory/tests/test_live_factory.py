@@ -162,6 +162,10 @@ def test_real_direct_codex_dispatch(client, project, settings, repository):
         result = current()
         assert result["status"] == "review", result["error"]
         assert result["generation"] and result["command"]["received_at"]
+        trace = client.get(path + "/session").raise_for_status().json()
+        assert trace["native_session"] == result["native_session"] and trace["native_session"]
+        assert trace["state"] == "stopped" and trace["turn_count"] == 1
+        assert trace["coverage"] == "observed" and trace["turns"][0]["stop"] == "completed"
         assert result["head_sha"] != result["base_sha"]
         assert result["checks"][0]["head_sha"] == result["head_sha"]
         assert result["checks"][0]["exit_code"] == 0
