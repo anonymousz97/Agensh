@@ -1338,7 +1338,7 @@ cho phép receiver chạy. Dùng cùng ranh giới cho bước publish và prepa
 kết nối thứ hai và thấy cửa sổ mất khóa trước khi sửa ở 9 lần kiểm tra.
 Sau sửa không giành được khóa nào. Bỏ qua probe SQLite trên MySQL.
 
-#### [ ] F39c — Đối soát lần chạy bị ngắt
+#### [x] F39c — Đối soát lần chạy bị ngắt
 
 Kiểm tra process group, generation, CI, PR và nhánh đã publish trước retry.
 Nhập nốt usage khi chắc chắn receiver đã dừng. Ghi bằng chứng cho từng
@@ -1353,16 +1353,36 @@ hỏng. Replay các event cuối khi người vận hành xác nhận đã dừn
 hỏng, symlink và generation khác. Khôi phục đúng 19 token từ 3 event mẫu,
 giữ bản tóm tắt chưa nghiệm thu. Lệnh đối soát lần thứ hai không nhả slot mới.
 
-##### [ ] F39c2 — CI và PR
+##### [x] F39c2 — CI và PR
 
 Chặn khi còn container, PR đang mở hoặc chưa rõ trạng thái. Kiểm tra
 xử lý mất ACK giữa lúc publish và commit. Ghi SHA thực tế khi đã có branch.
+
+##### [x] F39c3 — Chặn sau lỗi publish có tác dụng phụ
+
+Giữ unknown khi mất xác nhận push hoặc việc bị hủy sau khi phát lệnh tạo
+PR. Kiểm tra ngắt và lỗi ngoại lệ ở cả local và Gitea.
+
+2026-12-23, 22 cases SQLite/MySQL với Docker Gitea và CI thật qua.
+Sau mất phản hồi tạo PR, chặn khi CI còn sống và khi PR mở. Xác nhận
+đóng đúng PR không merge, giữ issue, SHA và yêu cầu cấp việc lại rõ ràng.
 
 #### [ ] F39d — Dừng tiến trình và chạy lại
 
 Thử crash thật với runner, session và server tạm. Kiểm chứng idempotency
 khi client gửi lại lệnh, khởi động lại với native Codex và đối soát
 bằng CLI. Diễn tập hai project cùng dùng các slot.
+
+##### [ ] F39d1 — Commit xong trước HTTP thành công
+
+Dừng API thật ngay sau 202 làm thay đổi ID khi gửi lại lệnh. Tái hiện với
+lỗi commit có chủ đích. Sửa vòng đời transaction và kiểm tra HTTP 503 khi
+ghi thất bại. Không báo nhận khi chưa commit.
+
+##### [ ] F39d2 — Restart tiến trình thật
+
+Kiểm tra fixture hai dự án với local checks, kill API và worker, sau đó
+kiểm tra riêng việc khôi phục phiên Codex thật đã được phép thực thi.
 
 ### Checkpoint C13 — F37–F39
 

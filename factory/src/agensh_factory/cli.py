@@ -50,6 +50,11 @@ def main():
     recover.add_argument("attempt_id")
     recover.add_argument("--reason", required=True)
     recover.add_argument("--confirm-stopped", action="store_true")
+    recover.add_argument(
+        "--close-unmerged-pr",
+        action="store_true",
+        help="Close the verified unmerged PR of this interrupted assignment",
+    )
     export = sub.add_parser("export")
     export.add_argument("project_id")
     export.add_argument("destination", type=Path)
@@ -204,7 +209,14 @@ def main():
         engine, sessions = connect(settings.database_url)
         try:
             with write(sessions) as db:
-                recover_attempt(db, settings, args.attempt_id, args.reason, args.confirm_stopped)
+                recover_attempt(
+                    db,
+                    settings,
+                    args.attempt_id,
+                    args.reason,
+                    args.confirm_stopped,
+                    close_unmerged=args.close_unmerged_pr,
+                )
         except Rejected as error:
             parser.error(str(error))
         finally:

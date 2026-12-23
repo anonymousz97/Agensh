@@ -90,7 +90,9 @@ def collect(db, settings, row, directory, detail):
     index(db, row, agent_text=summary)
 
 
-def recover_attempt(db, settings, attempt_id, reason, confirmed):
+def recover_attempt(db, settings, attempt_id, reason, confirmed, *, close_unmerged=False):
+    from .publication import reconcile
+
     pid = db.scalar(select(Attempt.project_id).where(Attempt.id == attempt_id))
     if pid:
         db.get(Project, pid, with_for_update=True)
@@ -109,6 +111,7 @@ def recover_attempt(db, settings, attempt_id, reason, confirmed):
         "phase": excerpt(process.get("phase") or "unknown", 80) if process else None,
     }
     collect(db, settings, row, directory, detail)
+    reconcile(db, settings, row, detail, close_unmerged=close_unmerged)
     row.status, row.ended_at = "failed", time.time()
     row.slot, row.lease_until = None, None
     row.error = "Operator reconciled stopped process: " + detail["reason"]

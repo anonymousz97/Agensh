@@ -27,7 +27,7 @@ from .domain import audit
 from .evidence import check_excerpt
 from .evidence import index as index_evidence
 from .execution import CleanupUnconfirmed, Unconfirmed, cleanup_group, diagnostic, private_json
-from .gitops import git, mirror_path, redact, resolve, workspace
+from .gitops import GitError, git, mirror_path, redact, resolve, workspace
 from .integration import advance as integrate_next
 from .leases import Fenced, fence, renew
 from .models import Attempt, Control, Project, Run, Task
@@ -425,6 +425,8 @@ class Runner:
             if isinstance(error, CleanupUnconfirmed):
                 phase = "cleanup"
             diagnostic(directory, phase, generation, error)
+            if phase == "publish" and isinstance(error, (GitError, OSError, subprocess.SubprocessError)):
+                error = Unconfirmed("Cannot confirm private Git publication. Inspect the attempt branch")
             if isinstance(error, SQLAlchemyError):
                 error = Unconfirmed("Database transaction interrupted. Inspect receipts before retry")
             observation = observe_checkout(self.settings, attempt_id, str(directory / "work"))
@@ -453,6 +455,11 @@ class Runner:
 
                     delivery = db.get(Delivery, active.id)
                     if delivery:
+                        if delivery.state == "publishing" and (delivery.pull or isinstance(error, Cancelled)):
+                            error = Unconfirmed(
+                                "Delivery interrupted during publication. Inspect the private PR"
+                            )
+                            active.error = f"{phase}: {error}"
                         delivery.state = "unknown" if isinstance(error, Unconfirmed) else "blocked"
                         delivery.error = active.error
                 if isinstance(error, Unconfirmed):

@@ -1,5 +1,6 @@
 """Publish a revision and its evidence. No Gitea operation here can merge the PR."""
 
+import subprocess
 from fnmatch import fnmatchcase
 
 from . import forge_policy as policy
@@ -7,7 +8,7 @@ from . import isolated_ci, stack
 from .db import write
 from .domain import Rejected, audit
 from .execution import Unconfirmed
-from .gitops import git, mirror_path, redact, resolve
+from .gitops import GitError, git, mirror_path, redact, resolve
 from .models import Delivery
 
 PROTECTED = ("CODEOWNERS", ".github/**", ".gitea/**", "AGENTS.md", "**/AGENTS.md", ".gitmodules")
@@ -91,7 +92,10 @@ def stage(runner, run, row, project, task, path, base, head, branch):
         active, _ = runner.assignment(db, row.id, row.generation)
         if active.cancel_requested or active.base_sha != base or active.branch != branch:
             raise Rejected("Revision or command changed before delivery")
-        git(path, "push", str(mirror), f"{head}:refs/heads/{branch}", timeout=60)
+        try:
+            git(path, "push", str(mirror), f"{head}:refs/heads/{branch}", timeout=60)
+        except (GitError, OSError, subprocess.SubprocessError) as error:
+            raise Unconfirmed("Cannot confirm private attempt branch after push") from error
         active.head_sha = head
         db.add(delivery)
     base_checks = isolated_ci.run_suite(runner, run, row, path, base, base=True)
@@ -131,7 +135,9 @@ def stage(runner, run, row, project, task, path, base, head, branch):
             policy.ready(repo, pull, head, base)
             for context, state in {**results, policy.REVIEW: "pending"}.items():
                 policy.status(repo, head, context, state)
-        except (Rejected, ValueError, KeyError, OSError) as error:
+        except Exception as error:
+            # A cancellation or transport error here can leave a branch or PR
+            # on the forge even when the number never reached this transaction.
             raise Unconfirmed(
                 "Cannot confirm Gitea publication. Inspect the attempt branch before retry"
             ) from error
