@@ -644,16 +644,34 @@ Views/types và browser fixture/test; không đổi runtime ACP.
 **Verification:** TypeScript/build, browser E2E/axe/responsive, review diff.
 **Delivery:** real Codex qua Factory rồi review trước tích hợp.
 
-### [ ] F37c — Cursor cho tasks, runs và events
+### [x] F37c — Cursor cho tasks, runs và events
 
 Giao Codex trên chính Factory, giữ tương thích API cũ. Cần phân trang theo
 created_at/id và cursor ký, giữ scope project/run/filter, không lộ thông tin
 ngoài quyền. Đo lại sau khi thêm index cho các truy vấn này.
+2026-12-23, Codex thật giao `f6829a4`, merge `62bbd9a`, `test_history.py` 20/20.
+Xem [bằng chứng và mức vượt hạn mềm](../docs/factory-self-development.md).
 
 ### [ ] F37d — Tải dữ liệu theo tab và phân trang UI
 
 Chỉ gọi các truy vấn liên quan, tránh quét lại toàn bộ lịch sử mỗi lần làm mới.
 Đo độ trễ với nhiều operator và xác nhận khi đổi project, run hoặc tab.
+
+#### F37d1 — Index và truy vấn bổ sung
+
+Bổ sung index theo project, trạng thái và phiên bản, tải attempt mới nhất và
+dependencies theo trang task, query theo ID cho lượt còn sống và run được chọn.
+
+#### F37d2 — Polling và phân trang trình duyệt
+
+Chỉ đọc dữ liệu tab hiện tại. Cập nhật đầu danh sách và những lượt còn thay đổi.
+Cho phép lùi trang, lọc theo trạng thái, chọn dependency và run ngoài trang đầu.
+
+#### F37d3 — Tải đồng thời
+
+Đo 4 operator và 20.000 bản ghi mỗi loại, warmup riêng, tối thiểu 100 mẫu mỗi
+truy vấn. Mục tiêu p95 local dưới 250 ms cho một trang 50 hàng của tasks, runs,
+attempts và events. Ghi máy, DB, kích thước mẫu và giới hạn đo vào release report.
 
 ### [ ] F38 — Capacity scheduling nhiều project
 

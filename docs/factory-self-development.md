@@ -92,3 +92,26 @@ F37 tổng vẫn mở: tasks/events/runs pagination và load test nhiều operat
 có. Mirror chưa tự đồng bộ commit mới trong source checkout; F29 cần xử lý
 source/upstream sync có policy. F39a cần thêm chẩn đoán failure boundary. Chưa
 có cơ chế tự chạy toàn bộ backlog hoặc tự nghiệm thu code do agent sinh ra.
+
+## Lần chạy F37c ngày 23 tháng 12 năm 2026
+
+Bản đồng bộ đầu tiên bằng API nguồn mới nhập từ `319bd8f` tới `dc13f83`. Worker
+chạy pytest, Ruff check và format, npm ci, build và Playwright rồi chủ dự án
+duyệt SHA này. Cơ sở dữ liệu phiên trước ở 0003 được sao lưu, kiểm tra
+integrity trước khi nâng lên 0005.
+
+Run `99debbfe` giao task `73e6f72e`, attempt `274dc2ff` chạy Agensh ACP với
+Codex CLI 0.180.0, một slot. Chủ máy chuẩn bị venv từ lock trong clone của
+attempt. Commit `f6829a4` gồm API phân trang task, run, event, quyền và test.
+Sáu lệnh acceptance đều qua, trong đó pytest có 71 pass, một integration
+Gitea không bật. Playwright có năm pass, một Gitea không bật. Kiểm tra bổ sung
+`test_history.py` trên SQLite/MySQL đạt 20/20. Kiểm tra Gitea riêng dùng image
+1.22.6. Sau review, merge local `62bbd9a` giữ nguyên commit của Factory Worker.
+Hai suite history/commands chạy lại trên hai DB đạt 24/24.
+
+Run hoàn thành với 16 bản ghi usage. Input 696.440, cache nằm trong input
+651.288, output 6.637, tổng ngân sách 703.077 token. Hạn mềm do người điều hành
+đặt trong bài thử là 500.000 token. Run chuyển pausing rồi paused, chờ lượt
+đã cấp kết thúc, sau đó nhận lệnh stop và xác nhận stopped. Phần vượt 203.077
+cho thấy admission sau request cần reservation và đối soát số liệu thật. Đây
+là phép đo adapter native trước F34/F35, không phải chi phí thanh toán.
