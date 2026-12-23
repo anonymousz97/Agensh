@@ -116,7 +116,8 @@ def reconcile(db, settings, now=None):
         live = list(
             db.scalars(
                 select(Attempt).where(
-                    Attempt.run_id == row.id, Attempt.status.in_(["queued", "running", "unknown"])
+                    Attempt.run_id == row.id,
+                    Attempt.status.in_(["queued", "running", "unknown", "accepting"]),
                 )
             )
         )
@@ -129,6 +130,8 @@ def reconcile(db, settings, now=None):
                     row.desired_state, row.reason = decision
         if row.desired_state == "stopped":
             for attempt in live:
+                if attempt.status == "accepting":
+                    continue
                 if row.reason and row.reason.endswith("tokens"):
                     request_stop(db, attempt, row.reason)
                 else:

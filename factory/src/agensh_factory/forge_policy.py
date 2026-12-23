@@ -159,8 +159,10 @@ def verify_merge(settings, repo, number, head, base, source, target, reviewer, r
         raise Rejected("Current revision has no matching independent approval")
 
 
-def merge(settings, repo, number, head, base, source, target, reviewer, review_id):
+def merge(settings, repo, number, head, base, source, target, reviewer, review_id, *, before_send=None):
     verify_merge(settings, repo, number, head, base, source, target, reviewer, review_id)
+    if before_send:
+        before_send()
     repo.request(
         "POST",
         f"/pulls/{number}/merge",

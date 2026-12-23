@@ -554,7 +554,7 @@ trên SQLite/MySQL. Hai cases delivery có Docker thật qua SQLite. Hai lần
 sync tạo PR riêng, một lần fail, một lần chờ duyệt. Không đổi base và
 không tự đóng issue hoặc task.
 
-#### [ ] F21b — Quyền duyệt và API
+#### [x] F21b — Quyền duyệt và API
 
 Yêu cầu duyệt gắn actor, lý do, revision và ticket tích hợp. Giữ đường
 nghiệm thu mirror cho dự án local. Kiểm tra quyền khi thực thi.
@@ -709,14 +709,24 @@ E2E hai branch phụ thuộc cùng base.
 integration command API, test suite.
 **Scope:** M.
 
-#### [ ] F30a — Tích hợp và khôi phục
+#### [x] F30a — Tích hợp và khôi phục
 
 Mỗi dự án chỉ có một lần tích hợp. Khóa trước khi duyệt, kiểm tra lại trước
 khi merge, đối soát trạng thái Gitea và Git mirror khi mất acknowledgement.
 
-#### [ ] F30b — Đồng bộ upstream có PR
+#### [x] F30b — Đồng bộ upstream có PR
 
 Áp dụng cùng luồng trên cho branch đồng bộ, từ chối source trôi revision.
+
+2026-12-23, F21b và F30a/b, 10 cases test_integration/test_delivery qua
+trên SQLite và MySQL với Docker thật. Kiểm tra revoke reviewer sau enqueue,
+confirmed protected paths, sync trôi SHA, ngắt ngay sau merge, khôi phục chỉ
+đọc PR và cập nhật mirror. Có 35 cases legacy/auth/lifecycle qua SQLite.
+
+#### [ ] F30c — Hai PR chung base và trạng thái không xác định
+
+Chứng minh khóa liên dự án, chủ động kết thúc một PR chưa merge khi worker
+mất phản hồi, không nhả khóa trước khi đối soát.
 
 ### Checkpoint C10 — M4
 

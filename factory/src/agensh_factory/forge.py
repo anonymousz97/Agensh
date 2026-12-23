@@ -10,8 +10,13 @@ from .domain import Rejected
 from .sources import remote_git
 
 
+class Refused(Rejected):
+    """Gitea returned a definitive HTTP refusal."""
+
+
 class Forge:
     def __init__(self, origin, owner, client):
+        self.origin = origin
         self.owner = owner
         self.repo = owner["username"] + "/delivery"
         self.url = origin + "/" + self.repo + ".git"
@@ -24,7 +29,10 @@ class Forge:
             if response.status_code == 404 and missing:
                 return None
             if not response.is_success:
-                raise Rejected(
+                error = (
+                    Refused if response.status_code in (400, 401, 403, 404, 405, 409, 422, 423) else Rejected
+                )
+                raise error(
                     f"Run Gitea {method} returned HTTP {response.status_code}. Check access and revision"
                 )
             return response.json() if response.content.strip() else {}

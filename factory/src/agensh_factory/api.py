@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
 
+from . import approval
 from .attempt_pages import attempt_page
 from .auth import COOKIE, MAX_AGE, Auth
 from .config import Settings
@@ -28,7 +29,7 @@ from .gitops import (
     resolve,
     safe_check,
 )
-from .models import Attempt, Conflict, Event, Membership, Project, Run, Task, present
+from .models import Attempt, Conflict, Delivery, Event, Membership, Project, Run, Task, present
 from .permissions import authorize, project_view, register_permissions, visible_projects
 from .schemas import (
     ConflictInput,
@@ -310,7 +311,11 @@ def create_app(settings: Settings | None = None):
         from .leases import command_status
 
         row = attempt_for(db, project_id, attempt_id)
-        return {**present(db, row), "command": command_status(db, row)}
+        return {
+            **present(db, row),
+            "command": command_status(db, row),
+            "delivery": approval.view(db, row, user),
+        }
 
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/cancel")
     def cancel(project_id: str, attempt_id: str, db=DB, user=USER):
@@ -337,19 +342,29 @@ def create_app(settings: Settings | None = None):
         return {"status": "requested"}
 
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/accept")
-    def accept(project_id: str, attempt_id: str, payload: Review, db=DB, user=USER):
+    def accept(project_id: str, attempt_id: str, payload: Review, response: Response, db=DB, user=USER):
         get_project(db, project_id)
         project = db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
         row = attempt_for(db, project_id, attempt_id)
+        if project.require_pr or (row.run_id and db.get(Run, row.run_id).delivery == "gitea"):
+            response.status_code = 202
+            return approval.request(db, settings, row, payload, user)
+        approval.ensure_unlocked(db, project.id)
         if row.status != "review" or row.head_sha != payload.head_sha:
             raise Rejected("Attempt is not reviewable at this revision")
-        if project.require_pr or (row.run_id and db.get(Run, row.run_id).delivery == "gitea"):
-            raise Rejected("Gitea PR delivery requires an independent approval")
         if row.runtime == "sync":
             if source_head(settings, project) != row.source_sha:
                 raise Rejected("Source branch changed. Reject this revision and request a fresh sync")
-        if not row.checks or any(
-            check.get("exit_code") != 0 or check.get("head_sha") != row.head_sha for check in row.checks
+        commands = db.get(Run, row.run_id).checks if row.run_id else project.checks
+        if (
+            not row.checks
+            or [c.get("command") for c in row.checks] != commands
+            or any(
+                type(check.get("exit_code")) is not int
+                or check["exit_code"] != 0
+                or check.get("head_sha") != row.head_sha
+                for check in row.checks
+            )
         ):
             raise Rejected("All acceptance checks must pass on the reviewed revision")
         task = get_task(db, project_id, row.task_id)
@@ -392,6 +407,9 @@ def create_app(settings: Settings | None = None):
         if changed.rowcount != 1:
             raise Rejected("Another review decision already claimed this attempt")
         row.status = "rejected"
+        delivery = db.get(Delivery, row.id)
+        if delivery:
+            delivery.state = "rejected"
         row.review = {
             "actor": user,
             "reason": payload.reason,

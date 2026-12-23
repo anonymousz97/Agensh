@@ -22,6 +22,7 @@ from .db import connect
 from .domain import audit
 from .execution import CleanupUnconfirmed, Unconfirmed, cleanup_group, diagnostic, private_json
 from .gitops import git, mirror_path, redact, resolve, workspace
+from .integration import advance as integrate_next
 from .leases import Fenced, fence, renew
 from .models import Attempt, Control, Project, Run, Task
 from .prepare import advance
@@ -51,9 +52,13 @@ class Runner:
             for row in db.scalars(select(Attempt).where(Attempt.status == "running")):
                 fence(db, row, "Runner restarted; inspect archived process state before retry")
 
+    def controls(self):
+        advance(self.sessions, self.settings)
+        integrate_next(self.sessions, self.settings)
+
     def tick(self, *, controls=True):
         if controls:
-            advance(self.sessions, self.settings)
+            self.controls()
         broken = []
         for future in list(self.futures):
             if future.done():
@@ -421,7 +426,7 @@ class Runner:
                         if controller is None or controller.done():
                             if controller:
                                 controller.result()
-                            controller = lifecycle.submit(advance, self.sessions, self.settings)
+                            controller = lifecycle.submit(self.controls)
                         if time.monotonic() >= next_sample and (sampler is None or sampler.done()):
                             if sampler:
                                 sampler.result()
