@@ -100,7 +100,7 @@ export function SessionTrace({
               <summary>
                 {data.turn_count} turn · tối đa 50 turn gần nhất
               </summary>
-              <ol>
+              <ol aria-label="Các turn gần đây" tabIndex={0}>
                 {data.turns.map((t) => (
                   <li key={t.number}>
                     Turn {t.number} · {date(t.started_at)} → {date(t.ended_at)}{" "}
@@ -115,7 +115,7 @@ export function SessionTrace({
               <summary>
                 {data.event_count} sự kiện · tối đa 100 sự kiện gần nhất
               </summary>
-              <ol>
+              <ol aria-label="Sự kiện gần đây" tabIndex={0}>
                 {data.events.map((event) => (
                   <li key={event.id}>
                     #{event.seq ?? "?"} · {date(event.at)} · {event.event}{" "}

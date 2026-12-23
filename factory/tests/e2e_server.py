@@ -30,7 +30,7 @@ def history_fixtures(app, settings, repo):
 
     @app.post("/__test__/metered-project")
     def metered():
-        from agensh_factory.models import UsageFeed
+        from agensh_factory.models import UsageFeed, SessionTrace, SessionTurn
         from agensh_factory.pricing import publish
         from agensh_factory.telemetry import record
 
@@ -64,6 +64,36 @@ def history_fixtures(app, settings, repo):
             )
             db.add(row)
             db.flush()
+            db.add(
+                SessionTrace(
+                    attempt_id=row.id,
+                    generation=row.generation,
+                    last_seq=30,
+                    closed_at=time.time(),
+                    stop_reason="completed",
+                )
+            )
+            db.flush()
+            db.add(
+                SessionTurn(
+                    attempt_id=row.id,
+                    number=1,
+                    started_at=time.time() - 7200,
+                    ended_at=time.time() - 7100,
+                    tool_calls=8,
+                    stop="end_turn",
+                )
+            )
+            for seq in range(1, 31):
+                db.add(
+                    Event(
+                        project_id=p.id,
+                        attempt_id=row.id,
+                        kind="acp.tool.end",
+                        actor="agensh",
+                        detail={"seq": seq, "turn": 1, "status": "completed"},
+                    )
+                )
             publish(
                 db,
                 model=p.id,

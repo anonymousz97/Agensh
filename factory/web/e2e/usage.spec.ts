@@ -32,6 +32,12 @@ test("usage windows show unknown rate, missing records, evaluation split, attrib
     .getByRole("button", { name: "Xem lượt " + attempt.slice(0, 8) })
     .click();
   await expect(page.getByRole("dialog")).toContainText("generation-1");
+  const trace = page.getByRole("region", { name: "Diễn biến phiên" });
+  await trace.getByText(/30 sự kiện/).click();
+  await expect(trace.locator("details[open] li")).toHaveCount(30);
+  await trace.getByText(/1 turn/).click();
+  await expect(trace).toContainText("8 lần dùng công cụ");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "Đóng" }).click();
   await page.getByRole("button", { name: /Bỏ lọc lượt/ }).click();
   await expect(page.getByText("2,25 USD", { exact: true })).toBeVisible();
