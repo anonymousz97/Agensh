@@ -96,3 +96,13 @@ Task/Git là project scope; attempt/event/usage/progress có run filter.
 Ưu tiên theo backlog: full stack orchestration, project membership/RBAC,
 CI/peer review theo SHA, integration queue và distributed capacity/recovery. Không đổi nghĩa
 local `done` thành upstream merged khi chưa có adapter và evidence tương ứng.
+
+## Session history cursor API
+
+`GET /api/projects/{id}/attempts/page?limit=50&run_id=...&cursor=...` trả
+`{items, next_cursor}`. Limit 1–100; `next_cursor=null` là hết lịch sử. Cursor
+có chữ ký với salt riêng, bind chính xác project/run, thứ tự created_at DESC rồi
+id DESC. Cursor sai/tamper/cross-scope trả 422; run sai scope bị chặn trước khi
+query attempts. Refresh không cursor để thấy insert mới. API attempts cũ giữ
+nguyên list response và limit100 để tương thích. UI giữ các trang đã tải, refresh
+qua toàn bộ horizon để cập nhật attempt cũ; metrics ghi rõ phạm vi đã tải.

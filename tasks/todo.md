@@ -549,7 +549,7 @@ count, host spec, p95 và mục tiêu được ghi trước khi chạy.
 web subscription/query layer, performance harness.
 **Scope:** M.
 
-### [ ] F37a — Session history cursor API (local slice)
+### [x] F37a — Session history cursor API (local slice)
 
 **Scope:** Bổ sung `GET /api/projects/{project_id}/attempts/page`, giữ nguyên API
 list cũ. Keyset cursor ổn định theo `(created_at DESC, id DESC)`, page size 1–100,
@@ -561,7 +561,7 @@ hơn 100 rows, invalid cursor và cross-scope. Chưa tuyên bố hoàn tất to�
 file nghiệp vụ; test/docs riêng). **Verification:** focused/full backend suite,
 migration roundtrip, Ruff. **Delivery:** real Codex qua Factory, operator review.
 
-### [ ] F37b — Sessions tải thêm trên UI (local slice)
+### [x] F37b — Sessions tải thêm trên UI (local slice)
 
 **Dependencies:** F37a đã kiểm chứng và tích hợp vào mirror.
 **Scope:** Sessions dùng cursor API, nút tải thêm có pending/error/retry/end;
@@ -598,6 +598,16 @@ ghi rõ runtime/harness đã kiểm chứng.
 **Files dự kiến:** recovery scenario suite, fault-injection fixture, reconciliation
 helper, `docs/factory-recovery.md`.
 **Scope:** M; bug riêng phát hiện ở đây thành subticket, không gộp refactor lớn.
+
+### [ ] F39a — Chẩn đoán lỗi sau khi ACP đã completed
+
+**Nguồn:** Self-development F37a, 2026-12-23. Native receipt completed nhưng
+runner báo `Operation not permitted` trước commit/checks; chưa lưu phase/stack
+đủ để xác định chính xác syscall. Không tái hiện ở các lượt retry tiếp theo.
+**Scope:** Lưu phase và traceback vào private artifact; phân loại cleanup chưa
+xác minh thành unknown, kiểm tra process group trước recovery/retry. Không nuốt
+EPERM hoặc coi receipt completed là delivery accepted. Thêm fault injection cho
+các boundary cleanup/commit/checks. Xem [evidence](../docs/factory-self-development.md).
 
 ### Checkpoint C13 — F37–F39
 
@@ -666,3 +676,11 @@ Khi hoàn thành ticket, đổi checkbox, thêm ngày/ref, command đã chạy v
 evidence. Không commit secrets/logs thô; lưu báo cáo đã loại thông tin nhạy cảm.
 Nếu phát hiện dependency mới, cập nhật backlog trước khi đi tiếp. Chỉ đổi phạm
 vi hoặc thứ tự sau khi giữ nguyên các gate về ownership, chất lượng và recovery.
+
+Evidence F37a/F37b (2026-12-23): Factory giao Codex thật trên clone chính repo
+này; review rồi nghiệm thu hai task phụ thuộc nối tiếp. Backend commit `6f8142d`,
+UI commit `319bd8f`; 87 backend tests SQLite/MySQL, ba browser E2E và axe/responsive.
+Benchmark 20k rows: p95 5,47 ms project / 5,84 ms run (SQLite local, serial).
+Chi tiết, retries và giới hạn: [self-development report](../docs/factory-self-development.md).
+F37 tổng vẫn unchecked: pagination tasks/events/runs và load test nhiều operator
+chưa triển khai. Source sync theo F29 và chẩn đoán F39a là các bước tiếp theo.

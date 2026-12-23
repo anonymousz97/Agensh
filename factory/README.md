@@ -57,8 +57,10 @@ dữ liệu cục bộ bị Git ignore, không phải tài khoản mặc định
    lý do; mỗi lần retry tạo attempt/generation mới. `turn.end` không tự tạo done.
 5. **Tích hợp:** nghiệm thu chỉ fast-forward base branch trong mirror khi head,
    base và acceptance evidence còn hợp lệ. Không tự push upstream hay mở PR.
-6. **Theo dõi:** xem session heartbeat, event timeline, Git graph, usage và merge
-   check. Khi không có usage, UI hiển thị unavailable thay vì zero.
+6. **Theo dõi:** Sessions tải từng trang 50 attempt bằng cursor, có nút tải thêm,
+   lỗi/retry và chỉ số theo các dòng đã tải. Polling/refresh giữ lịch sử đã mở;
+   đổi project/run sẽ reset đúng scope. Xem thêm event timeline, Git graph,
+   usage và merge check. Khi không có usage, UI hiển thị unavailable thay vì zero.
 
 Acceptance commands được chạy trực tiếp bằng argv, không qua shell. Ví dụ:
 
@@ -176,3 +178,21 @@ pause/resume/stop, Git/conflict, các tab và
 responsive 320/768/1024/1440px; axe kiểm accessibility. Test fixture không dùng
 model. Live smoke trên camera dùng Codex thật, gồm hai session ACP đồng thời,
 acceptance cú pháp và thay đổi tài liệu có phạm vi; không kiểm chứng camera/GPU/production runtime.
+
+## Factory tự phát triển chính nó
+
+Đã thực thi F37a/F37b bằng Codex thật qua Factory trên clone repo Agensh,
+review và nghiệm thu từng task trước khi nhận task phụ thuộc. Quy trình,
+kiểm chứng và những lỗi đã gặp: [self-development report](../docs/factory-self-development.md).
+Factory lấy source từ commit trong mirror; source checkout chưa commit và các
+commit thêm sau registration không tự xuất hiện trong run mới. Nghiệm thu chỉ
+cập nhật mirror; operator vẫn review và tích hợp vào checkout phát triển.
+
+Benchmark API Sessions trên DB tạm riêng, không dùng operator data:
+
+```bash
+uv run --project factory python factory/tests/benchmark_attempt_pages.py
+```
+
+Dataset 20.000 attempt, trang 50, warm-up 5, 100 request nối tiếp cho từng scope.
+Mục tiêu p95 <100 ms; kết quả phụ thuộc máy, không thay thế load test đồng thời.

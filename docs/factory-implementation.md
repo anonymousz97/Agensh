@@ -36,7 +36,7 @@ MySQL 8.4 trong Docker. CI Linux đã được cấu hình nhưng chưa chạy t
 
 | Kiểm tra | Kết quả |
 |---|---|
-| Backend behavioral suite trên SQLite + MySQL | PASS — 73 tests, 1 deprecation warning |
+| Backend behavioral suite trên SQLite + MySQL | PASS — 87 tests, 1 deprecation warning |
 | Concurrent dispatch, idempotency, stale edit và dependency cycle | PASS |
 | Run lifecycle/idempotency/scoping, pause drain và per-run slots | PASS |
 | Executor crash fencing, unknown stop và deadline/budget | PASS |
@@ -49,6 +49,7 @@ MySQL 8.4 trong Docker. CI Linux đã được cấu hình nhưng chưa chạy t
 | Usage replay/cache/final-evaluation/missing usage | PASS |
 | Web TypeScript + production build | PASS |
 | Browser create/start run→dispatch→checks→review→done, các tab, reload và pause/resume/stop | PASS |
+| Sessions >100, polling giữ lịch sử, lỗi/retry và delayed cross-scope responses | PASS |
 | Responsive 320/768/1024/1440px và không overflow trang | PASS |
 | Axe trên các view đã kiểm tra | PASS sau sửa contrast và accessible navigation labels |
 | Ruff lint/format, shell syntax | PASS |
@@ -127,11 +128,22 @@ phân tán. Local ACP EventTap collector đã có. Token
 cap chưa có reservation; pricing, backup/restore và retention tự động chưa có.
 
 Chỉ chạy repository tin cậy trên một host với một worker service. Các commands
-của project có quyền local của operator. Mỗi task/attempt/events list hiện giới
-hạn 100 bản ghi, Git graph 80 commits và 200 branches; chưa có phân trang UI đầy
+của project có quyền local của operator. Task/events và API attempts cũ hiện giới hạn 100 bản ghi mỗi trang; Sessions
+dùng cursor API và nút tải thêm 50 bản ghi. Git graph 80 commits và 200 branches; chưa có phân trang UI đầy
 đủ. Snapshot nguồn lấy lúc đăng ký, không tự theo dõi thay đổi upstream.
 
 Các behavior source Agensh đã nêu trong source assessment chưa bị đổi ngầm:
 strict CI/review của full factory stack sẽ triển khai bằng opt-in policy riêng.
 Core Codex adapter chỉ thêm hooks create_process/session_options để tái sử
 dụng transport; default benchmark options được regression test bảo vệ.
+
+## Self-development: F37a/F37b
+
+Factory đã dùng Codex thật để phát triển chính repo này, tạo backend cursor API
+và UI Sessions từ hai task phụ thuộc. Đã nghiệm thu vào mirror, review và
+fast-forward vào nhánh `factory/self-development`. Ba browser E2E gồm lịch sử
+185 attempt sau polling, lỗi/retry và scope switch. Badge failed đã được sửa
+contrast theo lỗi axe phát hiện. API dùng indexes trong migration 0003; schema
+upgrade giữ nguyên dữ liệu local sau khi backup. Chi tiết và failure evidence:
+[self-development report](factory-self-development.md). Chưa xác định đầy đủ
+lỗi EPERM sau receipt completed ở lượt đầu; đã mở F39a, không ghi lượt đó PASS.
