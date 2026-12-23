@@ -157,6 +157,20 @@ lease/version tách khỏi board CLAIM.
 `factory/storage/assignments.py`, `factory/api/task_actions.py`, test suite.
 **Scope:** M.
 
+#### [x] F08a — Lease có version và điểm chặn kết quả cũ
+
+Giữ attempt làm lệnh giao việc, ghim phiên bản task và actor. Runner ghi lease
+theo generation và slot, chặn kết quả sau expiry, recovery hoặc thay đổi version.
+Kiểm thử tranh chấp thật, expiry trước khi chạy và trong lúc kiểm tra.
+2026-12-23, 72 cases gồm `test_assignments.py`, `test_runs.py`, `test_acp_integration.py`,
+`test_runner_failures.py`, `test_lifecycle.py`, `test_attempt_pages.py` qua trên
+SQLite/MySQL. Cả ba trường hợp lệch lease, version và generation không tạo ref bàn giao.
+
+#### F08b — Bằng chứng lệnh và trạng thái sở hữu
+
+Dùng chung truy vấn với F09. Hiển thị owner, slot và hạn lease ở chi tiết attempt,
+phân biệt yêu cầu hủy với xác nhận kết thúc.
+
 ### [ ] F09 — Command outbox và audit trạng thái
 
 **Mô tả:** Lưu command/outbox cùng transaction assignment; worker claim theo lease,
@@ -622,6 +636,17 @@ phạm vi dữ liệu đã tải. Giữ task/progress behavior hiện có. Brows
 Views/types và browser fixture/test; không đổi runtime ACP.
 **Verification:** TypeScript/build, browser E2E/axe/responsive, review diff.
 **Delivery:** real Codex qua Factory rồi review trước tích hợp.
+
+### [ ] F37c — Cursor cho tasks, runs và events
+
+Giao Codex trên chính Factory, giữ tương thích API cũ. Cần phân trang theo
+created_at/id và cursor ký, giữ scope project/run/filter, không lộ thông tin
+ngoài quyền. Đo lại sau khi thêm index cho các truy vấn này.
+
+### [ ] F37d — Tải dữ liệu theo tab và phân trang UI
+
+Chỉ gọi các truy vấn liên quan, tránh quét lại toàn bộ lịch sử mỗi lần làm mới.
+Đo độ trễ với nhiều operator và xác nhận khi đổi project, run hoặc tab.
 
 ### [ ] F38 — Capacity scheduling nhiều project
 

@@ -9,7 +9,7 @@ from .models import Attempt, Task
 
 
 def recover_attempt(db, settings, attempt_id, reason, confirmed):
-    row = db.get(Attempt, attempt_id)
+    row = db.get(Attempt, attempt_id, with_for_update=True)
     if row is None or row.status != "unknown":
         raise Rejected("Only an unknown attempt can be recovered")
     if not confirmed or len(reason.strip()) < 5:
@@ -28,7 +28,9 @@ def recover_attempt(db, settings, attempt_id, reason, confirmed):
         else:
             raise Rejected("Archived process group is still alive; stop it and inspect before recovery")
     row.status, row.ended_at = "failed", time.time()
+    row.slot, row.lease_until = None, None
     row.error = "Operator reconciled stopped process: " + reason[:2000]
     task = db.get(Task, row.task_id)
-    task.status, task.version = "failed", task.version + 1
+    if task.status == "blocked" and row.request_version in (None, task.version - 3, task.version - 2):
+        task.status, task.version, task.updated_at = "failed", task.version + 1, time.time()
     audit(db, row.project_id, "attempt.recovered", settings.username, {"reason": reason}, row.id)

@@ -115,6 +115,7 @@ class Attempt(Base):
     __table_args__ = (
         UniqueConstraint("task_id", "idempotency_key"),
         UniqueConstraint("project_id", "sync_key", name="uq_attempts_source_sync"),
+        UniqueConstraint("slot", name="uq_attempts_active_slot"),
         # Reverse index scans support created_at DESC, id DESC after the equality prefix.
         Index("ix_attempts_project_created_id", "project_id", "created_at", "id"),
         Index("ix_attempts_project_run_created_id", "project_id", "run_id", "created_at", "id"),
@@ -124,6 +125,11 @@ class Attempt(Base):
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
     run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.id"), index=True)
     idempotency_key: Mapped[str] = mapped_column(String(100))
+    requested_by: Mapped[str | None] = mapped_column(String(120))
+    request_version: Mapped[int | None] = mapped_column(Integer)
+    slot: Mapped[int | None] = mapped_column(Integer)
+    lease_until: Mapped[float | None] = mapped_column(Double)
+    received_at: Mapped[float | None] = mapped_column(Double)
     runtime: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
     generation: Mapped[str | None] = mapped_column(String(100))

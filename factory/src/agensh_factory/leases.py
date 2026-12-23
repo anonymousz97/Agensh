@@ -1,0 +1,106 @@
+"""A receiver can act only on its leased slot, task revision and generation."""
+
+import time
+
+from sqlalchemy import select
+
+from .domain import audit
+from .models import Attempt, Task, identifier
+
+# Leave room for a bounded clone/fetch plus scheduling delay. Running subprocesses
+# renew while being supervised. Expiry never silently recycles a worker slot.
+LEASE_SECONDS = 180
+
+
+class Fenced(Exception):
+    pass
+
+
+def free_slot(db, capacity):
+    occupied = set(db.scalars(select(Attempt.slot).where(Attempt.slot.is_not(None))))
+    return next((slot for slot in range(1, capacity + 1) if slot not in occupied), None)
+
+
+def valid_task(task, row):
+    return (
+        task.project_id == row.project_id
+        and task.status == "running"
+        and row.request_version is not None
+        and task.version == row.request_version + 2
+    )
+
+
+def claim(db, row, slot):
+    task = db.get(Task, row.task_id, with_for_update=True)
+    if row.request_version is None and task.status == "assigned":  # existing queue on upgrade
+        row.request_version = task.version - 1
+    if (
+        task.project_id != row.project_id
+        or task.status != "assigned"
+        or row.request_version != task.version - 1
+    ):
+        row.status, row.error, row.ended_at = "failed", "Queued task revision changed", time.time()
+        audit(db, row.project_id, "attempt.stale", "runner", {"reason": row.error}, row.id)
+        return False
+    now = time.time()
+    row.status, row.generation, row.slot = "running", identifier(), slot
+    row.started_at = row.heartbeat_at = now
+    row.lease_until = now + LEASE_SECONDS
+    task.status, task.version, task.updated_at = "running", task.version + 1, now
+    audit(
+        db,
+        row.project_id,
+        "session.begin",
+        "runner",
+        {
+            "generation": row.generation,
+            "request_version": row.request_version,
+            "slot": slot,
+            "run_id": row.run_id,
+            "task_id": task.id,
+            "command_id": row.id,
+        },
+        row.id,
+    )
+    return True
+
+
+def renew(db, row, generation):
+    now = time.time()
+    if (
+        row.status != "running"
+        or row.generation != generation
+        or not generation
+        or row.slot is None
+        or not row.lease_until
+        or now >= row.lease_until
+        or not valid_task(db.get(Task, row.task_id), row)
+    ):
+        raise Fenced("Assignment version, generation or lease changed")
+    row.heartbeat_at = now
+    row.lease_until = now + LEASE_SECONDS
+
+
+def fence(db, row, reason, phase=None):
+    task = db.get(Task, row.task_id, with_for_update=True)
+    if (
+        valid_task(task, row)
+        or (row.request_version is None and task.status in ("assigned", "running"))
+        or (task.status == "assigned" and row.request_version == task.version - 1)
+    ):
+        task.status, task.version, task.updated_at = "blocked", task.version + 1, time.time()
+    row.status, row.error = "unknown", reason
+    audit(
+        db,
+        row.project_id,
+        "attempt.unknown",
+        "runner",
+        {
+            "reason": reason,
+            "phase": phase,
+            "generation": row.generation,
+            "slot": row.slot,
+            "run_id": row.run_id,
+        },
+        row.id,
+    )

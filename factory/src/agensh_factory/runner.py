@@ -19,16 +19,13 @@ from .db import connect
 from .domain import audit, control
 from .execution import Unconfirmed, cleanup_group, diagnostic, private_json
 from .gitops import git, mirror_path, redact, resolve, workspace
-from .models import Attempt, Control, Project, Run, Task, Usage, identifier
+from .leases import Fenced, claim, fence, free_slot, renew
+from .models import Attempt, Control, Project, Run, Task, Usage
 from .runs import reconcile
 from .telemetry import record
 
 
 class Cancelled(Exception):
-    pass
-
-
-class Fenced(Exception):
     pass
 
 
@@ -40,42 +37,43 @@ class Runner:
         self.pool = ThreadPoolExecutor(max_workers=settings.max_workers)
         self.futures = set()
         self.owners = {}
+        self.generations = {}
 
     def recover(self):
         with self.sessions.begin() as db:
             list(db.scalars(select(Project).order_by(Project.id).with_for_update()))
             for row in db.scalars(select(Attempt).where(Attempt.status == "running")):
-                row.status, row.error = (
-                    "unknown",
-                    "Runner restarted; inspect archived process state before retry",
-                )
-                task = db.get(Task, row.task_id)
-                task.status, task.version = "blocked", task.version + 1
-                audit(db, row.project_id, "attempt.unknown", "runner", {"reason": row.error}, row.id)
+                fence(db, row, "Runner restarted; inspect archived process state before retry")
 
     def tick(self):
         broken = []
         for future in list(self.futures):
             if future.done():
                 attempt_id = self.owners.pop(future, None)
-                if attempt_id and (future.cancelled() or future.exception()):
+                if attempt_id:
+                    # A finished receiver must have made a terminal transition. A
+                    # fenced return can also leave a running assignment behind.
                     broken.append(attempt_id)
+                    self.generations.pop(attempt_id, None)
                 self.futures.remove(future)
         with self.sessions.begin() as db:
             control(db)
             state = db.execute(select(Control).where(Control.id == 1).with_for_update()).scalar_one()
             state.runner_heartbeat = time.time()
             list(db.scalars(select(Project).order_by(Project.id).with_for_update()))
-            for attempt_id in broken:
-                row = db.get(Attempt, attempt_id)
-                if row and row.status == "running":
-                    row.status, row.error = (
-                        "unknown",
-                        "Executor failed before confirming completion; reconcile before retry",
-                    )
-                    task = db.get(Task, row.task_id)
-                    task.status, task.version = "blocked", task.version + 1
-                    audit(db, row.project_id, "attempt.unknown", "runner", {"reason": row.error}, row.id)
+            for row in db.scalars(
+                select(Attempt)
+                .where(
+                    Attempt.status == "running",
+                    or_(Attempt.id.in_(broken), Attempt.lease_until <= time.time()),
+                )
+                .with_for_update()
+            ):
+                expired = row.lease_until is not None and row.lease_until <= time.time()
+                reason = (
+                    "Assignment lease expired" if expired else "Executor failed before confirming completion"
+                )
+                fence(db, row, reason + ". Reconcile before retry")
             reconcile(db, self.settings)
             # Cancellation is effective even while admission is paused.
             for row in db.scalars(
@@ -95,6 +93,9 @@ class Runner:
             if db.scalar(select(Attempt.id).where(Attempt.status == "unknown").limit(1)):
                 return  # An orphan may still consume a slot; fail closed until operator recovery.
             if len(self.futures) >= self.settings.max_workers:
+                return
+            slot = free_slot(db, self.settings.max_workers)
+            if slot is None:
                 return
             busy = aliased(Attempt)
             active = (
@@ -119,16 +120,10 @@ class Runner:
                 .limit(1)
                 .with_for_update()
             )
-            if not queued:
+            if not queued or not claim(db, queued, slot):
                 return
-            queued.status, queued.generation = "running", identifier()
-            queued.started_at = queued.heartbeat_at = time.time()
-            task = db.get(Task, queued.task_id)
-            task.status, task.version = "running", task.version + 1
-            audit(
-                db, queued.project_id, "session.begin", "runner", {"generation": queued.generation}, queued.id
-            )
-            attempt_id = queued.id
+            attempt_id, generation = queued.id, queued.generation
+        self.generations[attempt_id] = generation
         future = self.pool.submit(self.execute, attempt_id)
         self.futures.add(future)
         self.owners[future] = attempt_id
@@ -143,11 +138,17 @@ class Runner:
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        if row.status != "running" or row.generation != generation:
-            raise Fenced("Assignment state or generation changed")
+        renew(db, row, generation)
         return row, run
 
+    def checkpoint(self, attempt_id, generation):
+        with self.sessions.begin() as db:
+            active, _ = self.assignment(db, attempt_id, generation)
+            if active.cancel_requested or self.stopping.is_set():
+                raise Cancelled("Cancellation requested before execution")
+
     def process(self, attempt_id, arguments, directory, name, generation):
+        self.checkpoint(attempt_id, generation)
         logs = self.settings.data / "attempts" / attempt_id
         logs.mkdir(parents=True, exist_ok=True)
         output = logs / f"{name}.log"
@@ -160,6 +161,11 @@ class Runner:
                 stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL,
                 start_new_session=True,
+                env={
+                    key: value
+                    for key, value in os.environ.items()
+                    if not key.startswith(("FACTORY_", "GIT_"))
+                },
             )
             try:
                 private_json(
@@ -174,7 +180,6 @@ class Runner:
                 while process.poll() is None:
                     with self.sessions.begin() as db:
                         row, run = self.assignment(db, attempt_id, generation)
-                        row.heartbeat_at = time.time()
                         if row.runtime == "agensh":
                             from .acp_telemetry import ingest
 
@@ -209,18 +214,16 @@ class Runner:
             record(db, row.project_id, f"codex:{row.id}:missing", {"agent": "codex"}, row.id)
 
     def execute(self, attempt_id):
-        generation = None
+        generation = self.generations.get(attempt_id)
         directory = self.settings.data / "attempts" / attempt_id
         phase = "assignment"
         try:
-            with self.sessions() as db:
-                row = db.get(Attempt, attempt_id)
+            with self.sessions.begin() as db:
+                row, run = self.assignment(db, attempt_id, generation)
                 project = db.get(Project, row.project_id)
                 task = db.get(Task, row.task_id)
-                generation = row.generation
-                run = db.get(Run, row.run_id) if row.run_id else None
-                if row.status != "running" or not generation:
-                    raise Fenced("Attempt is no longer assigned")
+                if row.cancel_requested:
+                    raise Cancelled("Cancelled before assignment receipt")
                 prompt = (
                     f"Task: {task.title}\n\n{task.description}\n\nAcceptance criteria:\n{task.criteria}\n\n"
                     "Read AGENTS.md and applicable repository instructions. Work only in this isolated clone. "
@@ -233,7 +236,19 @@ class Runner:
                 with os.fdopen(
                     os.open(directory / "execution.receipt", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w"
                 ) as receipt:
-                    json.dump({"attempt_id": row.id, "generation": generation, "run_id": row.run_id}, receipt)
+                    json.dump(
+                        {
+                            "attempt_id": row.id,
+                            "command_id": row.id,
+                            "project_id": row.project_id,
+                            "task_id": row.task_id,
+                            "request_version": row.request_version,
+                            "slot": row.slot,
+                            "generation": generation,
+                            "run_id": row.run_id,
+                        },
+                        receipt,
+                    )
                     receipt.flush()
                     os.fsync(receipt.fileno())
             except FileExistsError:
@@ -242,6 +257,7 @@ class Runner:
                 active, _ = self.assignment(db, attempt_id, generation)
                 if active.cancel_requested:
                     raise Cancelled("Cancelled before receiver started")
+                active.received_at = time.time()
                 audit(
                     db,
                     active.project_id,
@@ -313,6 +329,7 @@ class Runner:
                 if code != 0:
                     raise ValueError("Codex failed; private agent.log contains diagnostics")
             phase = "commit"
+            self.checkpoint(attempt_id, generation)
             git(path, "add", "--all")
             if git(path, "status", "--porcelain"):
                 git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
@@ -330,21 +347,22 @@ class Runner:
                     }
                 )
             phase = "verify"
+            self.checkpoint(attempt_id, generation)
             if git(path, "status", "--porcelain") or resolve(path, "HEAD") != head:
                 raise ValueError("Acceptance command changed the revision or checkout; evidence invalid")
             phase = "publish"
-            git(
-                path,
-                "push",
-                str(mirror_path(self.settings, project)),
-                f"{head}:refs/heads/{branch}",
-                timeout=60,
-            )
             with self.sessions.begin() as db:
                 active, _ = self.assignment(db, attempt_id, generation)
-                active.head_sha, active.checks = head, checks
                 if active.cancel_requested:
                     raise Cancelled("Cancelled before delivery")
+                git(
+                    path,
+                    "push",
+                    str(mirror_path(self.settings, project)),
+                    f"{head}:refs/heads/{branch}",
+                    timeout=60,
+                )
+                active.head_sha, active.checks = head, checks
                 if not checks or any(check["exit_code"] != 0 for check in checks):
                     active.error = "Acceptance checks failed or missing"
                 result = "review" if checks and all(c["exit_code"] == 0 for c in checks) else "failed"
@@ -372,21 +390,12 @@ class Runner:
                 )
                 active.error = f"{phase}: {message}"
                 if isinstance(error, Unconfirmed):
-                    active.status = "unknown"
-                    task = db.get(Task, active.task_id)
-                    task.status, task.version, task.updated_at = "blocked", task.version + 1, time.time()
-                    audit(
-                        db,
-                        active.project_id,
-                        "attempt.unknown",
-                        "runner",
-                        {"phase": phase, "reason": active.error},
-                        active.id,
-                    )
+                    fence(db, active, active.error, phase)
                 else:
                     self.finish(db, active, "cancelled" if isinstance(error, Cancelled) else "failed")
 
     def finish(self, db, row, result):
+        row.slot, row.lease_until = None, None
         row.status, row.ended_at, row.heartbeat_at = result, time.time(), time.time()
         task = db.get(Task, row.task_id)
         task.status, task.version, task.updated_at = result, task.version + 1, time.time()

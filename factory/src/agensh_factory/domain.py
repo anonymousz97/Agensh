@@ -54,6 +54,8 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
     if previous:
         if previous.runtime != runtime or previous.run_id != run_id:
             raise Rejected("Idempotency key already used for a different runtime")
+        if previous.request_version not in (None, version) or previous.requested_by not in (None, actor):
+            raise Rejected("Idempotency key already used by another actor or task revision")
         return previous
     if task.version != version or task.status not in ("backlog", "ready", "failed", "cancelled"):
         raise Rejected("Task changed or already has an active/delivered attempt; refresh first")
@@ -85,11 +87,30 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
     if changed.rowcount != 1:
         raise Rejected("Concurrent assignment; refresh task")
     attempt = Attempt(
-        project_id=project_id, run_id=run_id, task_id=task_id, runtime=runtime, idempotency_key=key
+        project_id=project_id,
+        run_id=run_id,
+        task_id=task_id,
+        runtime=runtime,
+        idempotency_key=key,
+        requested_by=actor,
+        request_version=version,
     )
     db.add(attempt)
     db.flush()
-    audit(db, project_id, "attempt.queued", actor, {"task_id": task_id, "runtime": runtime}, attempt.id)
+    audit(
+        db,
+        project_id,
+        "attempt.queued",
+        actor,
+        {
+            "task_id": task_id,
+            "runtime": runtime,
+            "run_id": run_id,
+            "version": version,
+            "command_id": attempt.id,
+        },
+        attempt.id,
+    )
     return attempt
 
 
