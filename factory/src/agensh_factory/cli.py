@@ -17,6 +17,9 @@ def main():
     init = sub.add_parser("init")
     init.add_argument("--username", default="operator")
     sub.add_parser("migrate")
+    for name in ("backup", "verify-backup"):
+        archive = sub.add_parser(name)
+        archive.add_argument("directory", type=Path)
     sub.add_parser("index-checkouts", help="Refresh finished worker checkout observations on the runner host")
     sub.add_parser("index-evidence", help="Index redacted check excerpts for completed historical attempts")
     archived = sub.add_parser(
@@ -66,6 +69,16 @@ def main():
     ledger.add_argument("--generation")
     ledger.add_argument("--snapshot", type=Path, help="Optional server-saved /usage JSON for reconciliation")
     args = parser.parse_args()
+    if args.action == "verify-backup":
+        from .backup import verify
+        from .domain import Rejected
+
+        try:
+            summary = verify(args.directory)
+        except Rejected as error:
+            parser.error(str(error))
+        print("Verified", summary["id"], "schema", summary["schema"], "projects", len(summary["projects"]))
+        return
     if args.action == "init":
         password = os.environ.get("FACTORY_INIT_PASSWORD") or getpass.getpass(
             "Operator password (12+ characters): "
@@ -95,6 +108,15 @@ def main():
 def perform(parser, args, settings):
     if args.action == "migrate":
         migrate(settings.database_url)
+    elif args.action == "backup":
+        from .backup import backup
+
+        engine, sessions = connect(settings.database_url)
+        try:
+            summary = backup(settings, sessions, args.directory)
+        finally:
+            engine.dispose()
+        print("Backup complete", summary["id"], "projects", len(summary["projects"]))
     elif args.action == "index-checkouts":
         from .worktrees import refresh
 

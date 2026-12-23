@@ -1431,12 +1431,16 @@ hoặc nâng cấp trong lúc tiến trình bảo trì khác đang thay dữ li�
 qua trên SQLite/MySQL. Khóa từ chối khởi động song song và ngăn CLI ghi
 khi restore đang chờ. Build và 5 kịch bản UI qua, gồm chế độ chỉ đọc.
 
-#### [ ] F40b — Bản sao có thể chuyển máy
+#### [x] F40b — Bản sao có thể chuyển máy
 
 Xuất hàng DB theo bảng, kèm Git bundles đầy đủ, kích thước và SHA-256.
 Giữ mapping, bằng chứng đã lọc và giá. Loại bỏ browser session, mật khẩu,
 credentials, raw trajectory, đường dẫn worker và dữ liệu tạm. Phát hiện
 archive thiếu, bị sửa hoặc không cùng schema.
+
+2026-12-23, 12 cases hai DB qua. Clone bundle vào mirror mới giữ SHA.
+Không có mật khẩu hay phiên đăng nhập trong dump. Kiểm tra mode file,
+symlink, path traversal, sửa JSONL, cắt bundle, sai schema, tránh ghi đè.
 
 #### [ ] F40c — Restore và đối soát
 
