@@ -72,6 +72,10 @@ def test_poll_by_attempt_ids_and_selected_run_cannot_cross_scope(client, project
 def test_history_uses_scope_indexes(client):
     with client.app.state.sessions() as db:
         schema = inspect(db.get_bind())
+        assert any(
+            i["column_names"] == ["project_id", "kind", "created_at", "id"]
+            for i in schema.get_indexes("events")
+        )
         for model in (Task, Run, Event):
             assert any(
                 i["column_names"] == ["project_id", "created_at", "id"]

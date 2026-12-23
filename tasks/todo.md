@@ -833,7 +833,7 @@ qua kết quả đã xác nhận. Phân quyền và truy vấn theo trang.
 cũ. Xác nhận lại sau khi nhánh đổi, chặn owner không hợp lệ và retry lặp
 trên nhánh thay thế không chứa commit gốc.
 
-#### [ ] F28b — Tranh chấp quyền nhận việc
+#### [x] F28b — Tranh chấp quyền nhận việc
 
 Ghi audit khi có hai lệnh khác nhau cùng nhận một task. Tách khỏi kết quả
 merge-tree. Chỉ ra lệnh đang sở hữu task và trạng thái hiện tại.
@@ -847,9 +847,12 @@ khóa thô hay sinh hai event khi gửi lại. Phân trang theo dự án.
 task. Một attempt, một collision audit dù gửi lại lệnh của cả hai phía.
 Khi hủy thành công, lịch sử giữ bằng chứng và đánh dấu không còn giữ task.
 
-##### [ ] F28b2 — Index và bộ lọc
+##### [x] F28b2 — Index và bộ lọc
 
 Index timeline theo loại sự kiện. Kiểm tra query plan khi đo F37.
+
+2026-12-23, 28 cases về lịch sử, scope và collision qua hai DB với
+index timeline mới 0019.
 
 #### [ ] F28c — Giao diện xử lý
 

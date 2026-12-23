@@ -259,6 +259,7 @@ class Event(Base):
         UniqueConstraint("project_id", "source_key"),
         Index("ix_events_attempt_timeline", "attempt_id", "created_at", "id"),
         Index("ix_events_project_created_id", "project_id", "created_at", "id"),
+        Index("ix_events_project_kind_created", "project_id", "kind", "created_at", "id"),
     )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
