@@ -24,6 +24,7 @@ from typing import Any
 
 from ..infra.config import SkillConfig
 from ..infra.context import SkillContext
+from .revision_gate import approvals
 
 REVIEW_CHECK = 'agensh/review'
 # How many of a PR's files are read (50 to a page). A PR that changes this many or more is not checked against
@@ -55,7 +56,7 @@ def _listed(paths):
     return ', '.join(paths[:3]) + (' …' if len(paths) > 3 else '')
 
 
-def review_status(files, reviews, author, patterns, protected=(), owner=''):
+def review_status(files, reviews, author, patterns, protected=(), owner='', *, head=None, reviewers=None):
     """The agensh/review status for a PR: (state, description)."""
     latest = {}
     for review in sorted(reviews or [], key=lambda r: (r.get('submitted_at') or '', r.get('id', 0))):
@@ -64,6 +65,8 @@ def review_status(files, reviews, author, patterns, protected=(), owner=''):
             latest[login] = review
     approvers = sorted(login for login, review in latest.items()
                        if review['state'] == 'APPROVED' and not review.get('stale') and not review.get('dismissed'))
+    if head is not None or reviewers is not None:
+        approvers = sorted(approvals(reviews, author, head, reviewers))
     guarded = [f for f in files if matches_any(f, protected)]
     if guarded:
         if not owner:

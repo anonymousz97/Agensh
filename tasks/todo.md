@@ -476,6 +476,16 @@ skill validation và render-diff khi thay workflow/prompt.
 gate test suite, acceptance fixture.
 **Scope:** M.
 
+#### [x] F19a — Gate bắt buộc theo SHA
+
+Cùng F20a, bổ sung chế độ strict cho helper cũ. Unknown, pending, thiếu
+command, sai SHA và approval không còn hiệu lực đều không đủ bằng chứng.
+
+#### [ ] F19b — CI độc lập
+
+Kiểm tra base và head trong các container dùng một lần, không có mạng hoặc
+socket Docker. Mỗi kết quả gắn command, SHA, nguồn và trạng thái thực thi.
+
 ### [ ] F20 — Review theo revision và reviewer authority
 
 **Mô tả:** Ràng buộc review với revision, protected paths và danh tính được phép;
@@ -487,6 +497,20 @@ review không đủ điều kiện; bootstrap settings tương thích với fact
 **Files dự kiến:** `skills/library/peer_review.py`, bootstrap protection config,
 factory review adapter, unit test, Gitea integration test.
 **Scope:** M.
+
+#### [x] F20a — Ràng buộc reviewer
+
+Tách reviewer có quyền khỏi tác giả và người yêu cầu. Lọc đúng commit,
+stale/dismissed và protected paths. Giữ hành vi mặc định cho pack cũ.
+
+2026-12-23, strict_policy và factory_policy qua, gồm các probe từ
+source assessment và tương thích legacy. Bốn pack hợp lệ, render so với
+1d454dc chỉ thêm stacks/software_factory, exit 3 đã kiểm tra diff.
+
+#### [ ] F20b — Gitea branch protection
+
+Cấu hình PR, check contexts và tài khoản reviewer. Đo stale khi push mới,
+kiểm tra head_commit_id và fast-forward-only trên Gitea hiện có.
 
 ### [ ] F21 — Delivery reconciliation và nghiệm thu
 
@@ -500,6 +524,20 @@ và head thay đổi giữa đọc check và accept.
 **Files dự kiến:** delivery migration, domain acceptance, Gitea delivery adapter,
 accept API, test suite.
 **Scope:** M.
+
+#### [ ] F21a — Projection và giao nhận
+
+Tạo issue và PR ở forge của run, kiểm chứng trạng thái check của hai SHA,
+liên kết attempt với revision và lưu trạng thái delivery qua restart.
+
+#### [ ] F21b — Quyền duyệt và API
+
+Yêu cầu duyệt gắn actor, lý do, revision và ticket tích hợp. Giữ đường
+nghiệm thu mirror cho dự án local. Kiểm tra quyền khi thực thi.
+
+#### [ ] F21c — UI nghiệm thu
+
+Chọn run Gitea, hiển thị PR, checks, quyền duyệt, hàng đợi và kết quả tích hợp.
 
 ### Checkpoint C07 — F19–F21
 
@@ -646,6 +684,15 @@ E2E hai branch phụ thuộc cùng base.
 **Files dự kiến:** queue migration/repository, integration worker, merge adapter,
 integration command API, test suite.
 **Scope:** M.
+
+#### [ ] F30a — Tích hợp và khôi phục
+
+Mỗi dự án chỉ có một lần tích hợp. Khóa trước khi duyệt, kiểm tra lại trước
+khi merge, đối soát trạng thái Gitea và Git mirror khi mất acknowledgement.
+
+#### [ ] F30b — Đồng bộ upstream có PR
+
+Áp dụng cùng luồng trên cho branch đồng bộ, từ chối source trôi revision.
 
 ### Checkpoint C10 — M4
 
