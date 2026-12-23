@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := test
-.PHONY: setup test check web e2e acceptance compose-smoke live live-browser
+.PHONY: setup test check web e2e package-check acceptance compose-smoke live live-browser
 
 setup:
 	uv sync --locked
@@ -21,6 +21,9 @@ web:
 e2e: web
 	npm --prefix web run test:e2e
 
+package-check:
+	uv run --locked python tests/check_package.py
+
 # Requires a disposable factory_test database, local images and Chromium.
 acceptance: export FACTORY_TEST_GITEA = 1
 acceptance: export FACTORY_LIVE_CODEX = 0
@@ -28,6 +31,7 @@ acceptance: export FACTORY_TEST_DEPLOY = 0
 acceptance:
 	@test -n "$$FACTORY_TEST_MYSQL_URL" || { echo "Set FACTORY_TEST_MYSQL_URL to a disposable MySQL factory_test database" >&2; exit 2; }
 	$(MAKE) check test e2e
+	$(MAKE) package-check
 
 # Only on a trusted host. Starts two privileged nested Docker daemons.
 compose-smoke:

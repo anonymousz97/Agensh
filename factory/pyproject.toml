@@ -19,6 +19,23 @@ factory = "agensh_factory.cli:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# The repository ignore file lives above this package. Select release inputs
+# explicitly so local Playwright traces and built assets cannot enter sdists.
+[tool.hatch.build.targets.sdist]
+include = [
+  "/Makefile", "/README.md", "/dev.sh", "/uv.lock",
+  "/src/agensh_factory/**/*.py", "/src/agensh_factory/migrations/script.py.mako",
+  "/deploy/Dockerfile", "/deploy/Dockerfile.dockerignore", "/deploy/compose.yml",
+  "/deploy/env.example", "/deploy/stack.sh", "/deploy/worker_profile.py",
+  "/tests/*.py", "/web/index.html", "/web/package.json", "/web/package-lock.json",
+  "/web/tsconfig.json", "/web/*.config.ts", "/web/e2e/*.ts",
+  "/web/src/*.ts", "/web/src/*.tsx", "/web/src/*.css",
+]
+
+[tool.hatch.build.targets.wheel]
+sources = ["src"]
+include = ["/src/agensh_factory/**/*.py", "/src/agensh_factory/migrations/script.py.mako"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
