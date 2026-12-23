@@ -1,14 +1,15 @@
 # Implementation plan: SWE-Agent-Factory
 
-Ngày lập: 2026-12-23. Trạng thái: đang triển khai; đã có local release 0.1.
-Xem [implementation status](../docs/factory-implementation.md) và
-[contracts thực tế](../docs/factory-contracts.md); chưa hoàn tất các milestone đầy đủ.
-Source nền đã đánh giá: `b1b4a11e67d5dae759240b56c2babbbbf1344f73`.
+Ngày lập 23 tháng 12 năm 2026, dựa trên source
+`b1b4a11e67d5dae759240b56c2babbbbf1344f73`.
+Các mục 1–5 và 8 ghi thiết kế cùng rủi ro ban đầu. Mục 6, 7 và 9 mô tả
+bản 0.3 đã triển khai. Xem [kiến trúc](../docs/factory-implementation.md),
+[hợp đồng](../docs/factory-contracts.md) và
+[kết quả nghiệm thu](../docs/factory-release.md).
 
-Nguồn yêu cầu: [AGENTS.md](../AGENTS.md), [định hướng sản phẩm](../docs/swe-agent-factory.md),
-[đánh giá source](../docs/source-assessment.md). Backlog thực thi duy nhất:
-[tasks/todo.md](todo.md). Tài liệu này cụ thể hóa thứ tự triển khai thay cho các
-mốc khái quát trong tài liệu định hướng.
+Yêu cầu lấy từ [AGENTS.md](../AGENTS.md), [định hướng sản phẩm](../docs/swe-agent-factory.md)
+và [đánh giá source ban đầu](../docs/source-assessment.md).
+Theo dõi các ticket và checkpoint trong [backlog](todo.md).
 
 ## 1. Đầu ra sản phẩm
 
@@ -209,51 +210,45 @@ event/correlation contracts và giữ migrations tuần tự. Backlog ghi depend
 chính xác. Không gộp nhiều ticket thành một lần thay đổi lớn. Ưu tiên chạy và
 review mỗi 2–3 ticket, không chờ hết milestone mới kiểm chứng.
 
-## 6. Cấu trúc dự kiến
+## 6. Cấu trúc đã triển khai
 
 ```text
 factory/
-  api/             # HTTP endpoints, auth, query contracts
-  domain/          # task/run transitions, assignment, acceptance
-  storage/         # repositories, transaction boundaries, migrations
-  runner/          # commands, lifecycle, dispatch, reconciliation
-  adapters/        # Gitea, board, ACP, usage, Docker capabilities
-  collectors/      # event ingestion, indexing, freshness
-  integration/     # isolated Git checks and merge queue
-  web/             # React app
-  tests/           # behavioral, adapter and stack tests
-  deploy/          # Compose, service config, example env without secrets
+  src/agensh_factory/  # API, nghiệp vụ, worker, adapters, Alembic
+  web/                 # React, TypeScript, Playwright
+  tests/               # pytest, tích hợp, hiệu năng, live smoke
+  deploy/              # Compose, Dockerfile, CLI vận hành
 tasks/software_factory/
-  skill_pack.py    # factory-aware assignment and delivery policies
-  compose_profile.py
+  assignment.py        # Prompt và định danh assignment
+  skill_pack.py        # Policy khi chạy Factory
+  compose_profile.py   # Cấu hình Gitea theo run
+skills/library/revision_gate.py
 ```
 
-Các thư mục chỉ tạo khi ticket cần. Reuse helper từ example sau khi tách phần
-trung lập; không copy nguyên file hơn nghìn dòng vào runner. Source benchmark
-được giữ behavior mặc định; strict factory policy bật bằng cấu hình riêng và
-có regression test cho chế độ cũ.
+Chia module theo chức năng trong một gói Python để API và worker dùng chung
+hợp đồng giao dịch. Cấu hình nghiêm ngặt dành cho Factory được bật riêng.
+Đo regression benchmark bằng render diff và kiểm tra skill pack.
 
 ## 7. Kiểm chứng và tiêu chuẩn hoàn tất
 
-Command dự kiến sau scaffold, chưa phải command hiện có:
+Chạy từ root theo [hướng dẫn kiểm tra](../factory/README.md#kiểm-tra).
 
-- `python3 -m unittest discover -s factory/tests -p 'test_*.py'`: business/adapter
-  tests không dùng token. HTTP tests sử dụng test client của dependency đã pin.
-- `npm --prefix factory/web run build`, `npm --prefix factory/web run typecheck`.
-- `npm --prefix factory/web run test:e2e`: UI workflows với fixture server riêng.
-- `python3 -m factory.tests.stack_smoke`: stack fake harness không dùng model.
-- `python3 -m factory.tests.live_smoke`: opt-in một task thật với cap thời gian/
-  token, ghi model/harness/image/ref và kết quả, không chứa secret.
+- `make -C factory setup check test` cài dependency từ lock, lint, kiểm tra
+  định dạng và chạy pytest. Giới hạn collection trong `factory/tests`.
+- `make -C factory e2e` kiểm tra kiểu, build và mở trình duyệt trên deployment tạm.
+- `make -C factory acceptance` cần MySQL thử nghiệm, Docker, image Gitea,
+  Python CI và Chromium. Bao gồm SQLite, MySQL và browser. Không gọi model.
+- `make -C factory compose-smoke` thử toàn cụm trên máy riêng. Cần quyền
+  chạy hai daemon Docker đặc quyền.
+- `make -C factory live` chạy các ca Codex qua API. Dùng thêm
+  `make -C factory live-browser` để giao việc và duyệt PR bằng hai tài khoản
+  trên Chromium. Cả hai lệnh cần Codex đã đăng nhập và dùng quota thật.
 
-Mỗi ticket có test phù hợp với rủi ro. Không cần test mirror cho đổi CSS đơn
-giản. Dùng MySQL integration test cho locking/transactions, không lấy in-memory
-test làm bằng chứng concurrency DB. Fake harness test crash trước/sau receipt
-và provider unavailable. UI kiểm tra 320/768/1024/1440px và keyboard.
-
-Giữ các kiểm tra hiện có: ba skill packs, router build khi đổi router, Python/
-shell compatibility và render-diff khi thay prompt/profile/Compose. Bổ sung CI
-cho factory từng slice. Ticket chỉ được đánh dấu xong khi có diff review, command
-verification và evidence; fixture success không thay thế live integration.
+Kiểm tra bốn skill pack, mini-router, tương thích Python và shell, render
+diff khi thay profile, prompt hoặc Compose. Kiểm tra quyền và concurrency
+trên hai DB. Dùng fault injection để kiểm tra các lỗi khó tạo theo yêu cầu.
+Đối chiếu riêng các lượt gọi model thật. UI được kiểm tra bằng bàn phím,
+axe và bốn độ rộng 320, 768, 1024, 1440px.
 
 Kịch bản nghiệm thu toàn sản phẩm:
 
@@ -286,15 +281,17 @@ Kịch bản nghiệm thu toàn sản phẩm:
 | CI của dự án có quyền quá rộng | CI daemon riêng, API không có socket; không hứa isolation multi-tenant đối nghịch |
 | Scale collectors và Git checks | Poll có giới hạn/jitter, incremental fetch, queues và load test có cấu hình máy |
 
-## 9. Bắt đầu code
+## 9. Phạm vi bản 0.3
 
-Đợt đầu: F01–F06, bàn giao API/project persistence, auth và shell sáu tab; mọi
-tab chưa nối phải ghi rõ unavailable. Đợt sau làm F07–F18 để giao được một
-attempt thật. Hoàn tất F19–F24 để chứng minh vòng sản xuất có nghiệm thu trước
-khi tăng số agent.
+Sáu tab dùng API và dữ liệu thật. Nền vận hành là một host, một dịch vụ
+worker nhiều slot, project có phân quyền. Runtime gồm baseline, Codex qua
+Agensh ACP và Codex trực tiếp. Điều phối dùng hàng đợi bền vững trong DB
+và biên nhận của worker. Bản này không tự dựng cụm Mattermost, board và
+mini-router cho từng project. Chế độ PR dùng Gitea riêng với kiểm tra
+cô lập và quyết định độc lập. Local dùng mirror riêng và review theo SHA.
 
-Không ước lượng lịch cố định khi chưa làm preflight và slice đầu. Sau F06 và
-F18, dùng khối lượng thực tế để dự báo phần còn lại. Các quyết định cần kiểm tra
-ở F01/F11: nguồn image, host runtime, harness/model đầu tiên, auth mode và
-acceptance commands của repository dùng smoke. Đây là cấu hình triển khai,
-không cản trở việc hoàn thành kế hoạch hiện tại.
+Các điểm cần xem trước khi triển khai là quyền của Docker-in-Docker, giới
+hạn của môi trường CI offline, ngưỡng token mềm và trách nhiệm đồng bộ
+nguồn. Đối chiếu từng tình huống ở mục 7 trong
+[báo cáo bản 0.3](../docs/factory-release.md) và xem
+[runbook](../docs/factory-operations.md) để nâng cấp hoặc phục hồi.

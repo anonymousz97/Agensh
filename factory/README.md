@@ -1,89 +1,120 @@
-# SWE-Agent-Factory 0.2
+# SWE-Agent-Factory 0.3
 
-Control plane cục bộ cho repository tin cậy: giao task, chạy acceptance/Codex
-trong clone riêng, review revision và tích hợp vào mirror của Factory. Có đủ
-sáu màn hình Giao việc, Tiến độ, Git tree, Sessions, Token burn và Conflicts.
+Quản lý công việc của nhiều dự án, giao cho Codex qua Agensh ACP hoặc
+`codex exec`, kiểm tra thay đổi và nghiệm thu theo đúng commit. Kết quả
+nằm trong mirror riêng của Factory. Người vận hành quyết định khi nào đưa
+mã đã duyệt về repository nguồn.
 
-Bản local này triển khai từng phần của [kế hoạch](../tasks/plan.md). Đã nối
-Codex thật qua ACP của Agensh; chưa điều phối toàn bộ stack Gitea/Mattermost/
-Docker và chưa hoàn thành toàn bộ 42 ticket.
-Phạm vi đã chạy và phần còn lại: [implementation report](../docs/factory-implementation.md).
+| Nhu cầu | Điểm bắt đầu |
+| --- | --- |
+| Thử trên máy cá nhân | [Chạy cục bộ](#chạy-cục-bộ) với SQLite và một worker |
+| Vận hành nhóm | [Compose, MySQL, phân quyền và nâng cấp](../docs/factory-operations.md) |
+| Xem quy tắc nghiệm thu | [PR, CI và review độc lập](../docs/factory-delivery.md) |
+| Xử lý phiên gián đoạn | [Recovery](../docs/factory-recovery.md) |
+| Di chuyển hoặc dọn dữ liệu | [Backup, restore và retention](../docs/factory-backup.md) |
+| Xem kết quả chạy thật | [Nghiệm thu và giới hạn](../docs/factory-release.md) |
 
-## Chạy từ repository root
+## Chạy cục bộ
 
-Cần Python >=3.11, uv, Git >=2.38 và Node >=22.12. Codex CLI là tùy chọn; phải
-cài và đăng nhập trên máy chạy worker nếu muốn giao task cho model. Không cần
-model key để chạy acceptance baseline hoặc các test fixture.
+Dùng macOS hoặc Linux với Python 3.11+, uv, Git 2.38+, Node 22.12+ và
+npm. Các lệnh trong tài liệu này chạy từ thư mục gốc Agensh. Chỉ dùng
+repository và lệnh kiểm tra tin cậy. Lệnh kiểm tra local có quyền của
+tài khoản chạy worker. Mỗi attempt dùng một clone riêng.
 
 ```bash
-uv sync --project factory --locked
-npm ci --prefix factory/web
-npm run build --prefix factory/web
-
-# Tạo operator; nhập password tại terminal, không đưa password vào Git.
-uv run --project factory factory init
-uv run --project factory factory migrate
-
-# Terminal thứ nhất
-uv run --project factory factory serve
-
-# Terminal thứ hai
-uv run --project factory factory worker
+bash factory/dev.sh
 ```
 
-Mở <http://127.0.0.1:8787>. Hoặc dùng `bash factory/dev.sh` để build và chạy cả
-API/worker. CLI mặc định bind loopback. Khi cấu hình reverse proxy cho truy cập
-từ xa, bật TLS và `FACTORY_SECURE_COOKIE=1`; bản này chỉ có một operator owner,
-không cung cấp phân quyền nhiều người dùng theo project.
+Lần đầu, đặt mật khẩu theo yêu cầu trên terminal. Mở
+[Factory trên localhost](http://127.0.0.1:8787) và đăng nhập bằng
+`operator`. Nếu muốn chạy tách API và worker, dùng các lệnh sau thay cho
+`dev.sh`. Chạy `init` đúng một lần trên thư mục mới. Dừng cả hai tiến trình
+trước khi migrate một bản cài cũ.
 
-Trong phiên triển khai đầu tiên, operator đã được tạo với password ngẫu nhiên.
-Credential nằm ở `out/factory/operator-login.txt`, permission 0600. File này là
-dữ liệu cục bộ bị Git ignore, không phải tài khoản mặc định của source code.
+```bash
+make -C factory setup web
+uv run --project factory --locked factory init
+uv run --project factory --locked factory migrate
 
-## Luồng sử dụng
+# Terminal 1
+uv run --project factory --locked factory serve
 
-1. **Kết nối dự án:** chọn root repository dưới thư mục server cho phép, base
-   branch và acceptance commands dạng JSON argv. Factory tạo bare mirror riêng,
-   không sửa `.git`, branch hay working tree của repository nguồn.
-2. **Tạo task:** nhập mục tiêu, acceptance criteria, priority và dependencies.
-   Task có dependency chưa nghiệm thu không được dispatch.
-3. **Tạo Project Run:** chọn `Agensh ACP / Codex` (mặc định), model hoặc native
-   default, số worker, timeout, thời hạn và soft token cap. Acceptance commands
-   được snapshot. Bấm Start và chờ runner xác nhận preflight. Chọn run này khi
-   giao task; session/usage/progress được lọc theo run. Task/Git vẫn theo project.
-   `Kiểm tra baseline` chỉ dùng cho runtime checks. Codex exec trực tiếp vẫn có
-   sẵn; API chỉ xếp hàng, worker riêng mới thực thi.
-4. **Review:** mở attempt, xem SHA/checks/diff. Nghiệm thu hoặc yêu cầu sửa có
-   lý do; mỗi lần retry tạo attempt/generation mới. `turn.end` không tự tạo done.
-5. **Tích hợp:** nghiệm thu chỉ fast-forward base branch trong mirror khi head,
-   base và acceptance evidence còn hợp lệ. Không tự push upstream hay mở PR.
-6. **Theo dõi:** Sessions tải từng trang 50 attempt bằng cursor, có nút tải thêm,
-   lỗi/retry và chỉ số theo các dòng đã tải. Polling/refresh giữ lịch sử đã mở;
-   đổi project/run sẽ reset đúng scope. Xem thêm event timeline, Git graph,
-   usage và merge check. Khi không có usage, UI hiển thị unavailable thay vì zero.
+# Terminal 2
+uv run --project factory --locked factory worker
+```
 
-Acceptance commands được chạy trực tiếp bằng argv, không qua shell. Ví dụ:
+Kiểm tra `/readyz` và trạng thái worker trên thanh điều hướng. Để giao cho
+model, cài và đăng nhập Codex trên máy chạy worker rồi kiểm tra bằng
+`codex login status`. Worker kiểm tra định kỳ, có thể mất một phút để giao
+diện cập nhật. Chọn **Kiểm tra baseline** để thử các lệnh nghiệm thu mà
+không gọi model. Dùng Ctrl+C trong từng terminal để dừng. Với dịch vụ cho
+nhóm, xem [hướng dẫn Compose](../docs/factory-operations.md) trước khi mở
+quyền truy cập. Cấu hình TLS và `FACTORY_SECURE_COOKIE=1` khi dùng HTTPS.
+
+## Giao một công việc
+
+1. Chọn **Kết nối dự án**, nhập đường dẫn repository, nhánh cơ sở có commit
+   và danh sách lệnh nghiệm thu. Dùng đường dẫn dưới `FACTORY_REPOSITORY_ROOT`
+   hoặc [nguồn Git đã đăng ký](#nguồn-git-đã-đăng-ký). Chọn yêu cầu PR nếu
+   tất cả thay đổi phải qua Gitea. Chính sách này cần Docker và owner thứ hai.
+2. Trong **Giao việc**, tạo task có tiêu chí kiểm chứng, độ ưu tiên và
+   dependencies. Tạo Project Run, chọn runtime, kiểu bàn giao, số worker,
+   ngân sách và thời hạn. Kiểm tra preflight rồi Start. Chờ worker xác nhận
+   running. Chọn run khi giao task. Việc phụ thuộc chỉ được giao khi kết quả
+   trước đã nghiệm thu. Cũng có thể giao Codex trực tiếp bên ngoài run cho
+   dự án local.
+3. Trong **Sessions**, mở lượt thực thi để xem slot, generation, thread,
+   turn và trạng thái lệnh. **Token burn** hiển thị dữ liệu đã đo, phần còn
+   thiếu, tốc độ, ngân sách và tiền ước tính khi có đơn giá. Chọn đúng
+   project và run trước khi so sánh.
+4. Mở **Tiến độ** để duyệt kết quả, đọc diff, kiểm tra từng lệnh và SHA.
+   Nếu cần sửa, từ chối có lý do rồi tạo attempt mới. Với PR, owner khác
+   người giao việc xác nhận. Worker kiểm tra lại CI, quyền và revision
+   trước khi merge. Task chỉ tính vào tiến độ hoàn tất khi đã nghiệm thu.
+5. Trong **Git tree**, mở lịch sử và checkout theo worker. Đồng bộ commit
+   mới từ nguồn qua lệnh kiểm tra và review. **Conflicts** cho phép thử
+   merge theo SHA, phân công người xử lý và kiểm tra lại sau khi sửa.
+   Việc chạm cùng file chỉ là dấu hiệu cần xem xét.
+
+Mỗi lệnh là mảng đối số. Ví dụ dành cho repository có thư mục `tests`
+chạy được bằng Python chuẩn.
 
 ```json
-[["python3", "-m", "compileall", "-q", "libs/contracts/src"]]
+[["python3", "-m", "unittest", "discover", "-s", "tests"]]
 ```
 
-Commands chạy với quyền của operator trên local host. Clone riêng bảo vệ
-checkout nguồn khỏi thao tác Git thông thường; nó không phải sandbox bảo mật
-cho mã không tin cậy. Codex dùng native `workspace-write`, không bật subagents, giữ
-model mặc định nếu không chọn override. ACP dùng native Codex auth/config trên
-worker host; Codex exec trực tiếp dùng `--ignore-user-config`. Factory tái sử
-dụng AcpClient, EventTap và Codex ACP adapter của Agensh bằng profile riêng;
-profile benchmark mặc định được giữ nguyên.
+Chế độ local chạy lệnh trực tiếp bằng argv. Chế độ PR kiểm tra cả base và
+head trong container Python 3.13 không có mạng, không khởi tạo submodule.
+Xem [bàn giao](../docs/factory-delivery.md) trước khi chọn lệnh cần thư viện
+ngoài. Run giữ bản chụp cấu hình lúc tạo. Tạo run mới khi thay policy.
 
-Nút **Cấu hình** cho phép đổi global soft token cap và acceptance commands.
-Không đổi acceptance policy khi project có attempt queued/running/review/unknown.
-Run có Start/Pause/Resume/Stop và durable command receipts. Pause ngừng cấp
-việc mới, chờ attempt đang chạy kết thúc mới xác nhận paused; Stop hủy việc
-đang chờ/chạy, trạng thái unknown phải được đối soát trước khi xác nhận stopped.
-Thời hạn tính từ lần start đầu, bao gồm lúc pause. Global pause cũng chỉ ngừng
-admission; hủy từng attempt để dừng process group của lượt đó. Native tool tự detach process nằm ngoài bảo đảm của
-local runner; dùng container isolation trước khi hỗ trợ repository không tin cậy.
+## Tài khoản và phạm vi
+
+```bash
+uv run --project factory --locked factory add-user reviewer
+```
+
+Owner cấp vai trò trong từng project. Viewer xem dữ liệu đã phân quyền.
+Operator tạo task, điều khiển run và giao việc. Owner cấu hình quyền, lệnh
+kiểm tra, hạn mức và duyệt thay đổi. Tài khoản khởi tạo quản lý toàn hệ thống.
+Lệnh `reset-password USERNAME` thu hồi các phiên cũ. Dừng API và worker
+trước khi đặt lại mật khẩu tài khoản khởi tạo.
+
+## Nguồn Git đã đăng ký
+
+Quản trị viên đặt `sources.json` trong `FACTORY_DATA`. Mỗi URL HTTPS
+không chứa thông tin đăng nhập chỉ xuất hiện một lần. Ví dụ sau đăng ký
+một nguồn riêng.
+
+```json
+{"team":{"url":"https://git.example.org/team/app.git","credential":"team-reader"}}
+```
+
+Tạo `secrets/team-reader.json` dưới cùng thư mục dữ liệu với đúng hai
+trường chuỗi `username` và `password`. Dùng thư mục 0700, tệp thường
+0600 và tài khoản chỉ đọc. Bỏ trường `credential` với nguồn công khai.
+Dùng HTTP chỉ cho `127.0.0.1` trên host phục vụ test. Git không theo redirect.
+Không nhập mật khẩu hoặc token vào giao diện, câu lệnh, URL hoặc Git.
 
 ## Persistence và cấu hình
 
@@ -91,6 +122,8 @@ local runner; dùng container isolation trước khi hỗ trợ repository khôn
 |---|---|---|
 | `FACTORY_DATA` | `out/factory` | DB local, operator config, mirrors, attempts và private logs |
 | `FACTORY_DATABASE_URL` | SQLite dưới data directory | Có thể dùng `mysql+pymysql://...` cho MySQL |
+| `FACTORY_DATABASE_PASSWORD_FILE` | Không đặt | Tệp chứa mật khẩu cho URL MySQL không kèm mật khẩu |
+| `FACTORY_CI_DOCKER_HOST` | Chung daemon với Gitea | Socket Unix của daemon CI riêng, đã cấu hình trong Compose |
 | `FACTORY_REPOSITORY_ROOT` | Thư mục cha của cwd | Allowlist root cho local repositories; chạy CLI từ repo root |
 | `FACTORY_MAX_WORKERS` | `2` | Slot cap cho một runner process |
 | `FACTORY_TASK_TIMEOUT` | `300` giây mỗi process | Giới hạn thời gian Codex hoặc từng acceptance command |
@@ -107,30 +140,32 @@ một host; chưa hỗ trợ hai runner khác data directory cùng điều khi�
 
 ## Recovery và bàn giao
 
-Nếu worker crash, attempt đang chạy chuyển `unknown`, task bị blocked và runner
-ngừng cấp việc mới. Không tự retry vì process cũ có thể vẫn sống. Kiểm tra
-`out/factory/attempts/<attempt>/process.json` và process group trên host trước:
+Khi worker khởi động lại, một attempt đang chạy có thể chuyển sang
+`unknown`. Factory giữ slot và chặn cấp việc cho project bị ảnh hưởng.
+Kiểm tra metadata, nhóm tiến trình, CI, Git và PR theo
+[hướng dẫn recovery](../docs/factory-recovery.md). Sau khi xác nhận tiến
+trình cũ đã dừng, có thể đối soát bằng CLI trên chính máy worker.
 
 ```bash
-uv run --project factory factory recover ATTEMPT_ID \
-  --reason 'Đã kiểm tra process group dừng và giữ lại workspace/evidence' \
-  --confirm-stopped
+uv run --project factory --locked factory recover ATTEMPT_ID \
+  --reason 'Đã đối chiếu tiến trình và kết quả bàn giao' --confirm-stopped
 ```
 
-CLI từ chối nếu process group được lưu vẫn sống. Recovery đưa attempt cũ về
-failed, giữ audit/evidence; retry từ UI tạo attempt mới. Nếu process metadata
-không tồn tại, operator phải tự đối soát trước khi xác nhận.
+Với Compose, dùng `stack.sh recover` để kiểm tra đúng không gian PID.
+Không tự chạy lại một lệnh merge chưa có biên nhận. Khi retry task, giữ
+attempt cũ để tra cứu. Dùng [backup và restore](../docs/factory-backup.md)
+trước nâng cấp. Chỉ dọn log bằng chính sách lưu trữ đã xem trước.
 
-Export base branch đã nghiệm thu ra một thư mục **chưa tồn tại**:
+Xuất nhánh tích hợp để kiểm tra trước khi đưa về repository nguồn.
+Đích phải là đường dẫn mới, kể cả khi đã có thư mục trống cùng tên.
+Factory chốt SHA khi đọc nhánh và lấy toàn bộ lịch sử dẫn đến commit đó.
+Bản xuất có một nhánh cục bộ, không cấu hình remote, không mang theo
+tag hay nhánh của các lần thử khác. Kiểm tra SHA lệnh in ra với kết quả
+review. Muốn lưu mọi ref và bằng chứng, dùng [backup](../docs/factory-backup.md).
 
 ```bash
-uv run --project factory factory export PROJECT_ID /path/to/new/delivery-checkout
+uv run --project factory --locked factory export PROJECT_ID /path/to/new/delivery-checkout
 ```
-
-Không có thao tác push/deploy tự động. Mirror là snapshot khi đăng ký project;
-chưa tự đồng bộ upstream thay đổi sau đó. Backup/restore tự động và retention
-chưa triển khai; giữ toàn bộ data directory và DB, ngừng API/worker trước khi
-sao lưu thủ công. Private logs có thể chứa nội dung dự án và chỉ dành cho owner.
 
 ## Usage từ Agensh
 
@@ -170,8 +205,11 @@ uv run --project factory factory add-price --provider proxy --model sample \
 ```
 
 Token đọc và ghi cache được tách khỏi input thường khi tính tiền. Mỗi bản
-ghi giữ nguyên phiên bản giá ban đầu. UI tách từng loại tiền, hiển thị độ
-phủ và để trống phần chưa xác định. Đây là ước tính theo cấu hình nội bộ.
+ghi giữ nguyên phiên bản giá ban đầu. Nếu thiếu chi tiết cache có thể
+thay đổi số tiền thì bỏ qua dòng đó khi dự toán. UI tách từng loại tiền
+và hiển thị độ phủ. Chẳng hạn `300.000 (1/2)` nghĩa là trong hai bản ghi
+đã đo chỉ một bản ghi báo thành phần này. Dấu `—` cho biết chưa có số
+đo từ nguồn chuẩn hóa. Đây là ước tính theo cấu hình nội bộ.
 Giới hạn mềm có thể bị vượt trong khi request đang chạy.
 
 ## Hạn mức và số lượt đồng thời
@@ -184,8 +222,10 @@ Checks và đồng bộ Git không giữ chỗ. Worker tính phần đã đo c�
 còn lại tại cả ba cấp trước khi giao việc. Trạng thái unknown giữ nguyên slot
 đến khi đối soát. Phần chưa đo được hiển thị riêng.
 
-**Tạm dừng** đợi lượt đang chạy kết thúc. **Dừng** gửi lệnh hủy và giữ clone
-cùng log để kiểm tra. Run chỉ chuyển sang stopped khi đã đối soát. Để tiếp tục
+**Tạm dừng cấp việc** giữ hàng đợi. Run chờ hết thời gian đã cấu hình rồi
+hủy lượt chưa kết thúc. Việc đang chạy vẫn có thể dùng token trong lúc chờ.
+**Yêu cầu dừng ngay** gửi lệnh hủy khi worker phát hiện hết hạn mức và
+giữ clone cùng log để kiểm tra. Run chỉ chuyển sang stopped khi đã đối soát. Để tiếp tục
 một run paused đã hết hạn mức, owner dùng **Tăng ngân sách run**, nhập lý do,
 rồi người vận hành bấm **Resume run**. Cần còn hạn mức ở mọi cấp. API
 `GET /api/projects/{id}/budget` nhận `run_id` tùy chọn. Cập nhật dự án bằng
@@ -197,41 +237,43 @@ Runtime chưa bảo đảm được trần input sẽ từ chối strict. Xem th
 ## Kiểm tra
 
 ```bash
-# Dùng đường dẫn/config rõ ràng để không collect test trong clone của dự án khác.
-uv run --project factory pytest -c factory/pyproject.toml factory/tests -q
-uv run --project factory ruff check factory/src factory/tests
-uv run --project factory ruff format --check factory/src factory/tests
-npm run build --prefix factory/web
-
-# Browser fixture deployment riêng, không dùng data/operator thật.
-cd factory/web
-npx playwright install chromium
-npm run test:e2e
+make -C factory setup check test
+(cd factory/web && npx playwright install chromium)
+make -C factory e2e
 ```
 
-Để chạy lại cùng suite trên cả SQLite và MySQL, cung cấp
-`FACTORY_TEST_MYSQL_URL=mysql+pymysql://USER:PASSWORD@HOST:PORT/factory_test`.
-Suite xóa/tạo lại schema **factory_test** cho mỗi case; dùng database test riêng.
-Browser test đi qua create/start run→task→dispatch→checks→review→done,
-pause/resume/stop, Git/conflict, các tab và
-responsive 320/768/1024/1440px; axe kiểm accessibility. Test fixture không dùng
-model. Live smoke trên camera dùng Codex thật, gồm hai session ACP đồng thời,
-acceptance cú pháp và thay đổi tài liệu có phạm vi; không kiểm chứng camera/GPU/production runtime.
+Để chạy đầy đủ hai DB và Gitea, cung cấp `FACTORY_TEST_MYSQL_URL` dạng
+`mysql+pymysql://USER:PASSWORD@HOST:PORT/factory_test` trong môi trường
+riêng. **Test xóa rồi tạo lại bảng trong schema factory_test**. Chỉ dùng
+MySQL dùng một lần. Cần Docker, image `docker.gitea.com/gitea:1.22.6` và
+`python:3.13-slim-bookworm` trên máy. Phiên bản theo digest trong
+[workflow](../.github/workflows/ci.yml) và [stack.sh](deploy/stack.sh).
+
+| Lệnh | Môi trường và tác động |
+| --- | --- |
+| `make -C factory acceptance` | Lint, SQLite, MySQL, Gitea, build, Chromium và axe. Không gọi model |
+| `make -C factory package-check` | Tạo sdist và wheel tạm, kiểm tra tệp runtime và loại kết quả web. Bước này chạy ở cuối `acceptance` |
+| `make -C factory compose-smoke` | Khởi tạo môi trường tạm với hai daemon đặc quyền, nâng cấp, kiểm tra PR và khôi phục sau restart |
+| `make -C factory live` | Cần đăng nhập Codex trên host, dùng quota thật cho delivery, ngân sách, restart và CLI trực tiếp |
+| `make -C factory live-browser` | Cần Codex đã đăng nhập, Docker, hai image và Chromium. Một lượt gọi thật để kiểm tra giao việc và duyệt PR qua hai tài khoản trên project tạm |
+
+Giữ test discovery trong `factory/tests`. Các clone dưới `out/` có thể
+chứa test riêng của dự án. Xem [smoke Codex](../docs/factory-smoke.md)
+và [kết quả hiệu năng](../docs/factory-performance.md).
 
 ## Factory tự phát triển chính nó
 
-Đã thực thi F37a/F37b bằng Codex thật qua Factory trên clone repo Agensh,
-review và nghiệm thu từng task trước khi nhận task phụ thuộc. Quy trình,
-kiểm chứng và những lỗi đã gặp: [self-development report](../docs/factory-self-development.md).
-Factory lấy source từ commit trong mirror; source checkout chưa commit và các
-commit thêm sau registration không tự xuất hiện trong run mới. Nghiệm thu chỉ
-cập nhật mirror; operator vẫn review và tích hợp vào checkout phát triển.
+Factory đã giao Codex thực hiện F37, F17 và F42b trên clone Agensh.
+Xem [quy trình review và kết quả](../docs/factory-self-development.md).
+Khi checkout có commit mới, dùng **Git tree → Đồng bộ và kiểm tra**.
+Thay đổi chưa commit không đi vào mirror. Nghiệm thu cập nhật mirror.
+Operator xem lại SHA và tích hợp vào checkout phát triển trong bước riêng.
 
-Benchmark API Sessions trên DB tạm riêng, không dùng operator data:
+Đo trên DB thử nghiệm với 20.000 attempt. Lệnh thứ nhất đo tuần tự
+theo phạm vi, lệnh thứ hai đo 10 API với bốn operator đồng thời. Mặc định
+dùng SQLite tạm. Khi chỉ định MySQL, dùng riêng schema `factory_test`.
 
 ```bash
-uv run --project factory python factory/tests/benchmark_attempt_pages.py
+uv run --project factory --locked python factory/tests/benchmark_attempt_pages.py
+uv run --project factory --locked python factory/tests/benchmark_workspace.py
 ```
-
-Dataset 20.000 attempt, trang 50, warm-up 5, 100 request nối tiếp cho từng scope.
-Mục tiêu p95 <100 ms; kết quả phụ thuộc máy, không thay thế load test đồng thời.

@@ -12,12 +12,14 @@ Communicate with the project owner in Vietnamese by default. Use English for
 code identifiers. See [the factory roadmap](docs/swe-agent-factory.md) for the
 proposed architecture, milestones and acceptance criteria.
 
-The first local implementation now lives in `factory/`; read its
+The factory implementation lives in `factory/`; read its
 [README](factory/README.md) and [implementation status](docs/factory-implementation.md)
-before extending it. It supports a single operator, Project Runs and real Codex through the local
-Agensh ACP adapter, plus direct Codex/checks. Full Docker/Gitea/Mattermost stack
-orchestration and multi-user project RBAC remain planned. Run tests with an
-explicit config/path so private project clones under `out/` are never collected.
+before extending it. For the verified runtime matrix and limits, read the
+[release report](docs/factory-release.md). The supported deployment is a
+single host with project roles, local mirror delivery or isolated Gitea PRs,
+real Codex via Agensh ACP or direct execution, and checks-only operation.
+Use explicit test paths so private project clones under `out/` stay out of
+discovery.
 
 ## Required operator views
 
@@ -48,8 +50,11 @@ explicit config/path so private project clones under `out/` are never collected.
 - `tasks/`: benchmark profiles and a real software-project example.
 - `tasks/software_project_example/`: reusable CI, peer review, backlog and budget
   policies; its README explicitly states that a project runner is missing.
-- At initialization there is no factory API, frontend or universal project
-  runner. Proposed directories in the roadmap are not existing services.
+- `tasks/software_factory/` holds the assignment policy and per-run delivery
+  profile. Keep benchmark behavior independent.
+- `factory/src/agensh_factory/` is the FastAPI control plane, worker, adapters
+  and Alembic migrations. `factory/web/` is the React operator UI.
+  `factory/deploy/` defines the single-host Compose deployment.
 
 ## Architecture rules
 
@@ -88,7 +93,7 @@ explicit config/path so private project clones under `out/` are never collected.
 - Build small vertical slices: persisted operation, adapter, API, operator
   view and validation. Document what works end to end and what remains planned.
 - Avoid introducing infrastructure or replacing services without a concrete
-  requirement. Frontend/framework choices remain open until implementation.
+  requirement. Use the existing factory stack unless a change has a clear benefit.
 - Never commit credentials, private trajectories, generated stacks, logs,
   dependency folders or local run configuration.
 - Preserve the existing MIT license and upstream attribution.
@@ -104,11 +109,18 @@ CI is defined in `.github/workflows/ci.yml`.
 python3 -m skills check --skill-config tasks/programbench/skill_pack.py
 python3 -m skills check --skill-config tasks/deepswe/skill_pack.py
 python3 -m skills check --skill-config tasks/software_project_example/skill_pack.py
+python3 -m skills check --skill-config tasks/software_factory/skill_pack.py
+
+# Factory, scoped to factory/tests and a disposable browser deployment
+make -C factory setup check test
+(cd factory/web && npx playwright install chromium)
+make -C factory e2e
 
 # Router (Node >=20.10; CI's primary build uses Node 22)
 cd core/mini-router
 npm ci --no-audit --no-fund
 npm run build
+node --test tests/external-dispatch.mjs
 ```
 
 For Python edits, compile changed modules; worker-side code must remain Python

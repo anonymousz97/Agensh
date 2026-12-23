@@ -1,108 +1,128 @@
-# Factory 0.2 — contracts và quyết định triển khai
+# Hợp đồng của SWE-Agent-Factory 0.3
 
-Phạm vi release đầu: một operator, một host, nhiều project cục bộ tin cậy,
-Project Runs, Codex qua Agensh ACP hoặc native exec/checks và integration vào mirror riêng. Đây là slice hoạt động
-đầu tiên; [plan](../tasks/plan.md) vẫn bao gồm Agensh stack runner, project RBAC
-và các khả năng vận hành chưa được triển khai.
+Phạm vi là một nhóm dùng các repository tin cậy trên một host. Mỗi
+instance dùng một DB điều khiển, một thư mục dữ liệu và một dịch vụ
+worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
+[hướng dẫn vận hành](factory-operations.md).
 
-## Quyết định
+## Nguồn dữ liệu
 
-| Chủ đề | Lựa chọn thực tế |
-|---|---|
-| Package | `factory/src/agensh_factory`, môi trường/lockfile uv riêng |
-| API/web | FastAPI và React/TypeScript/Vite; API và static web cùng origin |
-| DB | SQLAlchemy + Alembic; SQLite WAL để chạy cục bộ ngay, MySQL 8.4 có integration tests |
-| Auth | Một owner khởi tạo trên server, Argon2 qua pwdlib, signed cookie qua itsdangerous; custom header chống cross-origin mutations |
-| Command | Attempt queued là outbox thực thi; CAS task revision, worker riêng, single-runner file lock |
-| Runtime | Codex thật qua AcpClient/EventTap/Agensh adapter, direct Codex exec hoặc checks argv; không tự build benchmark images |
-| Dữ liệu | Factory DB là nguồn task state; bare mirror là nguồn Git của factory project |
-| Delivery | Operator review SHA + checks; compare-and-swap base ref trong mirror, không push upstream |
-| Updates | Polling có giới hạn; errors/stale/unavailable được hiển thị |
+| Đối tượng | Nơi xác nhận | Khi thiếu bằng chứng |
+| --- | --- | --- |
+| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0021 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Git và nhánh tích hợp | Bare mirror riêng theo project | Dừng tích hợp khi base hoặc head đổi |
+| Checkout của worker | Quan sát theo attempt và thời điểm | Giữ lần quan sát cuối hoặc báo thiếu dữ liệu |
+| Lệnh thực thi | Attempt, lease, generation, biên nhận và process group | Cô lập attempt chưa xác nhận tại `unknown` |
+| Session và turn | Agensh EventTap hoặc JSONL từ Codex exec | Báo partial hoặc unknown nếu không thể xác nhận |
+| Usage | Ledger đã chuẩn hóa theo nguồn | Giữ bản ghi thiếu dữ liệu, tách phần chưa gán |
+| CI và review PR | Gitea riêng của run và bằng chứng theo SHA | Không chấp nhận kết quả thiếu, cũ hoặc sai người duyệt |
+| Nghiệm thu | Trạng thái accepted gắn với task, commit và quyết định | Chưa tính hoàn tất khi chỉ có thông báo của agent |
 
-SQLite là lựa chọn chạy local để không bắt buộc Docker cho bước dùng đầu tiên;
-không thay MySQL trong runtime Agensh. SQL API dùng transaction ghi IMMEDIATE
-trên SQLite và READ COMMITTED/row locks trên MySQL. Schema migrations chung đã
-được chạy bằng suite trên cả hai backend. Một runner duy nhất dùng cùng data
-directory/database là giới hạn triển khai hiện tại.
+## Quyền và giao thức HTTP
 
-## Task/attempt state
+- FastAPI và web dùng cùng origin. Đăng nhập cấp cookie HttpOnly có chữ ký
+  và phiên có thể thu hồi. Gửi `X-Factory-Request: 1` với request thay đổi
+  dữ liệu. Tài khoản khởi tạo trên server quản lý instance. Các tài khoản
+  khác cần membership cho từng project. API kiểm tra quyền ở từng route.
+- Viewer đọc phạm vi đã cấp. Operator thêm quyền tạo task, chạy và dừng
+  công việc. Owner quản lý thành viên, hạn mức, review và nội dung bằng
+  chứng. Các route mới mặc định yêu cầu quyền owner. Xem
+  [permissions.py](../factory/src/agensh_factory/permissions.py).
+- Danh tính đến từ phiên đã xác thực. Trình duyệt không nhận thông tin
+  xác thực của Git, Docker hay model. Không đưa bí mật vào tiêu chí, lệnh
+  kiểm thử, patch hoặc nội dung task. Bộ lọc trích đoạn chỉ giảm nguy cơ
+  hiển thị dữ liệu nhạy cảm.
+- Mọi mutation dùng schema đầu vào, các thao tác có version kiểm tra lại
+  revision. Sau khi mất kết nối, tra cứu biên nhận hoặc gửi lại cùng
+  idempotency key và payload. Xung đột trạng thái trả 409, thiếu quyền
+  trả 403. Client không được suy ra kết quả từ lỗi mạng.
 
-`backlog → assigned → running → review → done`, với failed/cancelled/blocked.
-Attempt dùng queued/running/review/accepted/rejected/failed/cancelled/unknown.
-Task retry tạo attempt mới với idempotency key mới và revision hiện tại.
-Task ở review/done/blocked không được tự dispatch lại.
+## Từ task đến attempt
 
-Dependency được kiểm tra cùng project và chống cycle. Assignment đổi trạng
-thái bằng conditional UPDATE theo version; hai dispatch đồng thời chỉ cấp một
-attempt hợp lệ. Replay cùng key trả attempt cũ. Không coi board CLAIM là quyền
-thực thi. Chưa có distributed assignment lease hay multi-host fencing.
+1. Task có tiêu chí nghiệm thu, độ ưu tiên và dependencies trong cùng
+   project. Cấm chu trình. Mọi dependency phải có `accepted_attempt_id`.
+2. Dispatch kiểm tra version, quyền, runtime, run và budget. Giao dịch
+   chuyển task sang `assigned` và lưu attempt `queued`. Attempt là lệnh
+   chờ xử lý bền vững. Một idempotency key gắn với task và bộ tham số
+   gốc. Tranh chấp quyền nhận task được ghi vào Conflicts.
+3. Worker khóa quyền cấp việc, kiểm tra số slot, hạn mức ba cấp và chọn
+   hàng đợi theo lượt project, ưu tiên và tuổi của lệnh. Gán generation,
+   phiên bản yêu cầu và slot. Một slot chỉ có một attempt. Receiver ghi
+   biên nhận trước khi gọi agent. Agensh ACP cần thêm xác nhận cấp quyền
+   qua stdin. Board CLAIM không cấp quyền chạy.
+4. Worker gia hạn lease khi giám sát tiến trình. Mỗi bước bàn giao kiểm
+   tra lại quyền của generation. Khi lease hết hoặc worker mất xác nhận,
+   attempt chuyển `unknown`, task bị chặn. Giữ slot đến khi đối soát.
+   Retry tạo clone, nhánh, attempt và generation mới. Xem
+   [quy trình khôi phục](factory-recovery.md).
+5. `review` yêu cầu bằng chứng kiểm tra. Khi bị từ chối, attempt giữ lý do
+   và task có thể sửa để giao lại. Khi chấp nhận đúng revision, task mới
+   chuyển `done`. Progress chỉ tính kết quả nghiệm thu được liên kết.
 
-Session generation là identity được fenced của assignment; native_session là
-ID session Codex thật, nhận từ ACP. Hai identity được lưu riêng, không suy đoán
-identity mới khi reconnect. Một receiver không được mở session thứ hai; receipt
-được fsync trước session/prompt và không tái sử dụng assignment directory.
-Chưa cung cấp native inventory cho toàn bộ Docker stack Agensh. Checks baseline là execution session
-không dùng model. Native Codex JSON completion cung cấp usage aggregate theo
-turn, không phải thống kê từng gateway request. Proxy ledger thì ghi theo request.
+SQLite dùng WAL và `BEGIN IMMEDIATE` cho các thao tác cần khóa ghi trước
+khi đọc. MySQL 8.4 dùng READ COMMITTED và khóa hàng. Supervisor khóa project
+trước run. Giao dịch kết thúc prepare cũng cần khóa project trước, vì
+ghi sự kiện checkpoint phải kiểm tra khóa ngoại tới project.
 
-## Review và integration
+## Run, session và worker
 
-Checks phải có exit code 0 và head SHA bằng revision được review. Checkout bị
-check thay đổi sẽ làm evidence invalid. Review chấp nhận/từ chối có actor/reason.
-Acceptance giữ claim giao dịch trước khi cập nhật ref. Base đổi thì yêu cầu
-lượt thử/kiểm chứng mới; thao tác đã cập nhật ref trước DB commit có thể đối soát
-bằng head hiện tại. Không tự mở PR hay dùng review policy Gitea trong release này.
+Run giữ cấu hình lúc tạo, gồm runtime, model, số slot, thời gian chờ,
+lệnh kiểm tra, thời hạn và kiểu bàn giao. Có thể tăng hạn mức có version
+và lý do. `preflight/start/pause/resume/stop` có lệnh và trạng thái riêng.
+Runner xác nhận trạng thái sau khi hoàn tất các bước cần thiết. Thời hạn
+tính cả lúc pause. Pause ngừng cấp việc và áp dụng grace period. Stop hủy
+việc chờ và yêu cầu dừng nhóm tiến trình. Khi còn publication chưa rõ
+kết quả, cần đối soát trước khi xác nhận dừng.
 
-## Failure và recovery
+`attempt_id`, generation và ID phiên native là ba định danh riêng.
+Một attempt chạy checks hoặc sync có thể dùng slot mà không mở phiên
+model. Reconnect cùng ID không làm tăng số thread. ID phiên đã ghi nhận
+được đếm riêng trong từng phạm vi và so sánh theo byte. Mỗi generation
+Codex hoặc ACP thiếu ID được báo riêng, kể cả dữ liệu cũ chưa có biên
+nhận. Lượt chưa cấp generation, checks và sync không được cộng vào số
+này. Số phiên đang mở trả về null khi mất heartbeat hoặc thiếu dữ liệu
+cần thiết để xác nhận phiên vẫn hoạt động.
 
-Pause chỉ chặn admission; cancel có requested state rồi worker dừng process
-group. Timeout/output limit làm attempt failed. Crash khi đang chạy tạo unknown
-và ngừng toàn bộ admission: không retry mù hay giả định process đã dừng.
-Operator kiểm tra process metadata rồi dùng recovery CLI, có audit; CLI chặn
-khi process group đã lưu vẫn sống. Local process isolation chưa thay thế Docker
-sandbox hoặc bảo đảm quản lý mọi process tự detach.
+Agensh ACP ghi sự kiện có sequence và thời gian nguồn. Codex trực tiếp
+chạy một prompt tạm thời, dùng thời gian worker đọc sự kiện và tổng
+usage cuối lượt. Dữ liệu hiển thị trên web loại bỏ nội dung lệnh của
+tool và transcript. Không suy đoán model từ cấu hình nếu CLI không
+trả tên model. Xem [kiểm chứng Codex](factory-smoke.md).
 
-## Usage và capability
+## Git và tích hợp
 
-Native completion hoặc proxy ledger được index với stable source key. Cache đã
-nằm trong input. Một native failure không có completion được ghi missing usage.
-Ledger thiếu task correlation giữ unattributed. Không ước tính tiền khi không
-có bảng giá. Global cap là soft admission limit từ usage đã ghi, chưa có in-flight
-reservation và chưa thể cam kết không vượt ngưỡng.
+- Mỗi attempt dùng clone tách biệt. Đọc DAG, refs và diff theo SHA trong
+  mirror. Merge check chạy ngoài request, dùng Git object directory tạm.
+  Chạm cùng file và merge conflict là hai trạng thái riêng. Recheck chỉ
+  giải quyết xung đột khi xác nhận đúng lịch sử và revision đã sửa.
+- Đồng bộ nguồn ghim cả source SHA lẫn base. Nếu cần merge, tạo kết quả
+  trong clone của attempt rồi chạy lại kiểm tra. Chặn khi nguồn thay đổi.
+  Factory không tự push về upstream.
+- Local yêu cầu exit code 0 của từng lệnh, checkout sạch và review đúng
+  SHA. Tích hợp bằng cập nhật ref có kiểm tra giá trị cũ. PR mode thêm CI
+  cô lập cho base và head, phê duyệt từ owner khác người giao, xác nhận
+  thay đổi đường dẫn được bảo vệ và đối chiếu quyết định trên Gitea.
+  `accepting` chỉ biểu thị đã nhận lệnh. Xem [gate và biên nhận](factory-delivery.md).
 
-Repository registration chỉ chấp nhận local root dưới allowlist server, mirror
-không hardlink, hooks/global Git config bị vô hiệu hóa cho các Git operations.
-Live source không tự refresh sau registration. Diff/conflict/graph có giới hạn;
-Git queries hiện chạy bounded subprocess trong API threadpool, chưa là job service.
+## Lịch sử, chi phí và lưu trữ
 
-## Project Runs và ACP
+`GET /api/projects/{id}/attempts/page?limit=50&run_id=...&cursor=...`
+trả `{items, next_cursor}`, giới hạn 1–100. Cursor có chữ ký, ràng buộc
+project và run, theo thứ tự thời gian rồi ID giảm dần. Cursor sai phạm
+vi trả 422. `next_cursor=null` kết thúc lịch sử. Endpoint `/attempts` cũ
+vẫn trả tối đa 100 dòng. Dữ liệu đang chạy và số liệu tổng hợp truy vấn
+riêng. Backlog và Git dùng phạm vi project. Các tab có bộ lọc run ghi
+rõ phạm vi trên giao diện.
 
-Run lưu snapshot harness/model/workers/timeout/duration/budget/checks. Lệnh
-start/pause/resume/stop có CAS version, idempotency key và receipt state riêng.
-API chỉ ghi desired state; runner xác nhận observed state sau preflight/drain.
-Pause đợi việc đang chạy kết thúc; Stop hủy queued/running, unknown giữ blocked.
-Deadline tính cả pause; soft cap chặn admission khi usage đã ghi vượt ngưỡng,
-không hứa ngăn request đang chạy vượt cap. Run chưa hỗ trợ sửa snapshot.
+Tổng budget bằng input cộng output. Cache thuộc input, reasoning thuộc
+output. Final evaluation đi theo sổ riêng. Lưu đơn giá theo phiên bản và
+loại tiền. `component_records` cho biết số bản ghi có từng thành phần
+đọc cache, ghi cache và reasoning từ nguồn chuẩn hóa. Trả null khi
+không có số đo thành phần. Thiếu chi tiết cache có thể làm thay đổi
+đơn giá thì loại dòng đó khỏi ước tính. Reservation hạn chế nhận
+việc đồng thời, mức trần vẫn là giới hạn mềm. Proxy ledger dùng CLI
+import gia tăng. Không nhập trùng một hoạt động qua nhiều nguồn.
 
-Agensh ACP feed được đọc có giới hạn, khóa theo assignment generation và
-transaction cursor/event/usage. Dedup dùng attempt/generation/seq; counter
-Codex cộng dồn được chuyển delta, không cộng cache lần hai. Feed rotation,
-truncation, malformed events và counter reset báo telemetry partial. Run scope
-được kiểm tra tại API; hiện mọi project vẫn thuộc một operator owner.
-Task/Git là project scope; attempt/event/usage/progress có run filter.
-
-## Thực thi tiếp theo
-
-Ưu tiên theo backlog: full stack orchestration, project membership/RBAC,
-CI/peer review theo SHA, integration queue và distributed capacity/recovery. Không đổi nghĩa
-local `done` thành upstream merged khi chưa có adapter và evidence tương ứng.
-
-## Session history cursor API
-
-`GET /api/projects/{id}/attempts/page?limit=50&run_id=...&cursor=...` trả
-`{items, next_cursor}`. Limit 1–100; `next_cursor=null` là hết lịch sử. Cursor
-có chữ ký với salt riêng, bind chính xác project/run, thứ tự created_at DESC rồi
-id DESC. Cursor sai/tamper/cross-scope trả 422; run sai scope bị chặn trước khi
-query attempts. Refresh không cursor để thấy insert mới. API attempts cũ giữ
-nguyên list response và limit100 để tương thích. UI giữ các trang đã tải, refresh
-qua toàn bộ horizon để cập nhật attempt cũ; metrics ghi rõ phạm vi đã tải.
+Khi sao lưu, giữ mapping, ledger, metadata và Git bundle theo project.
+Bản khôi phục yêu cầu đối soát và tiếp tục giữ pause sau khi mở khóa.
+Xem [hợp đồng dữ liệu và loại trừ](factory-backup.md).

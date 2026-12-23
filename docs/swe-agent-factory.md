@@ -1,7 +1,9 @@
 # SWE-Agent-Factory — định hướng triển khai
 
-Trạng thái: đã có [bản local 0.1](factory-implementation.md) với API/dashboard;
-kiến trúc đầy đủ dưới đây vẫn là lộ trình, chưa phải mọi service đã hoạt động.
+Tài liệu này ghi định hướng ban đầu. Để chạy bản 0.3, xem
+[hướng dẫn cài đặt](../factory/README.md), [kiến trúc hiện tại](factory-implementation.md)
+và [ma trận hỗ trợ](factory-release.md). Một số dịch vụ dự kiến đã được
+thay bằng các adapter nhẹ hơn cho mô hình vận hành trên một máy.
 
 Kế hoạch code chi tiết: [tasks/plan.md](../tasks/plan.md).
 Backlog thực thi và checkpoint: [tasks/todo.md](../tasks/todo.md).

@@ -1,80 +1,79 @@
-# SWE-Agent-Factory — trạng thái triển khai 0.2
+# SWE-Agent-Factory 0.3
 
-Bản local đã có API, persistence, Project Runs, Codex thật qua Agensh ACP và
-sáu tab dùng dữ liệu thật.
-Hướng dẫn chạy: [factory/README.md](../factory/README.md).
-Contracts và phạm vi: [factory-contracts.md](factory-contracts.md).
+Factory phục vụ một nhóm trên một máy. Người điều hành giao task, theo
+dõi phiên Codex, kiểm tra nhánh, xét bằng chứng và duyệt đúng commit.
+Mỗi project có thành viên, mirror Git, lịch sử và hạn mức riêng. Có hai
+kiểu bàn giao, gồm tích hợp cục bộ và PR qua Gitea riêng của run.
 
-## Đã triển khai
+- [Chạy trên máy cá nhân](../factory/README.md) với SQLite và worker local.
+- [Cài cho nhóm](factory-operations.md) với Compose, MySQL và hai daemon Docker.
+- [Đối chiếu nghiệm thu](factory-release.md) theo sáu tab và tám kịch bản.
+- [Kiểm tra hợp đồng](factory-contracts.md) về quyền, vòng đời và tính usage.
 
-- Operator login/logout, password hashing, HttpOnly/SameSite session cookie và
-  kiểm tra same-origin marker cho mutations. Một owner cho toàn factory.
-- Project repository allowlist và bare mirror riêng; SQLite/MySQL với Alembic.
-- Task create/edit/list, criteria/priority/dependencies, revision concurrency và
-  dispatch idempotency. Một attempt hợp lệ khi hai caller giao cùng task.
-- Worker process riêng, global slots, pause admission, cancel, timeout, heartbeat,
-  unknown/recovery sau crash. Không nhận lại task unknown trước khi đối soát.
-- Project Runs với snapshot model/workers/checks/deadline/soft budget, durable
-  start/pause/resume/stop commands và observed state sau runner xác nhận.
-- Agensh ACP runtime dùng AcpClient/EventTap/Codex adapter thật; exclusive
-  assignment receipts, generation fencing, native session identity và live
-  transactional lifecycle/usage ingestion. Không có fake Codex executor.
-- Runtime checks và native Codex exec trong clone riêng; checks, diff, SHA và quyết
-  định review. Nghiệm thu vào base branch mirror; yêu cầu sửa mở đường retry.
-- Progress theo task đã accepted, audit timeline và session history.
-- Branches, commit DAG, ahead/behind, revision diff và worktree của mirror.
-- Merge-tree conflict checks theo cặp SHA, files/error và stale detection khi refs đổi.
-- Native Codex usage, import proxy JSONL có dedup, cache/final-evaluation semantics,
-  coverage và soft token cap. Thiếu usage không hiện thành số 0 được đo.
-- Browser test deployment tách data thật, responsive và axe checks; CI job mới
-  kiểm MySQL/SQLite, lint, build và browser flow.
+## Từ thao tác đến kết quả
 
-## Kết quả kiểm chứng
-
-Môi trường local: macOS ARM64, Python 3.13, Node 26, Git hỗ trợ merge-tree,
-MySQL 8.4 trong Docker. CI Linux đã được cấu hình nhưng chưa chạy trên GitHub.
-
-| Kiểm tra | Kết quả |
-|---|---|
-| Backend behavioral suite trên SQLite + MySQL | PASS — 87 tests, 1 deprecation warning |
-| Concurrent dispatch, idempotency, stale edit và dependency cycle | PASS |
-| Run lifecycle/idempotency/scoping, pause drain và per-run slots | PASS |
-| Executor crash fencing, unknown stop và deadline/budget | PASS |
-| Migration 0002 downgrade/upgrade giữ legacy task/attempt, hai DB | PASS |
-| ACP cursor transaction rollback/replay, generation, rotation/symlink | PASS |
-| Generation-fence mutation bị regression test phát hiện; source khôi phục | PASS |
-| Failed acceptance, review/reject, schema revision và restart unknown | PASS |
-| Timeout kết thúc process group và recovery chặn admission | PASS |
-| Conflict thật trên fixture branch, clean/stale results | PASS |
-| Usage replay/cache/final-evaluation/missing usage | PASS |
-| Web TypeScript + production build | PASS |
-| Browser create/start run→dispatch→checks→review→done, các tab, reload và pause/resume/stop | PASS |
-| Sessions >100, polling giữ lịch sử, lỗi/retry và delayed cross-scope responses | PASS |
-| Responsive 320/768/1024/1440px và không overflow trang | PASS |
-| Axe trên các view đã kiểm tra | PASS sau sửa contrast và accessible navigation labels |
-| Ruff lint/format, shell syntax | PASS |
-| Python wheel/sdist và migration assets trong wheel | PASS |
-| Ba skill packs Agensh hiện có | PASS |
-| Real Codex qua local Agensh ACP: một lượt và hai lượt đồng thời | PASS |
-| Full Docker/Gitea/Mattermost stack, GPU/camera production, multi-harness matrix | NOT RUN |
-
-Lệnh tái lập, chạy ở root repository:
-
-```bash
-uv run --project factory pytest -c factory/pyproject.toml factory/tests -q
-# Thêm FACTORY_TEST_MYSQL_URL cho backend MySQL theo factory/README.md.
-uv run --project factory ruff check factory/src factory/tests
-uv run --project factory ruff format --check factory/src factory/tests
-npm run build --prefix factory/web
-npm run test:e2e --prefix factory/web
+```mermaid
+flowchart LR
+    UI[Web 6 tab] --> API[FastAPI]
+    API --> DB[(SQLite hoặc MySQL)]
+    API --> Git[(Mirror mỗi project)]
+    Worker[Worker nhiều slot] <--> DB
+    Worker --> Clone[Clone mỗi attempt]
+    Git --> Clone
+    Clone --> Agent[Agensh ACP hoặc Codex exec]
+    Agent --> Evidence[Biên nhận và telemetry]
+    Evidence --> Worker
+    Clone --> Local[Checks trên host]
+    Clone --> PR[Gitea và CI riêng]
+    Local --> Review[Review theo SHA]
+    PR --> Review
+    Review --> Worker
+    Worker --> Git
 ```
 
-Discovery được giới hạn rõ vào `factory/tests`: một lượt chạy mặc định trước
-đó đã collect nhầm các suite trong clone camera dưới `out/`. Không cài hoặc
-sửa dependencies của camera để xử lý lỗi discovery này. Factory TestClient
-hiện có deprecation warning từ Starlette/httpx; chưa ảnh hưởng kết quả tests.
+Trình duyệt chỉ dùng API. API kiểm tra quyền và lưu lệnh trước khi xác
+nhận đã nhận. Worker đọc hàng đợi, đặt trước ngân sách rồi cấp slot.
+Mỗi lượt có generation, thời hạn giữ slot và biên nhận. Khi mất liên
+lạc, hệ thống giữ việc chưa rõ kết quả để đối soát. Mỗi thay đổi trạng
+thái nghiệm thu cần bằng chứng tương ứng. Bảng tiến độ chỉ cộng task
+đã liên kết với attempt được duyệt.
 
-## Live smoke: camera-ai-application
+| Tab | Dữ liệu và thao tác chính |
+| --- | --- |
+| Giao việc | Task, tiêu chí, ưu tiên, dependency, run, giao việc, hủy và thử lại |
+| Tiến độ | Pipeline, số task nghiệm thu, nguyên nhân chặn, timeline, check, PR và người duyệt |
+| Git tree | DAG, branch, ahead/behind, diff theo commit, checkout, trạng thái nguồn và yêu cầu đồng bộ |
+| Sessions | Slot, generation, ID phiên, turn, hoạt động, heartbeat, CPU/RAM và lý do xếp hàng |
+| Token burn | Input, output, cache, độ phủ, burn rate, phần dự trữ, chi phí khi có bảng giá và giới hạn từng cấp |
+| Conflicts | Khả năng đụng file, merge conflict xác nhận, tranh chấp giao việc, nhánh cũ, người xử lý và recheck |
+
+## Vị trí triển khai
+
+| Thành phần | Mã nguồn |
+| --- | --- |
+| API, worker, storage, adapters và migrations | [agensh_factory](../factory/src/agensh_factory/) |
+| React, TypeScript và browser tests | [web](../factory/web/) |
+| Prompt và chính sách giao việc | [software_factory](../tasks/software_factory/) |
+| Điều kiện nghiệm thu theo revision | [revision_gate.py](../skills/library/revision_gate.py) |
+| Cài đặt, nâng cấp và cô lập CI | [deploy](../factory/deploy/) |
+| Thử nghiệm tích hợp và hiệu năng | [tests](../factory/tests/) |
+
+Chế độ Agensh dùng AcpClient, EventTap và Codex adapter từ core. Profile
+Factory dùng lệnh giao việc riêng. Gitea tạo theo run khi chọn PR.
+Không cần khởi động Mattermost, board-service hoặc toàn bộ cụm benchmark
+để điều phối. Cấu hình mặc định của benchmark vẫn được kiểm tra riêng.
+
+## Những lần Factory tự phát triển
+
+Các task F37a–c bổ sung phân trang, F17a đo tài nguyên tiến trình, F42b
+sửa cách công cụ render tìm Compose. Codex chạy trong clone của chính
+Agensh. Các lần sửa chỉ được đưa về nhánh `factory/self-development`
+sau khi kiểm tra, xem diff và duyệt SHA trong mirror. Xem
+[lịch sử và các lần thất bại](factory-self-development.md),
+[kịch bản dùng Codex thật](factory-smoke.md) và
+[kết quả với 20.000 lượt](factory-performance.md).
+
+## Kiểm tra trên camera-ai-application ở bản 0.2
 
 - Repository nguồn: checkout local `camera-ai-application`, branch
   `production_rtx5060ti`, HEAD `e2154365f34eb0f5d469ae11798c3149bbe7d10a`.
@@ -89,7 +88,7 @@ hiện có deprecation warning từ Starlette/httpx; chưa ảnh hưởng kết 
 - Source checkout vẫn sạch và HEAD nguyên vẹn sau kiểm tra. Không push, deploy
   hay thay đổi dữ liệu camera/GPU. Private logs nằm dưới data directory bị Git ignore.
 
-## Live Agensh ACP: Codex thật
+## Agensh ACP và Codex trên camera ở bản 0.2
 
 Dùng Codex CLI 0.180.0 đã cài và đăng nhập trên host, native default model;
 không thay Codex bằng fake executable. Chạy qua chính AcpClient, EventTap và
@@ -119,31 +118,13 @@ browser flow chạy acceptance commands thật trong deployment tạm. Chúng kh
 được dùng thay bằng chứng chạy model thật nêu trên. Camera source checkout giữ
 nguyên, không push/deploy. Smoke không chứng minh camera/GPU production runtime.
 
-## Giới hạn và việc tiếp theo
+## Phạm vi vận hành
 
-Chưa hoàn tất 42 ticket trong [backlog](../tasks/todo.md). Bản local chưa có
-multi-user project RBAC, Docker stack orchestration cho Agensh, Gitea
-PR/CI/review adapters, proxy live collector, upstream sync hoặc merge queue
-phân tán. Local ACP EventTap collector đã có. Token
-cap chưa có reservation; pricing, backup/restore và retention tự động chưa có.
+Dùng một dịch vụ worker, nhiều slot và repository tin cậy trên một host.
+Kiểm tra local chạy với quyền của worker. Chế độ PR chạy check Python
+trong container không nối mạng và yêu cầu owner khác người giao. Không
+tự đẩy commit về upstream. Quota là ngưỡng mềm. Luôn đối chiếu khi thiếu
+telemetry hoặc chưa xác nhận được kết quả merge.
 
-Chỉ chạy repository tin cậy trên một host với một worker service. Các commands
-của project có quyền local của operator. Task/events và API attempts cũ hiện giới hạn 100 bản ghi mỗi trang; Sessions
-dùng cursor API và nút tải thêm 50 bản ghi. Git graph 80 commits và 200 branches; chưa có phân trang UI đầy
-đủ. Snapshot nguồn lấy lúc đăng ký, không tự theo dõi thay đổi upstream.
-
-Các behavior source Agensh đã nêu trong source assessment chưa bị đổi ngầm:
-strict CI/review của full factory stack sẽ triển khai bằng opt-in policy riêng.
-Core Codex adapter chỉ thêm hooks create_process/session_options để tái sử
-dụng transport; default benchmark options được regression test bảo vệ.
-
-## Self-development: F37a/F37b
-
-Factory đã dùng Codex thật để phát triển chính repo này, tạo backend cursor API
-và UI Sessions từ hai task phụ thuộc. Đã nghiệm thu vào mirror, review và
-fast-forward vào nhánh `factory/self-development`. Ba browser E2E gồm lịch sử
-185 attempt sau polling, lỗi/retry và scope switch. Badge failed đã được sửa
-contrast theo lỗi axe phát hiện. API dùng indexes trong migration 0003; schema
-upgrade giữ nguyên dữ liệu local sau khi backup. Chi tiết và failure evidence:
-[self-development report](factory-self-development.md). Chưa xác định đầy đủ
-lỗi EPERM sau receipt completed ở lượt đầu; đã mở F39a, không ghi lượt đó PASS.
+Xem [chính sách PR](factory-delivery.md), [phục hồi](factory-recovery.md),
+[sao lưu và retention](factory-backup.md) và [giới hạn đã kiểm tra](factory-release.md).

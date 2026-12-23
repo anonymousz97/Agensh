@@ -73,7 +73,8 @@ chưa được chạy trên GitHub. Suite vẫn có deprecation warning Starlett
    foreground của nhóm badge từ `#a65b3f` sang `#894b34`; cả ba E2E sau đó PASS.
 4. Soft cap đã pause các run hết ngân sách và chặn retry queued. Lượt chưa chạy
    được hủy; lượt retry dùng run/ngân sách mới rõ ràng. Không tự nâng cap của run
-   cũ. Soft cap không cắt một attempt đang chạy nên tổng usage có thể vượt cap.
+   cũ. Ở bản 0.2, soft cap không cắt một attempt đang chạy nên tổng usage có thể
+   vượt cap. Bản 0.3 bổ sung thời gian chờ và hành động dừng khi hết hạn mức.
 
 Raw logs, receipts, operator credentials, backup trước migration và JSON evidence
 ở `out/factory/`, bị Git ignore. Không commit trajectories hay thông tin đăng nhập.
@@ -169,3 +170,36 @@ dừng, mirror và checkout nhận đúng commit bằng fast-forward. Khi so
 render với `1d454dc` trên Docker Desktop macOS và trong Linux ARM64
 dùng Compose plugin 5.1.4, cả hai chỉ thêm `stacks/software_factory`.
 Các prompt, profile và stack benchmark có sẵn đều giữ nguyên.
+
+## F42e9 và bản xuất Git
+
+Ngày 23 tháng 12 năm 2026, tại mirror `3ec729b`, `factory export` trả
+đúng HEAD nhưng kèm 21 ref, gồm cả commit F42b đã trượt kiểm tra
+`3fa8d14`. Bản xuất có 2.778 Git object trong khi lịch sử của nhánh
+cơ sở chỉ cần 1.826. Remote và reflog chứa đường dẫn mirror nội bộ.
+
+Factory giao F42e9 trên run `56c42fe5` qua Agensh ACP. Lượt
+`578da62a` viết file test rồi bị hủy do vượt ngưỡng token. Khi chạm
+260.000 token, run ngừng cấp thêm việc và chờ 60 giây theo cấu hình.
+Tổng cuối là 481.427 token, gồm 478.311 input và 3.116 output. Phần
+446.608 đọc cache đã nằm trong input. Đã đối chiếu trạng thái paused,
+sau đó dừng run. Không tăng hạn mức hay tự gọi lại model. Khi cần dừng
+sớm hơn, đặt thời gian chờ ngắn hơn hoặc chọn hành động dừng. Ngưỡng
+vẫn có thể bị vượt khi model đang thực hiện yêu cầu.
+
+Lượt bị hủy vẫn còn workspace và không có commit bàn giao. Sau review
+file test, đưa file này vào checkout phát triển và chạy trên hai DB.
+Cả 10 ca đều thất bại trên mã cũ. Hoàn thiện phần sửa tại checkout
+phát triển ở `9e7c2ae`. Cả 10 ca qua. Trên cùng mirror, bản xuất mới
+giữ đúng SHA và một nhánh với đủ 1.826 object. Đã so tập object với
+`git rev-list --objects` và chạy `git fsck --full`. Không có remote,
+tag, commit bị từ chối hoặc đường dẫn mirror trong metadata Git.
+
+Sau đó, chính Factory đồng bộ `9e7c2ae` bằng lượt `250e529f`. Đã kiểm
+tra diff và sáu kết quả cùng SHA trước khi nghiệm thu. Xuất lại từ
+mirror mới, so sánh đủ 1.961 Git object, kiểm tra HEAD và một nhánh
+duy nhất. Giao lại task F42e9 ở chế độ kiểm tra trên mã đã tích hợp
+bằng lượt `574ecc2f`. Cả hai lượt đều qua 260 test, bốn subtest, Ruff,
+cài dependency, build và 19 ca Playwright. Các ca cần Docker hoặc
+model chạy riêng. Task trỏ tới lượt kiểm tra đã được duyệt. Lượt ACP
+ban đầu giữ nguyên trạng thái cancelled. Run `b557fbfb` đã dừng.
