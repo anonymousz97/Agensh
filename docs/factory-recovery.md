@@ -63,6 +63,7 @@ Không dùng `factory recover` để bỏ qua bước này. Xem thêm
 | Dừng worker giữa check ở project A | `test_restart.py` | A bị chặn, B tới review, CLI từ chối khi group còn sống |
 | Mất phản hồi sau push và sau mở PR | `test_publish_recovery.py` | Giữ đúng branch, chỉ một PR, ngăn retry trước khi đối soát |
 | Dừng quanh merge | `test_integration.py` | Đọc lại commit đã merge hoặc chờ rút quyết định có xác minh |
+| Nhóm tiến trình đang thoát sau SIGTERM/SIGKILL | `test_runner_failures.py`, `test_live_factory.py` | Sau EPERM chỉ thử tín hiệu 0 trong tối đa hai giây. Giữ slot nếu vẫn bị từ chối hoặc nhóm còn tồn tại |
 | Dừng worker sau grant Codex thật | `test_live_restart.py` | Ghi đủ usage, không chạy lại, không tự nghiệm thu |
 
 SQLite và MySQL 8.4 qua trên máy macOS ARM64. Dừng API và runner bằng SIGKILL

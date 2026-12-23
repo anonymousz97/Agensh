@@ -2,8 +2,9 @@
 
 `factory/tests/test_live_factory.py` chỉ chạy nếu bật rõ ràng. Test dùng một
 repo Git tạm và DB SQLite tạm, tạo project qua API, giao việc qua worker và
-Agensh ACP. Cần cài Codex, đăng nhập trên host và có ngân sách model. Hai ca
-có phát sinh usage. Không dùng thông tin đăng nhập ở browser hay trong fixture.
+Agensh ACP hoặc `codex exec`. Cần cài Codex, đăng nhập trên host và có
+ngân sách model. Hai ca ACP và một ca trực tiếp đều dùng token thật.
+Không đưa thông tin đăng nhập vào browser hay fixture.
 Thư mục tạm của pytest có thể giữ log riêng tư đến lúc dọn dẹp.
 
 ```bash
@@ -11,7 +12,13 @@ FACTORY_LIVE_CODEX=1 uv run --project factory --locked pytest \
   -c factory/pyproject.toml factory/tests/test_live_factory.py -q -s
 ```
 
-Một worker, timeout 150 giây, thời hạn ngoài 200 giây mỗi bài. Mỗi lượt có
+Để chạy thêm bàn giao Gitea và phục hồi sau SIGKILL, dùng
+`make -C factory live`. Lệnh này chạy năm ca với bảy lượt Codex thật,
+bao gồm ba lượt trong cùng bài thử PR. Cần Docker và hai image trong
+[hướng dẫn kiểm tra](../factory/README.md#kiểm-tra).
+
+Hai ca ACP đầu dùng một worker, timeout 150 giây, giới hạn ngoài 200
+giây mỗi bài. Ca trực tiếp dùng timeout 160 giây. Mỗi lượt có
 một generation, một native session và receipt. Tài liệu giao thức
 [Codex App Server](https://learn.chatgpt.com/docs/app-server) và schema do
 `codex app-server generate-json-schema` của phiên bản đã cài cung cấp cấu trúc
@@ -112,3 +119,47 @@ Ngày 23 tháng 12 năm 2026, lần đầu nhận commit `28bc2c0311f0` và 53.2
 Sau khi nối timeline, lần chạy trên macOS arm64 với Codex 0.180.0 nhận
 commit `44df0ef10209` và 53.194 token. API ghi nhận một thread, một turn và
 trạng thái `stopped`. Cả hai lần checkout nguồn vẫn giữ nguyên.
+
+## Nghiệm thu lại khi phát hành 0.3
+
+Ngày 23 tháng 12 năm 2026, chạy `make -C factory live` trên macOS ARM64
+với Codex CLI 0.180.0 và Gitea 1.22.6. Lượt đầu phát hiện một lần dừng
+theo ngân sách ở trạng thái `unknown`. Sau khi nhận lệnh dừng, worker
+gặp EPERM khi quan sát nhóm tiến trình đang thoát. Lần xác minh sau đó
+cho thấy nhóm đã biến mất. Không tự chuyển kết quả cũ thành thành công.
+
+Sau thay đổi `bedb1b3`, cả năm ca qua trong 158,20 giây. Bảy lượt Codex
+dùng tổng cộng 334.435 token theo sổ của các project thử nghiệm tạm.
+Các số ở đây chỉ tính lần chạy lại này.
+
+| Ca | Bằng chứng | Token |
+| --- | --- | ---: |
+| Ba PR | `d654f604` tích hợp PR #2 đúng `dff25265f5d3`. PR #4 `f4c309be` bị chặn do base đã đổi. PR #6 `a6fac221` không qua CI | 165.042 |
+| Dừng do token | `91679749` cancelled, run stopped, lý do tokens, không có commit bàn giao | 17.251 |
+| ACP có thay đổi | `27c9a67e` tới review, chưa nghiệm thu | 49.297 |
+| Codex trực tiếp | `748de2a3` bàn giao `6dac205f07ce`, nhận lại cùng ID khi gửi trùng và được duyệt | 53.316 |
+| Ngắt worker sau grant | `3f5cc590` đối soát về failed, không gửi prompt lần hai, không cộng lại usage | 49.529 |
+
+Bài thử có chủ ý kiểm tra các kết quả thất bại và hủy. Chỉ một trong
+ba PR được tích hợp. Xem [phục hồi](factory-recovery.md) và
+[kiểm tra tự phát triển trên Agensh](factory-self-development.md).
+
+## Giao việc và duyệt PR từ trình duyệt
+
+Chạy `make -C factory live-browser` khi đã đăng nhập Codex trên host,
+có Chromium và các image nêu trong [hướng dẫn](../factory/README.md#kiểm-tra).
+Lệnh dùng quota thật và tạo một project tạm. Bộ nghiệm thu mặc định bỏ
+qua ca này. [Kịch bản Playwright](../factory/web/e2e/live.spec.ts) dùng
+hai phiên đăng nhập riêng.
+
+Ngày 23 tháng 12 năm 2026, lượt `7f350f80a9d64a81ab3b62f1890832f8`
+tạo PR #2 qua Agensh ACP và Gitea. Người giao thấy ID phiên và nút
+duyệt bị khóa. Tiến độ vẫn là 0 task đã nghiệm thu. Owner thứ hai
+kiểm tra kết quả base và head đều đạt 1/1, đối chiếu diff chỉ thêm
+một dòng `verified` vào tệp mới `proof.txt` rồi duyệt.
+
+Mirror tích hợp đúng `50239ac071ebc097806f598e6c2468efe2abc8c1`.
+Checkout nguồn vẫn ở commit ban đầu. Trình duyệt đầu tiên nhận trạng
+thái đã nghiệm thu, API ghi nhận 1 task hoàn tất, 1 phiên đã đóng,
+0 slot đang giữ và 66.114 token. Worker xác nhận run đã dừng.
+Lượt này được đo riêng với năm ca ở bảng trên.

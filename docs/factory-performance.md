@@ -68,3 +68,41 @@ khi hai request cùng phạm vi, cùng cửa sổ trong một process đang ch�
 thời. Kiểm tra quyền từng request. Không lưu kết quả đã hoàn thành. Báo cáo
 toàn kỳ vẫn phải tổng hợp các dòng trong phạm vi đã chọn. Nên thu hẹp theo
 run hoặc khoảng thời gian nếu lịch sử lớn hơn tập đo.
+
+## Bản 0.3 và số phiên model
+
+Ngày 23 tháng 12 năm 2026, sau `1fc5d2c`, cùng cấu hình máy và hai DB
+như trên, TestClient dùng httpx2 2.18.1. Bài đo có thêm 20.000 ID phiên
+riêng biệt và 20.000 generation trong cùng project. Các lượt đều đã kết
+thúc. Các dòng usage có thông tin cache, đơn giá và tổng 12 triệu token.
+Mỗi API có 100 mẫu trên mỗi DB, bốn tài khoản đăng nhập đồng thời.
+Script dừng với lỗi khi bất kỳ p95 nào vượt hoặc bằng ngưỡng.
+
+| API | SQLite p50 ms | SQLite p95 ms | MySQL p50 ms | MySQL p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Task | 44,53 | 56,21 | 41,69 | 49,88 |
+| Run | 34,48 | 42,83 | 30,35 | 48,08 |
+| Attempt | 29,59 | 37,30 | 30,38 | 34,03 |
+| Event | 22,22 | 32,64 | 22,07 | 27,18 |
+| Trang tiến độ | 38,25 | 56,70 | 30,60 | 39,30 |
+| Trang conflict | 48,53 | 61,41 | 48,79 | 66,39 |
+| Tổng tiến độ | 21,40 | 31,13 | 114,03 | 125,16 |
+| Tranh chấp | 19,28 | 28,81 | 21,31 | 26,64 |
+| Sessions và tài nguyên | 53,50 | 76,80 | 146,15 | 183,64 |
+| Token và chi phí | 119,46 | 147,92 | 443,47 | 469,37 |
+
+Lần đầu trên MySQL, Sessions đạt p95 373,90 ms. Trên một kết nối,
+so sánh DISTINCT theo collation văn bản tốn 215–225 ms và gộp ID
+chỉ khác chữ hoa. Việc tìm Gitea còn hoạt động tốn thêm 73–75 ms.
+Chuyển sang so sánh ID theo byte giữ các thread khác nhau, kể cả
+khi dữ liệu chứa cả `a` và `A`. Migration 0021 thêm index
+`ix_runs_delivery_state_project` cho danh sách container và truy vấn
+theo project. Kiểm tra kế hoạch truy vấn bằng EXPLAIN.
+
+Khi chạy cùng lúc với build image và render nhiều luồng trên Docker
+Desktop, một lượt thử tải MySQL sau sửa vẫn vượt mục tiêu, với p95
+352,78 ms cho Sessions và 317,42 ms cho tổng tiến độ. Bảng trên là
+kết quả sau khi tách việc build và render khỏi phép đo. Giới hạn 250 ms
+cho chín API, 1 giây cho báo cáo token là tiêu chí cho tập thử này.
+Cần đo trên máy vận hành khi tăng đồng thời số worker, thời lượng CI,
+kích thước patch hoặc lịch sử.

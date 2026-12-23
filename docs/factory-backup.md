@@ -87,6 +87,17 @@ giữ nguyên SHA, 13 task, 9 run, 16 attempt, 535 event, 51 digest trích đo�
 10 session, 93 dòng usage và 4.175.410 token. Đã kiểm tra API đọc và lệnh ghi
 bị chặn. Chỉ diễn tập mở khóa trên fixture riêng vì máy nguồn vẫn hoạt động.
 
+Sau nâng cấp 0021 cùng ngày, kiểm tra lại bằng `backup`,
+`verify-backup` và `restore` vào thư mục trống với thông tin đăng nhập
+mới. Bản khôi phục giữ đủ 2 project, 15 task, 11 run, 19 attempt,
+589 event, 12 phiên, 12 turn, 71 trích đoạn và 95 bản ghi usage với
+4.410.006 token. Đã so sánh liên kết task với attempt nghiệm thu, run
+với generation, digest trích đoạn và token của từng dòng. SQLite trả
+`ok` cho `integrity_check`. API trả đúng hai head `31719ac615` và
+`3ec729bb06`, lần lượt 6 và 8 task đã nghiệm thu. Lệnh mở lại nhận
+việc bị chặn với HTTP 409 khi bản khôi phục còn ở chế độ chỉ đọc.
+Đây là dữ liệu tại thời điểm sao lưu, trước đồng bộ bản phát hành.
+
 ## Hạn giữ log và trích đoạn
 
 Dừng API và worker như khi backup. Xem trước rồi so sánh danh sách attempt,

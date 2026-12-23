@@ -228,3 +228,11 @@ model và dọn container cùng volume của fixture khi xong.
 FACTORY_TEST_DEPLOY=1 uv run --project factory --locked pytest \
   -c factory/pyproject.toml factory/tests/test_compose.py -q -s
 ```
+
+Lần chạy lại `make -C factory compose-smoke` trên mã `628b7f9`
+hoàn tất trong 124,46 giây. Sau nâng cấp 0003 → 0021, task cũ,
+thông tin review, SHA và trạng thái nghiệm thu còn nguyên. Lượt
+`5958adf8` tích hợp PR #2 tại `69447f0d9fc9caec2298ce9dfebdc2df7961131b`.
+Đã kiểm tra lại sau restart. Phép thử này chỉ kiểm tra sandbox của
+Codex trong worker. Các [ca dùng tài khoản Codex thật](factory-smoke.md)
+chạy từ worker trên macOS.
