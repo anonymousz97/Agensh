@@ -1442,7 +1442,7 @@ archive thiếu, bị sửa hoặc không cùng schema.
 Không có mật khẩu hay phiên đăng nhập trong dump. Kiểm tra mode file,
 symlink, path traversal, sửa JSONL, cắt bundle, sai schema, tránh ghi đè.
 
-#### [ ] F40c — Restore và đối soát
+#### [x] F40c — Restore và đối soát
 
 Chỉ nhập vào đích sạch. Xác minh Git, giữ audit và mapping, vô hiệu hóa
 credential cũ. Lưu dấu lệnh pending, chặn side effect trước khi xác nhận
@@ -1458,10 +1458,15 @@ có yêu cầu merge đang gửi, một attempt queued, một start pending và 
 Git check queued. Từ chối reconcile thiếu xác nhận hoặc sai archive ID.
 Không có việc được phát lại kể cả sau khi bỏ pause.
 
-##### [ ] F40c2 — Restore thực tế trên hai DB
+##### [x] F40c2 — Restore thực tế trên hai DB
 
 Cài đặt bundle, dữ liệu, validation và CLI. Đo lại trường hợp corrupt và
 cross-database. Diễn tập từ snapshot của chính dự án.
+
+2026-12-23, CLI chuyển SQLite → SQLite, SQLite → MySQL và MySQL → SQLite.
+Bản sao máy đang dùng giữ 535 event, 51 trích đoạn, 93 dòng usage,
+4.175.410 token và cả hai base SHA. API chặn bỏ pause trước đối soát.
+Xem [hướng dẫn và bằng chứng](../docs/factory-backup.md).
 
 #### [ ] F40d — Dọn dữ liệu đã hết hạn
 

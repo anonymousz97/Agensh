@@ -1,0 +1,88 @@
+# Sao lưu và khôi phục Factory
+
+Dùng CLI cùng phiên bản với dịch vụ, chạy bằng tài khoản vận hành. Mỗi cặp
+`FACTORY_DATA` và DB chỉ có một host. Khóa bảo trì dùng chung thư mục dữ liệu,
+không ngăn được máy khác ghi thẳng vào MySQL.
+
+## Sao lưu
+
+1. Tạm dừng nhận việc. Đợi agent, kiểm tra và merge hoàn tất. Dừng run
+   theo quy trình nếu có thể. Giữ máy cũ và thư mục làm việc cho đến khi
+   đã đối chiếu kết quả. Xem [xử lý crash](factory-recovery.md) cho trạng thái
+   chưa xác định. Dừng worker, API và các lệnh ghi khác.
+2. Dùng thư mục mới ngoài `FACTORY_DATA`, lưu trữ riêng tư, có mã hóa và
+   kiểm soát truy cập. Đừng đưa vào Git hoặc web root.
+
+```sh
+umask 077
+archive="/srv/factory-backups/$(date -u +%Y%m%dT%H%M%SZ)"
+factory backup "$archive"
+factory verify-backup "$archive"
+```
+
+Giữ lại ID, phiên bản ứng dụng và bản sao manifest tin cậy riêng để đối
+chiếu. Mã SHA-256 trong manifest phát hiện lỗi truyền dữ liệu. Người thay đổi
+được cả manifest và file có thể thay luôn checksum. Chỉ nạp bản sao tin cậy.
+
+Bản sao chứa DB logic, lịch sử Git của mọi ref trong từng mirror, quyền thành
+viên, audit, mapping run, phiên, token, bảng giá và các trích đoạn đã lập chỉ
+mục. Có thể chứa mã riêng, đường dẫn nguồn, nội dung giao việc và bí mật từng
+bị commit hoặc ghi vào trường tự do. Việc lọc log chỉ giảm nguy cơ lộ dữ liệu.
+Không kèm mật khẩu tài khoản, browser session, signing key, credentials, cấu
+hình máy chủ, checkout, tệp chưa commit, trajectory gốc, volume Gitea, registry
+hay dữ liệu ngoài Git như LFS. Vận hành và sao lưu riêng các tài nguyên này.
+
+## Chuyển sang host hoặc DB mới
+
+Dùng đúng revision schema của bản sao. Nếu cần nâng cấp, khôi phục và đối soát
+bằng release cũ trước. Đặt `FACTORY_DATA`, `FACTORY_REPOSITORY_ROOT` và kết nối
+DB mới. Kiểm tra kỹ đích trống. Có thể đổi giữa SQLite và MySQL. Đặt mật khẩu
+mới cho tên operator trong manifest, cấp lại cấu hình nguồn tin cậy cho host.
+
+```sh
+factory verify-backup "$archive"
+factory init --username "$operator"
+factory migrate
+factory restore "$archive"
+factory serve
+```
+
+Thêm `--map-source PROJECT_ID=SOURCE` khi đường dẫn nguồn thay đổi. Lặp lại
+cho nhiều project. Restore kiểm tra Git bundle, base SHA và digest evidence.
+Nếu kết quả commit DB chưa rõ, giữ nguyên cả DB và mirrors vừa cài để điều tra.
+Không xóa mirrors hoặc nhập chồng. Khi cần thử lại, chọn đích sạch khác.
+
+Màn hình chỉ đọc cho phép operator mới kiểm tra lịch sử, task, quyền truy cập,
+đồ thị Git, check và token. Tất cả run cũ đều dừng. Lệnh chưa xong bị chặn.
+Các attempt đang chạy, chờ, chưa rõ, chờ review hoặc merge có trạng thái
+`unknown` cùng audit `restore.held`. Ghi nhận ID, SHA, nhánh, PR và ý định
+merge trước khi đối chiếu với dịch vụ cũ. Kiểm tra thủ công từng side effect,
+đặc biệt là PR đã merge nhưng máy cũ mất phản hồi. Không retry mù hoặc
+cấp chung một nguồn cho hai máy đang chạy.
+
+Chỉ sau khi xác nhận máy cũ đã dừng hẳn, không còn tiến trình ghi, đã giữ
+lại mọi thay đổi chưa bàn giao và đã đối chiếu publication, dừng API mới rồi chạy
+
+```sh
+factory reconcile-restore "$archive_id" --confirm-old-host-stopped \
+  --confirm-publications-reviewed --reason "$reason"
+factory reset-password "$member"
+```
+
+Cấp lại mật khẩu riêng cho từng thành viên còn quyền. Dịch vụ dùng signing
+key mới. Lệnh reconcile xác minh lại base, giữ audit và chuyển việc bị giữ
+sang cancelled hoặc failed. Không tự chạy lại check, tạo PR hay gửi merge.
+Khởi động API và worker, kiểm tra danh sách thành viên, remap nguồn, thông
+tin xác thực và budget, sau đó chủ động bỏ pause. Tạo run mới và chỉ retry
+sau khi kiểm tra SHA. Nếu cần nạp ledger mới, đăng ký ID mới và tránh nhập
+trùng các khoảng đã ghi nhận.
+
+## Kiểm chứng
+
+`factory/tests/test_backup.py`, `test_maintenance.py`, `test_restore.py` và
+`test_restore_state.py` kiểm tra lỗi file, khóa, khôi phục qua hai loại DB,
+hủy quyền đăng nhập cũ, lệnh pending và merge mất phản hồi. Ngày 2026-12-23,
+bản sao schema 0020 từ hệ đang dùng được nạp vào SQLite tạm. Hai project
+giữ nguyên SHA, 13 task, 9 run, 16 attempt, 535 event, 51 digest trích đoạn,
+10 session, 93 dòng usage và 4.175.410 token. Đã kiểm tra API đọc và lệnh ghi
+bị chặn. Chỉ diễn tập mở khóa trên fixture riêng vì máy nguồn vẫn hoạt động.
