@@ -1,0 +1,201 @@
+"""Read usage without loading request bodies or a project's full ledger into RAM."""
+
+import time
+
+from sqlalchemy import and_, case, func, select
+
+from .gitops import redact
+from .models import Attempt, Usage, UsageFeed
+from .pricing import estimate
+
+MEASURED = and_(Usage.input_tokens.is_not(None), Usage.output_tokens.is_not(None))
+TEAM = Usage.final_evaluation.is_(False)
+TOKENS = Usage.input_tokens + Usage.output_tokens
+
+
+def summed(expr, condition=MEASURED):
+    return func.coalesce(func.sum(case((condition, expr), else_=0)), 0)
+
+
+def attribution(db, scope):
+    fields = [
+        Usage.provider,
+        Usage.agent,
+        Usage.model,
+        Usage.attempt_id,
+        Usage.generation,
+        Attempt.task_id,
+        Usage.final_evaluation,
+    ]
+    query = (
+        select(
+            *fields,
+            func.count(),
+            func.count(Usage.input_tokens),
+            summed(Usage.input_tokens),
+            summed(Usage.output_tokens),
+            summed(Usage.cached_tokens),
+            func.max(Usage.created_at),
+        )
+        .outerjoin(Attempt, and_(Attempt.id == Usage.attempt_id, Attempt.project_id == Usage.project_id))
+        .where(*scope)
+        .group_by(*fields)
+        .order_by(func.max(Usage.created_at).desc(), Usage.attempt_id)
+        .limit(101)
+    )
+    groups = []
+    for (
+        provider,
+        agent,
+        model,
+        attempt,
+        generation,
+        task,
+        final,
+        records,
+        measured,
+        inputs,
+        outputs,
+        cache,
+        last,
+    ) in db.execute(query):
+        groups.append(
+            dict(
+                provider=redact(provider or "unknown"),
+                agent=redact(agent),
+                model=redact(model),
+                attempt_id=attempt,
+                generation=generation,
+                task_id=task,
+                final_evaluation=bool(final),
+                requests=records,
+                measured=measured,
+                input=int(inputs) if measured else None,
+                output=int(outputs) if measured else None,
+                cached=int(cache) if measured else None,
+                last_at=last,
+            )
+        )
+    return groups
+
+
+def timeseries(db, scope, start, step):
+    bucket = func.floor(Usage.created_at / step)
+    query = (
+        select(
+            bucket,
+            func.sum(Usage.input_tokens),
+            func.sum(Usage.output_tokens),
+            func.count(),
+            summed(TOKENS, Usage.final_evaluation.is_(True)),
+        )
+        .where(*scope, MEASURED, Usage.created_at >= start)
+        .group_by(bucket)
+        .order_by(bucket.desc())
+        .limit(1441)
+    )
+    return [
+        dict(at=int(at) * step, input=int(inputs), output=int(outputs), requests=n, final=int(final))
+        for at, inputs, outputs, n, final in reversed(db.execute(query).all())
+    ]
+
+
+def sources(db, project_id, run_id, attempt_id):
+    query = select(UsageFeed).where(UsageFeed.project_id == project_id)
+    if run_id:
+        query = query.where(UsageFeed.run_id == run_id)
+    if attempt_id:
+        query = query.where(UsageFeed.attempt_id == attempt_id)
+    feeds = db.scalars(query.order_by(UsageFeed.observed_at.desc()).limit(50))
+    return [
+        dict(
+            source_id=feed.source_id,
+            state=feed.state,
+            at=feed.observed_at,
+            snapshot=feed.snapshot,
+            lines=feed.line,
+            attempt_id=feed.attempt_id,
+        )
+        for feed in feeds
+    ]
+
+
+def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
+    now = time.time()
+    start = now - window_minutes * 60 if window_minutes else None
+    scope = [Usage.project_id == project_id, Usage.created_at <= now]
+    attempts = [Attempt.project_id == project_id, Attempt.telemetry_error.is_not(None)]
+    if run_id:
+        scope.append(Usage.run_id == run_id)
+        attempts.append(Attempt.run_id == run_id)
+    if attempt_id:
+        scope.append(Usage.attempt_id == attempt_id)
+        attempts.append(Attempt.id == attempt_id)
+    if start is not None:
+        scope.append(Usage.created_at >= start)
+        attempts.append(func.coalesce(Attempt.ended_at, Attempt.heartbeat_at, Attempt.created_at) >= start)
+    burn_window = min(5, window_minutes or 5)
+    recent = and_(MEASURED, TEAM, Usage.created_at >= now - burn_window * 60)
+    row = db.execute(
+        select(
+            func.count(Usage.id).label("requests"),
+            summed(1).label("measured"),
+            summed(1, Usage.attempt_id.is_(None)).label("unattributed"),
+            summed(Usage.input_tokens).label("inputs"),
+            summed(Usage.output_tokens).label("outputs"),
+            summed(Usage.cached_tokens).label("cached"),
+            summed(Usage.cache_creation_tokens).label("written"),
+            summed(Usage.reasoning_tokens).label("reasoning"),
+            summed(TOKENS, and_(MEASURED, TEAM)).label("budget"),
+            summed(TOKENS, recent).label("recent_tokens"),
+            summed(1, recent).label("recent_count"),
+            func.max(Usage.created_at).label("last"),
+        )
+        .select_from(Usage)
+        .where(*scope)
+    ).one()
+    count = int(row.measured)
+    missing = row.requests - count
+    total = int(row.inputs) + int(row.outputs)
+    partial = db.scalar(select(func.count()).select_from(Attempt).where(*attempts))
+    feeds = sources(db, project_id, run_id, attempt_id)
+    degraded = any(
+        f["state"] != "ready" or (f["snapshot"] and f["snapshot"]["state"] != "matched") for f in feeds
+    )
+    groups = attribution(db, scope)
+    chart_start = start if start is not None else now - 86400
+    step = 3600 if window_minutes > 1440 else 60
+    cost = estimate(db, scope, count)
+    return {
+        "partial_attempts": partial,
+        "measurement_unit": "usage-record",
+        "source": "recorded-usage",
+        "available": bool(count),
+        "coverage": "unknown" if not count else "partial" if missing or partial or degraded else "measured",
+        "observed_at": now,
+        "window_start": start,
+        "window_minutes": window_minutes,
+        "last_record_at": row.last,
+        "requests": row.requests,
+        "measured_requests": count,
+        "missing_usage": missing,
+        "unattributed_requests": int(row.unattributed),
+        "input_tokens": int(row.inputs),
+        "output_tokens": int(row.outputs),
+        "cached_tokens": int(row.cached),
+        "cache_creation_tokens": int(row.written),
+        "reasoning_tokens": int(row.reasoning),
+        "total_tokens": total,
+        "budget_tokens": int(row.budget),
+        "final_tokens": total - int(row.budget),
+        "burn_per_minute": int(row.recent_tokens) / burn_window if row.recent_count else None,
+        "burn_window_minutes": burn_window,
+        "feeds": feeds,
+        "groups": groups[:100],
+        "groups_truncated": len(groups) > 100,
+        "buckets": timeseries(db, scope, chart_start, step),
+        "bucket_seconds": step,
+        "chart_start": chart_start,
+        "cost": cost,
+        "cost_reason": "Estimated from versioned rates" if cost else "No matching price snapshots",
+    }

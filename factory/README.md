@@ -151,9 +151,28 @@ generation khác. Không cộng snapshot `/usage` vào cùng ledger. Import prox
 CLI batch; ACP EventTap là collector live riêng. Không nhập lại cùng usage
 qua proxy và native ACP vì chúng là hai nguồn đo của cùng hoạt động. Ledger không có task correlation
 được báo unattributed. Input đã gồm cache; reasoning không cộng thêm output.
-Final evaluation được báo cáo nhưng không cộng budget. Chưa có pricing, nên UI
-không suy đoán số tiền. Soft cap chỉ chặn attempt mới từ tổng usage đã ghi, không
-bảo đảm số token tuyệt đối khi request đang chạy.
+Final evaluation không cộng vào ngân sách nhóm. Với proxy riêng của từng
+generation, đặt `UPSTREAM_FACTORY_ASSIGNMENT` trỏ tới file `proxy-binding.json`
+do runner cấp, chỉ mount đọc cho proxy. Truyền `--attempt-id ID --generation GEN`
+khi import. Thêm `--snapshot PATH` để đối chiếu số liệu. Lượt bị mất dữ liệu,
+file đã rotate và bản ghi không có usage được báo riêng trên tab **Token burn**.
+
+`GET /api/projects/{project_id}/usage` nhận bộ lọc `run_id`, `attempt_id`,
+`window_minutes` (0 lấy toàn bộ, tối đa 10.080 phút). Biểu đồ mặc định là 24
+giờ, không nội suy thời gian thiếu. Mức đốt token nhóm lấy tối đa 5 phút gần
+nhất. Chi phí ước tính chỉ xuất hiện cho các bản ghi có đơn giá khớp tại lúc
+ghi nhận. Ví dụ bảng giá thử với đơn vị USD trên một triệu token mỗi loại
+
+```bash
+uv run --project factory factory add-price --provider proxy --model sample \
+  --version demo-1 --currency USD --effective-at 2026-01-01T00:00:00+00:00 \
+  --input-rate 2 --read-rate 0.5 --write-rate 3 --output-rate 6
+```
+
+Token đọc và ghi cache được tách khỏi input thường khi tính tiền. Mỗi bản
+ghi giữ nguyên phiên bản giá ban đầu. UI tách từng loại tiền, hiển thị độ
+phủ và để trống phần chưa xác định. Đây là ước tính theo cấu hình nội bộ.
+Giới hạn mềm có thể bị vượt trong khi request đang chạy.
 
 ## Kiểm tra
 

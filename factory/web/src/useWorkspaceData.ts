@@ -11,6 +11,8 @@ import type {
 } from "./types";
 
 export type Page<T> = { items: T[]; next_cursor: string | null };
+export type UsageFilter = { minutes: number; attempt: string };
+const defaultUsage: UsageFilter = { minutes: 0, attempt: "" };
 type Snapshot = { scope: string; data: Data; at: number; next: string | null };
 const blank: Data = {
   tasks: [],
@@ -28,6 +30,7 @@ async function load(
   tab: string,
   cursor: string,
   filter: string,
+  usage: UsageFilter,
 ) {
   const root = "/projects/" + project + "/";
   const data = { ...blank };
@@ -68,9 +71,15 @@ async function load(
         api<Conflict[]>(root + "conflicts"),
       ]);
       break;
-    case "usage":
-      data.usage = await api<Usage>(root + "usage" + scoped);
+    case "usage": {
+      const query = new URLSearchParams({
+        window_minutes: String(usage.minutes),
+      });
+      if (run) query.set("run_id", run);
+      if (usage.attempt) query.set("attempt_id", usage.attempt);
+      data.usage = await api<Usage>(root + "usage?" + query);
       break;
+    }
   }
   return { data, next };
 }
@@ -90,7 +99,9 @@ export function useWorkspaceData(
       ? selection
       : { filter: "all", trail: [] as string[] };
   const cursor = trail.at(-1) ?? "";
-  const scope = JSON.stringify([project, run, tab, cursor, filter]);
+  const [usageFilter, setUsageFilter] = useState(defaultUsage);
+  const usage = tab === "usage" ? usageFilter : defaultUsage;
+  const scope = JSON.stringify([project, run, tab, cursor, filter, usage]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [failure, setFailure] = useState({ scope: "", message: "" });
   const request = useRef(async () => {});
@@ -109,7 +120,7 @@ export function useWorkspaceData(
       busy = true;
       setPending(true);
       try {
-        const result = await load(project, run, tab, cursor, filter);
+        const result = await load(project, run, tab, cursor, filter, usage);
         if (active) {
           setSnapshot({ ...result, scope, at: Date.now() / 1000 });
           setFailure({ scope, message: "" });
@@ -135,7 +146,7 @@ export function useWorkspaceData(
       active = false;
       clearInterval(timer);
     };
-  }, [project, run, tab, cursor, filter, scope]);
+  }, [project, run, tab, cursor, filter, scope, usage]);
   const refresh = useCallback(() => request.current(), []);
   const next = current?.next;
   return {
@@ -145,6 +156,8 @@ export function useWorkspaceData(
     error: failure.scope === scope ? failure.message : "",
     refresh,
     filter,
+    usageFilter,
+    setUsageFilter,
     filterBy: (filter: string) => setSelection({ tab, filter, trail: [] }),
     pager: {
       page: trail.length + 1,

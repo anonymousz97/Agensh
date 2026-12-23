@@ -149,17 +149,61 @@ export type Usage = {
   output_tokens: number;
   cached_tokens: number;
   budget_tokens: number;
-  burn_per_minute: number;
+  burn_per_minute: number | null;
+  burn_window_minutes: number;
+  coverage: "unknown" | "partial" | "measured";
+  observed_at: number;
   last_record_at: number | null;
+  window_minutes: number;
+  chart_start: number;
+  bucket_seconds: number;
+  total_tokens: number;
+  final_tokens: number;
+  cache_creation_tokens: number;
+  reasoning_tokens: number;
+  feeds: {
+    source_id: string;
+    state: string;
+    snapshot: { state: string } | null;
+    lines: number;
+    at: number | null;
+  }[];
   groups: {
     agent: string;
     model: string;
+    provider: string;
+    task_id: string | null;
+    attempt_id: string | null;
+    generation: string | null;
+    final_evaluation: boolean;
+    requests: number;
+    measured: number;
+    input: number | null;
+    output: number | null;
+    cached: number | null;
+    last_at: number;
+  }[];
+  groups_truncated: boolean;
+  buckets: {
+    at: number;
     input: number;
     output: number;
-    cached: number;
+    requests: number;
+    final: number;
   }[];
-  buckets: { at: number; input: number; output: number; requests: number }[];
-  cost_reason: string;
+  cost: {
+    priced: number;
+    unpriced: number;
+    estimates: {
+      provider: string;
+      model: string;
+      version: string;
+      records: number;
+      effective_at: number;
+      currency: string;
+      amount: string;
+    }[];
+  } | null;
 };
 export type Progress = {
   counts: Record<string, number>;

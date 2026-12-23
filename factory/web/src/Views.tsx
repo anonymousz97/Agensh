@@ -2,16 +2,7 @@ import { useEffect, useState } from "react";
 import { DispatchStatus } from "./DispatchStatus";
 import type { DispatchCommand } from "./types";
 import { api } from "./api";
-import {
-  Badge,
-  date,
-  Empty,
-  Metric,
-  Modal,
-  number,
-  Panel,
-  short,
-} from "./components";
+import { Badge, date, Empty, Metric, Modal, Panel, short } from "./components";
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
 
 export type ViewProps = {
@@ -301,116 +292,6 @@ export function ProgressView({
           </ol>
         )}
       </Panel>
-    </>
-  );
-}
-
-export function UsageView({ data, system }: ViewProps) {
-  const u = data.usage;
-  if (!u?.available)
-    return (
-      <Panel
-        title="Token burn"
-        note="Nguồn: Codex usage hoặc Agensh proxy ledger"
-      >
-        <Empty title="Chưa có dữ liệu token">
-          Checks baseline không dùng model. Sau một lượt Codex hoặc import proxy
-          ledger, số liệu sẽ xuất hiện. Không quy đổi thiếu dữ liệu thành zero.
-        </Empty>
-      </Panel>
-    );
-  const maximum = Math.max(1, ...u.buckets.map((b) => b.input + b.output));
-  return (
-    <>
-      <div className="metrics">
-        <Metric
-          label="Token tính vào budget"
-          value={number(u.budget_tokens)}
-          note={
-            system?.token_limit
-              ? `Soft cap: ${number(system.token_limit)} toàn factory`
-              : "Chưa đặt soft cap"
-          }
-        />
-        <Metric
-          label="Burn rate"
-          value={`${number(u.burn_per_minute)}/min`}
-          note="Cửa sổ 5 phút gần nhất"
-        />
-        <Metric
-          label="Coverage"
-          value={`${u.measured_requests}/${u.requests}`}
-          note={`${u.missing_usage} bản ghi thiếu usage · ${u.partial_attempts} attempt có telemetry không đầy đủ`}
-        />
-        <Metric
-          label="Chi phí tiền"
-          value="Chưa có"
-          note="Chưa cấu hình bảng giá"
-        />
-      </div>
-      <Panel
-        title="Token theo phút"
-        note={`Dữ liệu cuối: ${date(u.last_record_at)} · input đã bao gồm cache`}
-      >
-        <div
-          className="burn-chart"
-          role="img"
-          aria-label="Tổng input và output token theo phút"
-        >
-          {u.buckets.slice(-60).map((b) => (
-            <div
-              className="chart-column"
-              key={b.at}
-              title={`${date(b.at)}: ${b.input + b.output} tokens`}
-            >
-              <div
-                style={{
-                  height: `${Math.max(1, ((b.input + b.output) / maximum) * 100)}%`,
-                }}
-              />
-            </div>
-          ))}
-        </div>
-        <div className="chart-legend">
-          <span>■ Input + output</span>
-          <span>
-            {u.buckets.length} phút có dữ liệu · không nội suy thời gian thiếu
-          </span>
-        </div>
-      </Panel>
-      <Panel
-        title="Usage theo agent / model"
-        note={`${u.unattributed_requests} bản ghi chưa gắn attempt`}
-      >
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Agent</th>
-                <th>Model</th>
-                <th>Input</th>
-                <th>Output</th>
-                <th>Cache trong input</th>
-              </tr>
-            </thead>
-            <tbody>
-              {u.groups.map((g, i) => (
-                <tr key={i}>
-                  <td>{g.agent}</td>
-                  <td>{g.model}</td>
-                  <td>{g.input.toLocaleString()}</td>
-                  <td>{g.output.toLocaleString()}</td>
-                  <td>{g.cached.toLocaleString()}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-      <p className="footnote">
-        Soft cap kiểm tra usage đã hoàn tất trước khi cấp attempt mới; request
-        đang chạy có thể vượt cap. Final evaluation không tính vào budget.
-      </p>
     </>
   );
 }

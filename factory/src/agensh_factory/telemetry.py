@@ -1,13 +1,12 @@
 """Replay-safe import of normalized Agensh ledger records and native Codex usage."""
 
 import time
-from collections import defaultdict
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from .models import Attempt, Usage
-from .pricing import estimate, quote
+from .pricing import quote
 
 
 def count(value):
@@ -99,58 +98,7 @@ def import_ledger(db, project_id, path: Path, source_id: str, **options):
     return ingest_file(db, project_id, path, source_id, **options)
 
 
-def usage_report(db, project_id, run_id=None):
-    rows = list(
-        db.scalars(
-            select(Usage).where(Usage.project_id == project_id, *([Usage.run_id == run_id] if run_id else []))
-        )
-    )
-    groups, buckets = {}, defaultdict(lambda: {"input": 0, "output": 0, "requests": 0})
-    measured = [r for r in rows if r.input_tokens is not None and r.output_tokens is not None]
-    for row in measured:
-        key = (row.agent, row.model)
-        group = groups.setdefault(
-            key, {"agent": row.agent, "model": row.model, "input": 0, "output": 0, "cached": 0}
-        )
-        group["input"] += row.input_tokens
-        group["output"] += row.output_tokens
-        group["cached"] += row.cached_tokens
-        bucket = buckets[int(row.created_at // 60) * 60]
-        bucket["input"] += row.input_tokens
-        bucket["output"] += row.output_tokens
-        bucket["requests"] += 1
-    budget = sum(r.input_tokens + r.output_tokens for r in measured if not r.final_evaluation)
-    now = time.time()
-    recent = [r for r in measured if not r.final_evaluation and r.created_at >= now - 300]
-    return {
-        "partial_attempts": db.scalar(
-            select(func.count())
-            .select_from(Attempt)
-            .where(
-                Attempt.project_id == project_id,
-                Attempt.telemetry_error.is_not(None),
-                *([Attempt.run_id == run_id] if run_id else []),
-            )
-        ),
-        "measurement_unit": "usage-record",
-        "source": "recorded-usage",
-        "available": bool(measured),
-        "observed_at": now,
-        "last_record_at": max((r.created_at for r in rows), default=None),
-        "requests": len(rows),
-        "measured_requests": len(measured),
-        "missing_usage": len(rows) - len(measured),
-        "unattributed_requests": sum(r.attempt_id is None for r in rows),
-        "input_tokens": sum(r.input_tokens for r in measured),
-        "output_tokens": sum(r.output_tokens for r in measured),
-        "cached_tokens": sum(r.cached_tokens for r in measured),
-        "budget_tokens": budget,
-        "burn_per_minute": sum(r.input_tokens + r.output_tokens for r in recent) / 5,
-        "burn_window_minutes": 5,
-        "groups": list(groups.values()),
-        "buckets": [{"at": at, **values} for at, values in sorted(buckets.items())][-1440:],
-        "cost": estimate(
-            db, [Usage.project_id == project_id, *([Usage.run_id == run_id] if run_id else [])], len(measured)
-        ),
-        "cost_reason": "No pricing configured; tokens are measured, money is unavailable",
-    }
+def usage_report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
+    from .usage_queries import report
+
+    return report(db, project_id, run_id, attempt_id=attempt_id, window_minutes=window_minutes)

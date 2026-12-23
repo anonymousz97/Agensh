@@ -505,7 +505,14 @@ def create_app(settings: Settings | None = None):
         return present(db, row)
 
     @app.get("/api/projects/{project_id}/usage")
-    def usage(project_id: str, run_id: str | None = None, db=DB, user=USER):
+    def usage(
+        project_id: str,
+        run_id: str | None = Query(default=None, min_length=1, max_length=32),
+        attempt_id: str | None = Query(default=None, min_length=1, max_length=32),
+        window_minutes: int = Query(default=0, ge=0, le=10080),
+        db=DB,
+        user=USER,
+    ):
         from .telemetry import usage_report
 
         get_project(db, project_id)
@@ -513,7 +520,11 @@ def create_app(settings: Settings | None = None):
             from .runs import scoped_run
 
             scoped_run(db, project_id, run_id)
-        return usage_report(db, project_id, run_id)
+        if attempt_id:
+            row = attempt_for(db, project_id, attempt_id)
+            if run_id and row.run_id != run_id:
+                raise Rejected("Attempt is not part of this run")
+        return usage_report(db, project_id, run_id, attempt_id=attempt_id, window_minutes=window_minutes)
 
     # Serve built assets from the same origin; no credentials stored in localStorage.
     web = Path(os.environ.get("FACTORY_WEB_DIST", str(Path(__file__).resolve().parents[2] / "web" / "dist")))

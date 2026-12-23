@@ -27,6 +27,75 @@ def history_fixtures(app, settings, repo):
     with app.state.sessions.begin() as db:
         create_account(db, settings, "alice", "browser-member-only-123")
 
+    @app.post("/__test__/metered-project")
+    def metered():
+        from agensh_factory.models import UsageFeed
+        from agensh_factory.pricing import publish
+        from agensh_factory.telemetry import record
+
+        with app.state.sessions.begin() as db:
+            p = Project(name="Metered project", repository=str(repo), checks=[])
+            db.add(p)
+            db.flush()
+            create_mirror(settings, p)
+            t = Task(project_id=p.id, title="Measured task", criteria="usage")
+            db.add(t)
+            db.flush()
+            row = Attempt(
+                project_id=p.id,
+                task_id=t.id,
+                generation="generation-1",
+                runtime="agensh",
+                status="failed",
+                idempotency_key="sample-key",
+            )
+            db.add(row)
+            db.flush()
+            publish(
+                db,
+                model=p.id,
+                provider="codex",
+                version="test-price",
+                currency="USD",
+                effective_at=0,
+                input_rate="2",
+                read_rate="0.5",
+                write_rate="3",
+                output_rate="6",
+            )
+            record(
+                db,
+                p.id,
+                "priced",
+                {
+                    "agent": "agensh/codex",
+                    "model": p.id,
+                    "ts": time.time() - 7200,
+                    "usage": {
+                        "input_tokens": 1000000,
+                        "cached_input_tokens": 300000,
+                        "cache_creation_input_tokens": 100000,
+                        "output_tokens": 100000,
+                    },
+                },
+                row.id,
+            )
+            record(
+                db,
+                p.id,
+                "evaluation",
+                {
+                    "agent": "final-evaluation",
+                    "ts": time.time() - 1200,
+                    "usage": {"input_tokens": 21, "output_tokens": 4},
+                },
+            )
+            record(db, p.id, "missing", {"agent": "legacy", "usage": None})
+            db.add(
+                UsageFeed(project_id=p.id, source_id="legacy", state="rotated", snapshot={"state": "reset"})
+            )
+            return {"project": p.id, "attempt": row.id}
+
     @app.post("/__test__/paged-project")
     def paged_project():
         with app.state.sessions.begin() as db:

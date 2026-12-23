@@ -11,9 +11,9 @@ import {
   AttemptDetail,
   ProgressView,
   TasksView,
-  UsageView,
   type ViewProps,
 } from "./Views";
+import { UsageView } from "./UsageView";
 import { useWorkspaceData } from "./useWorkspaceData";
 import { useRuns } from "./useRuns";
 function Content({
@@ -35,6 +35,8 @@ function Content({
     filter,
     filterBy,
     pager,
+    usageFilter,
+    setUsageFilter,
     error: readError,
   } = useWorkspaceData(project.id, run?.id, tab);
   const [issue, setError] = useState("");
@@ -78,7 +80,6 @@ function Content({
     tasks: TasksView,
     progress: ProgressView,
     git: GitView,
-    usage: UsageView,
     conflicts: ConflictsView,
   };
   const View = views[tab];
@@ -116,6 +117,13 @@ function Content({
       )}
       {tab === "sessions" ? (
         <SessionsView {...props} history={history} />
+      ) : tab === "usage" ? (
+        <UsageView
+          {...props}
+          selection={usageFilter}
+          select={setUsageFilter}
+          error={readError}
+        />
       ) : !loaded && readError ? (
         <p>Dữ liệu tạm thời không khả dụng.</p>
       ) : !loaded ? (

@@ -1,0 +1,408 @@
+import { api } from "./api";
+import { date, Empty, Metric, Panel, short, number } from "./components";
+import type { Attempt, Usage } from "./types";
+import type { UsageFilter } from "./useWorkspaceData";
+import type { ViewProps } from "./Views";
+
+const exact = (value: number | null) => value?.toLocaleString("vi-VN") ?? "—";
+const windows = [
+  [0, "Toàn bộ"],
+  [5, "5 phút"],
+  [60, "1 giờ"],
+  [1440, "24 giờ"],
+  [10080, "7 ngày"],
+] as const;
+function Chart({ usage: u }: { usage: Usage }) {
+  const peak = Math.max(1, ...u.buckets.map((b) => b.input + b.output));
+  const step = u.bucket_seconds;
+  const first = Math.floor(u.chart_start / step);
+  const count = Math.floor(u.observed_at / step) - first + 1;
+  const unit = step === 60 ? "phút" : "giờ";
+  const span = u.window_minutes
+    ? windows.find(([n]) => n === u.window_minutes)?.[1]
+    : "24 giờ";
+  const bar = 1500 / count;
+  const width = Math.min(Math.max(1, bar * 0.86), 64);
+  return (
+    <Panel
+      title={"Token theo " + unit + " · " + span}
+      note={
+        date(u.chart_start) +
+        " – " +
+        date(u.observed_at) +
+        " · khoảng trống là thời gian thiếu số đo"
+      }
+    >
+      {u.buckets.length ? (
+        <>
+          <div className="chart-legend">
+            <span>
+              <b>■ Input</b>　<i>■ Output</i>
+            </span>
+            <span>
+              Đỉnh {exact(peak)} token/{unit}
+            </span>
+          </div>
+          <svg
+            className="burn-chart"
+            role="img"
+            aria-label={
+              u.buckets.length +
+              " " +
+              unit +
+              " có số đo, cao nhất " +
+              exact(peak) +
+              " token"
+            }
+            viewBox="0 0 1500 180"
+            preserveAspectRatio="none"
+          >
+            {u.buckets.map((b) => {
+              const x = (b.at / step - first + 0.5) * bar - width / 2;
+              const input = (b.input * 180) / peak,
+                output = (b.output * 180) / peak;
+              return (
+                <g key={b.at}>
+                  <title>
+                    {date(b.at) +
+                      " · " +
+                      exact(b.input) +
+                      " vào, " +
+                      exact(b.output) +
+                      " ra · " +
+                      b.requests +
+                      " bản ghi"}
+                  </title>
+                  <rect
+                    x={x}
+                    width={width}
+                    y={180 - input}
+                    height={input}
+                    fill="var(--green)"
+                  />
+                  <rect
+                    x={x}
+                    width={width}
+                    y={180 - input - output}
+                    height={output}
+                    fill="#b06327"
+                  />
+                </g>
+              );
+            })}
+          </svg>
+          <div className="chart-legend">
+            <span>{date(u.chart_start)}</span>
+            <span>
+              {u.buckets.length} {unit} có số đo
+            </span>
+            <span>{date(u.observed_at)}</span>
+          </div>
+        </>
+      ) : (
+        <Empty title="Chưa có số đo trong biểu đồ">
+          Số liệu cũ hơn vẫn có trong tổng khi chọn toàn bộ.
+        </Empty>
+      )}
+    </Panel>
+  );
+}
+
+function Cost({ usage: u }: { usage: Usage }) {
+  const cost = u.cost;
+  return (
+    <Panel
+      title="Chi phí ước tính"
+      note={
+        cost
+          ? cost.priced +
+            "/" +
+            u.requests +
+            " bản ghi có giá · " +
+            cost.unpriced +
+            " số đo thiếu đơn giá · tính riêng từng tiền tệ"
+          : "Chưa có bảng giá phù hợp cho số đo này"
+      }
+    >
+      {cost && (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Provider / model</th>
+                <th>Bảng giá</th>
+                <th>Hiệu lực từ</th>
+                <th>Bản ghi</th>
+                <th>Ước tính</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cost.estimates.map((p, i) => (
+                <tr key={i}>
+                  <td>
+                    {p.provider} / {p.model}
+                  </td>
+                  <td>{p.version}</td>
+                  <td>{date(p.effective_at)}</td>
+                  <td>{exact(p.records)}</td>
+                  <td>
+                    <strong>
+                      {p.amount.replace(".", ",")} {p.currency}
+                    </strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+type Props = ViewProps & {
+  selection: UsageFilter;
+  select: (next: UsageFilter) => void;
+  error: string;
+};
+export function UsageView({
+  data,
+  project,
+  run,
+  system,
+  action,
+  inspect,
+  selection,
+  select,
+  error,
+}: Props) {
+  const u = data.usage;
+  const { attempt, minutes } = selection;
+  const inspectAttempt = (id: string) =>
+    action(async () =>
+      inspect(
+        await api<Attempt>("/projects/" + project.id + "/attempts/" + id),
+      ),
+    );
+  const coverage =
+    u?.coverage === "partial"
+      ? "Một phần"
+      : u?.coverage === "measured"
+        ? "Đã đo"
+        : "Chưa đủ dữ liệu";
+  return (
+    <>
+      <div className="usage-toolbar">
+        <label>
+          Cửa sổ usage
+          <select
+            value={minutes}
+            onChange={(e) =>
+              select({ ...selection, minutes: Number(e.target.value) })
+            }
+          >
+            {windows.map(([n, label]) => (
+              <option key={n} value={n}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {attempt && (
+          <button onClick={() => select({ ...selection, attempt: "" })}>
+            Bỏ lọc lượt {short(attempt)} ×
+          </button>
+        )}
+        {u && <small>Bản ghi cuối · {date(u.last_record_at)}</small>}
+      </div>
+      {!u ? (
+        error ? (
+          <p>Dữ liệu tạm thời không khả dụng.</p>
+        ) : (
+          <div className="skeleton" role="status" aria-label="Đang tải usage" />
+        )
+      ) : (
+        <>
+          <div className="metrics usage-metrics">
+            <Metric
+              label="Token tính vào ngân sách"
+              value={u.available ? number(u.budget_tokens) : "—"}
+              note={
+                run?.token_limit
+                  ? "Run còn " +
+                    exact(Math.max(0, run.token_limit - run.used_tokens)) +
+                    " token"
+                  : system?.token_limit
+                    ? "Giới hạn toàn xưởng " + exact(system.token_limit)
+                    : "Chưa đặt giới hạn cho run"
+              }
+            />
+            <Metric
+              label="Tổng token"
+              value={u.available ? number(u.total_tokens) : "—"}
+              note={
+                u.available
+                  ? exact(u.final_tokens) +
+                    " token đánh giá cuối, ngoài ngân sách"
+                  : "Chờ bản ghi có usage"
+              }
+            />
+            <Metric
+              label="Burn rate"
+              value={
+                u.burn_per_minute === null ? (
+                  <span>Chưa có số đo</span>
+                ) : (
+                  exact(u.burn_per_minute) + "/phút"
+                )
+              }
+              note={
+                "Token nhóm trong " + u.burn_window_minutes + " phút vừa qua"
+              }
+            />
+            <Metric
+              label={"Độ phủ · " + coverage}
+              value={u.measured_requests + "/" + u.requests}
+              note={
+                u.missing_usage +
+                " bản ghi thiếu usage · " +
+                u.partial_attempts +
+                " lượt lỗi telemetry"
+              }
+            />
+          </div>
+          {u.available ? (
+            <>
+              <div className="usage-summary">
+                <span>
+                  Input <b>{exact(u.input_tokens)}</b> · đọc cache{" "}
+                  {exact(u.cached_tokens)} · ghi cache{" "}
+                  {exact(u.cache_creation_tokens)}
+                </span>
+                <span>
+                  Output <b>{exact(u.output_tokens)}</b> · reasoning{" "}
+                  {exact(u.reasoning_tokens)}
+                </span>
+              </div>
+              <Chart usage={u} />
+            </>
+          ) : (
+            <Panel title="Token burn">
+              <Empty title="Chưa có số đo token">
+                Chọn khoảng thời gian khác hoặc kiểm tra nguồn. Lượt chỉ chạy
+                checks không dùng model.
+              </Empty>
+            </Panel>
+          )}
+          {u.feeds.length > 0 && (
+            <Panel
+              title="Nguồn usage"
+              note="Tình trạng hiện tại của tối đa 50 nguồn gần nhất. Snapshot chỉ dùng để đối chiếu."
+            >
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Nguồn · trạng thái</th>
+                      <th>Đã đọc</th>
+                      <th>Snapshot</th>
+                      <th>Quan sát lúc</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {u.feeds.map((f) => (
+                      <tr key={f.source_id}>
+                        <td>
+                          {f.source_id} · {f.state}
+                        </td>
+                        <td>{exact(f.lines)} dòng</td>
+                        <td>{f.snapshot?.state ?? "—"}</td>
+                        <td>{date(f.at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          )}
+          {u.groups.length > 0 && (
+            <Panel
+              title="Usage theo lượt chạy"
+              note={
+                u.unattributed_requests +
+                " bản ghi chưa gắn lượt · cache nằm trong input, reasoning nằm trong output" +
+                (u.groups_truncated ? " · hiển thị 100 nhóm mới nhất" : "")
+              }
+            >
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Lượt / task</th>
+                      <th>Agent / generation</th>
+                      <th>Provider / model</th>
+                      <th>Độ phủ</th>
+                      <th>Input</th>
+                      <th>Output</th>
+                      <th>Đọc cache</th>
+                      <th>Gần nhất</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {u.groups.map((g, i) => {
+                      const id = g.attempt_id;
+                      return (
+                        <tr key={i}>
+                          <td>
+                            {id ? (
+                              <>
+                                <button
+                                  onClick={() =>
+                                    attempt
+                                      ? inspectAttempt(id)
+                                      : select({ ...selection, attempt: id })
+                                  }
+                                >
+                                  {attempt ? "Xem" : "Lọc"} lượt {short(id)}
+                                </button>
+                                <small>Task {short(g.task_id)}</small>
+                              </>
+                            ) : g.final_evaluation ? (
+                              "Đánh giá cuối"
+                            ) : (
+                              "Chưa gắn lượt"
+                            )}
+                          </td>
+                          <td>
+                            {g.agent}
+                            <small>{g.generation ?? "—"}</small>
+                          </td>
+                          <td>
+                            {g.provider}
+                            <small>{g.model}</small>
+                          </td>
+                          <td>
+                            {g.measured}/{g.requests}
+                          </td>
+                          <td>{exact(g.input)}</td>
+                          <td>{exact(g.output)}</td>
+                          <td>{exact(g.cached)}</td>
+                          <td>{date(g.last_at)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          )}
+          {u.available && <Cost usage={u} />}
+          <p className="footnote">
+            Giới hạn mềm áp dụng lúc cấp lượt. Lượt đang chạy có thể vượt mức.
+            Các số liệu chỉ phản ánh usage đã nhận từ Codex và proxy.
+          </p>
+        </>
+      )}
+    </>
+  );
+}

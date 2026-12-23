@@ -517,7 +517,7 @@ integration command API, test suite.
 
 ## M5 — Token burn và ngân sách
 
-### [ ] F31 — Durable usage ingestion
+### [x] F31 — Durable usage ingestion
 
 **Mô tả:** Đọc ledger/snapshot hiện có, lưu raw usage có source position và time
 buckets, xử lý rotation/replay/missing usage/final evaluation.
@@ -539,12 +539,12 @@ thiếu, reload và final-evaluation. Snapshot không dùng làm dòng chi phí 
 `test_git_and_usage.py`, `test_acp_integration.py` và upgrade/downgrade. Dữ liệu
 3 API đã chuẩn hóa khớp 57 token nhóm và 19 token đánh giá cuối.
 
-#### F31b — Tổng hợp, coverage và replay
+#### [x] F31b — Tổng hợp, coverage và replay
 
 Query theo cửa sổ, bucket, nhóm và tình trạng nguồn cùng F33. Kiểm tra nguồn
 không sẵn sàng, khoảng trống, counter reset và provider không có usage.
 
-### [ ] F32 — Usage attribution theo attempt/session
+### [x] F32 — Usage attribution theo attempt/session
 
 **Mô tả:** Truyền correlation từ assignment qua runtime đến proxy bằng mapping
 server kiểm soát; thêm request identity cho chống duplicate, giữ old row compatibility.
@@ -566,7 +566,7 @@ run và attempt. Trường tùy ý trong payload không cấp quyền thay đổ
 qua, 11 cases bổ sung sau khi gắn file vào runner. Proxy HTTP chạy loopback với
 response fixture, chế độ cũ giữ format. Codex thật dùng nguồn ACP, tách riêng.
 
-### [ ] F33 — Tab Token burn
+### [x] F33 — Tab Token burn
 
 **Mô tả:** Usage query/API/UI tổng và burn rate theo time window, input/output/cache,
 budget còn lại, coverage và drill-down có attribution.
@@ -580,19 +580,25 @@ query test suite.
 
 ### Checkpoint C11 — F31–F33
 
-- [ ] Số token trên UI đối chiếu được raw ledger, không double count.
-- [ ] Attribution/coverage có negative tests; không tuyên bố cost per task khi thiếu dữ liệu.
+- [x] Số token trên UI đối chiếu được raw ledger, không double count.
+- [x] Attribution/coverage có negative tests; không tuyên bố cost per task khi thiếu dữ liệu.
 
-#### F33a — Truy vấn usage
+#### [x] F33a — Truy vấn usage
 
 Tổng hợp trực tiếp bằng SQL, lọc project/run/attempt và cửa sổ, nhóm theo
 generation, thời gian, model và provider. Trả độ phủ, final evaluation và trạng
 thái nguồn tách biệt. Kiểm tra dữ liệu không đầy đủ và quyền truy cập.
 
-#### F33b — Giao diện Token burn
+#### [x] F33b — Giao diện Token burn
 
 Drill-down theo attempt, chuyển cửa sổ thời gian, coverage, ngân sách và chi phí
 theo đơn giá đã cấu hình. Phối hợp F36, nghiệm thu bằng trình duyệt.
+
+2026-12-23, 52 cases usage/attribution/pricing/runs qua trên SQLite và MySQL,
+10 cases truy vấn và giá sau khi bổ sung cửa sổ một phút. Build và Playwright
+`usage.spec.ts`, `factory.spec.ts` qua với estimate 2,25 USD, 25 token đánh giá
+cuối, nguồn rotated, thiếu usage, modal theo generation và axe. Số liệu test
+đến từ ledger chuẩn hóa riêng. Xem F37c cho usage ACP từ Codex thật.
 
 ### [ ] F34 — Budget admission và reservations
 
@@ -620,7 +626,7 @@ cap nhỏ khi có provider báo usage phù hợp.
 skill config, web budget action panel, test suite.
 **Scope:** M.
 
-### [ ] F36 — Chi phí tiền theo bảng giá cấu hình
+### [x] F36 — Chi phí tiền theo bảng giá cấu hình
 
 **Mô tả:** Pricing version/provider/model/cache tier/currency, estimate từ usage;
 giữ token report hoạt động độc lập khi chưa có đơn giá.
