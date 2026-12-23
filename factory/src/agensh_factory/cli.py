@@ -5,6 +5,7 @@ import getpass
 import json
 import os
 import signal
+import subprocess
 from pathlib import Path
 
 from .config import Settings, file_secret, initialize
@@ -335,26 +336,21 @@ def perform(parser, args, settings):
         print("Attempt reconciled. Retry creates a new attempt from the current task revision.")
     elif args.action == "export":
         from .domain import get_project
-        from .gitops import git, mirror_path
+        from .gitops import GitError, export_branch, mirror_path
 
         engine, sessions = connect(settings.database_url)
-        with sessions.begin() as db:
-            project = get_project(db, args.project_id)
-            destination = args.destination.resolve()
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            git(
-                destination.parent,
-                "clone",
-                "--no-local",
-                "--branch",
-                project.base_branch,
-                "--",
-                str(mirror_path(settings, project)),
-                str(destination),
-                timeout=120,
-            )
-            print(f"Accepted factory branch exported to {destination}. No upstream push performed.")
-        engine.dispose()
+        try:
+            with sessions() as db:
+                project = get_project(db, args.project_id)
+                repository, branch = mirror_path(settings, project), project.base_branch
+        finally:
+            engine.dispose()
+        destination = args.destination.absolute()
+        try:
+            head = export_branch(repository, branch, destination)
+        except (GitError, OSError, subprocess.TimeoutExpired) as error:
+            parser.error(str(error))
+        print(f"Exported {branch} at {head} to {destination}. No remote configured.")
 
 
 if __name__ == "__main__":

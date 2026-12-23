@@ -59,6 +59,33 @@ def mirror_path(settings, project):
     return settings.data / "projects" / project.id / "repository.git"
 
 
+def export_branch(repository, branch, destination):
+    """Create a standalone checkout containing only the integrated branch's history."""
+    try:
+        destination.mkdir(mode=0o700, parents=True)
+    except FileExistsError:
+        raise GitError("Export destination already exists. Choose a new path") from None
+
+    head = resolve(repository, f"refs/heads/{branch}")
+    object_format = git(repository, "rev-parse", "--show-object-format")
+    git(destination, "init", "-q", f"--object-format={object_format}")
+    # A clone records the private mirror in origin and its reflogs. Fetch the
+    # pinned commit without creating any tracking refs, tags or FETCH_HEAD.
+    git(
+        destination,
+        "fetch",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--no-recurse-submodules",
+        "--",
+        str(repository),
+        head,
+        timeout=120,
+    )
+    git(destination, "checkout", "-q", "-b", branch, head, timeout=120)
+    return head
+
+
 def create_mirror(settings, project):
     from .sources import source_git
 
