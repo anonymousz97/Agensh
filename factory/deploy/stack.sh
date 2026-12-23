@@ -102,6 +102,10 @@ services() {
 }
 
 admin() {
+    if [[ "${1:-}" == recover ]]; then
+        echo "Use stack.sh recover in the active worker" >&2
+        return 2
+    fi
     compose run --rm -T --no-deps -v "$FACTORY_HOME/archives:/archives" api "$@"
 }
 
@@ -129,8 +133,8 @@ case "$action" in
     down) compose down ;;
     status) compose ps -a ;;
     admin) admin "$@" ;;
-    # Recovery needs the same two daemon sockets and loopback as the worker.
-    recover) compose run --rm -T --no-deps worker recover "$@" ;;
+    # Recovery must see the active worker's PID namespace as well as its Docker endpoints.
+    recover) compose exec -T worker factory recover "$@" ;;
     login) compose exec worker codex login --device-auth ;;
     compose) compose "$@" ;;
     *) echo "Usage: stack.sh init|build|bootstrap|start|stop|down|status|admin|recover|login|compose" >&2; exit 2 ;;

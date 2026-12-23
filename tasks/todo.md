@@ -1593,10 +1593,32 @@ runbook và giới hạn thực tế, dọn tài nguyên thử nghiệm.
 Test nâng schema, project qua Git và Gitea thật, bảo toàn dữ liệu và
 receipt khi dừng, khôi phục dịch vụ.
 
+###### [ ] F41d1a — Xử lý hàng đợi push của Gitea
+
+Lần diễn tập sau upgrade nhận HTTP 405 khi Gitea đang lập chỉ mục push
+đầu tiên của nhánh. Kiểm tra hàng đợi trước khi tạo PR, giữ kiểm tra
+review và SHA. Không phát lại lệnh merge mất phản hồi.
+
+###### [x] F41d1b — Đối soát đúng PID namespace
+
+Chạy recover ngay trong worker khi dùng Compose. Xác nhận PID/PGID
+và hai daemon được quan sát từ đúng namespace. Không dùng API container
+để tuyên bố tiến trình của worker đã dừng.
+
+2026-12-23, thử trên Linux với một process group sống. Container mới trả
+success sai, lệnh chạy trong worker chặn đúng. Sau khi dừng group thì
+recover thành công. Đã chặn đường gọi thông qua admin của API.
+
 ##### [ ] F41d2 — Hướng dẫn quản trị
 
 Ghi lệnh thực tế và giới hạn về máy chủ, vận hành nhóm, backup, recovery
 và quyền runtime. Kiểm tra lệnh trên deployment thử nghiệm.
+
+###### [ ] F41d2a — Đổi mật khẩu bootstrap
+
+Lệnh reset-password đã đổi được mật khẩu thành viên. Hỗ trợ thay đổi
+mật khẩu operator sau bootstrap bằng cửa sổ bảo trì, thu hồi phiên operator
+và giữ phiên của thành viên không đổi. Kiểm tra không ghi đè khi đầu vào sai.
 
 ### [ ] F42 — Release acceptance và compatibility matrix
 
