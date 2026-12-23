@@ -173,10 +173,35 @@ class Attempt(Base):
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
 
 
+class SessionTrace(Base):
+    __tablename__ = "session_traces"
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"), primary_key=True)
+    generation: Mapped[str] = mapped_column(String(100))
+    emitter: Mapped[str | None] = mapped_column(String(40))
+    last_seq: Mapped[int] = mapped_column(BigInteger, default=0)
+    active_turn: Mapped[int | None] = mapped_column(Integer)
+    guard: Mapped[str | None] = mapped_column(String(64))
+    last_event_at: Mapped[float | None] = mapped_column(Double)
+    activity_at: Mapped[float | None] = mapped_column(Double)
+    closed_at: Mapped[float | None] = mapped_column(Double)
+    stop_reason: Mapped[str | None] = mapped_column(String(120))
+
+
+class SessionTurn(Base):
+    __tablename__ = "session_turns"
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("session_traces.attempt_id"), primary_key=True)
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_at: Mapped[float] = mapped_column(Double)
+    ended_at: Mapped[float | None] = mapped_column(Double)
+    stop: Mapped[str | None] = mapped_column(String(120))
+    tool_calls: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Event(Base):
     __tablename__ = "events"
     __table_args__ = (
         UniqueConstraint("project_id", "source_key"),
+        Index("ix_events_attempt_timeline", "attempt_id", "created_at", "id"),
         Index("ix_events_project_created_id", "project_id", "created_at", "id"),
     )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)

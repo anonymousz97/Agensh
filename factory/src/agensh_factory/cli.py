@@ -17,6 +17,10 @@ def main():
     init = sub.add_parser("init")
     init.add_argument("--username", default="operator")
     sub.add_parser("migrate")
+    archived = sub.add_parser(
+        "index-session", help="Rebuild the turn index for a verified terminal ACP archive"
+    )
+    archived.add_argument("attempt_id")
     price = sub.add_parser("add-price", help="Publish rates per million tokens for future imports")
     for field in (
         "provider",
@@ -65,6 +69,16 @@ def main():
     settings = Settings.load()
     if args.action == "migrate":
         migrate(settings.database_url)
+    elif args.action == "index-session":
+        from .acp_telemetry import index_archive
+
+        engine, sessions = connect(settings.database_url)
+        try:
+            with sessions.begin() as db:
+                count = index_archive(db, settings, args.attempt_id)
+        finally:
+            engine.dispose()
+        print(f"Indexed {count} historical events. Usage was not changed.")
     elif args.action == "add-price":
         from datetime import datetime
 

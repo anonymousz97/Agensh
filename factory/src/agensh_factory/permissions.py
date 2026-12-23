@@ -35,6 +35,7 @@ PROJECT_READ = {
     "usage",
     "project_budget",
     "capacity_report",
+    "session_detail",
 }
 PROJECT_OPERATE = {
     "add_task",

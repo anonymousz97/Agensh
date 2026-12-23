@@ -47,7 +47,15 @@ def receive(config, directory):
         stream.flush()
         os.fsync(stream.fileno())
     sync_directory(directory)
-    tap = EventTap(directory, config["attempt_id"], input_chars=0)
+    import uuid
+
+    boot = uuid.uuid4().hex
+
+    class AssignmentTap(EventTap):
+        def emit(self, event, **fields):
+            super().emit(event, emitter=boot, **fields)
+
+    tap = AssignmentTap(directory, config["attempt_id"], input_chars=0)
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())

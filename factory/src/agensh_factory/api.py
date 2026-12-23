@@ -102,10 +102,12 @@ def create_app(settings: Settings | None = None):
     from .capacity import register_capacity
     from .history import register_history_routes
     from .run_api import register_run_routes
+    from .session_queries import register_sessions
     from .source_sync import register_source_routes
 
     register_budget_routes(app, DB, USER, settings)
     register_capacity(app, DB, USER, settings)
+    register_sessions(app, DB, USER)
     register_history_routes(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)

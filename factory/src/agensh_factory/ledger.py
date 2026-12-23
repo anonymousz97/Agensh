@@ -33,10 +33,11 @@ def feed_for(db, project_id, source_id):
 
 
 def fingerprint(stream, offset):
+    descriptor = stream if isinstance(stream, int) else stream.fileno()
     # Two bounded read-back samples detect copy-truncate followed by fast regrowth.
     size = min(offset, 4096)
     return hashlib.sha256(
-        os.pread(stream.fileno(), size, 0) + os.pread(stream.fileno(), size, offset - size)
+        os.pread(descriptor, size, 0) + os.pread(descriptor, size, offset - size)
     ).hexdigest()
 
 

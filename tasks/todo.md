@@ -264,7 +264,7 @@ router build và worker Python compatibility checks khi đổi code tương ứn
 `core/mini-router/src/dispatcher.ts`, receipt handler, dispatch test suite.
 **Scope:** M; tách receiver compatibility thành subticket nếu diff vượt ranh giới.
 
-### [ ] F15 — Ingest session events
+### [x] F15 — Ingest session events
 
 **Mô tả:** Collector đọc ACP events/activity và archives, index generations/turns,
 cursor transaction với source identity/boot và reconciliation.
@@ -283,10 +283,16 @@ line, duplicate và container mất kết nối.
 cache write/reasoning dưới dạng thành phần. Kiểm tra trên Codex cài tại host
 và kiểm tra không đổi hành vi của pack benchmark.
 
-#### F15b — Timeline và độ mới
+#### [x] F15b — Timeline và độ mới
 
 Ràng buộc emitter, generation và turn với DB. Kiểm thử truncate, replay, gap
 và reconnect. API và UI Sessions chung phạm vi với F16.
+
+2026-12-23, migration 0012, 44 cases ingestion/capacity/migration rồi 32
+cases sau khi thêm chế độ archive. Trên bản sao SQLite thật, chỉ mục 390
+sự kiện thuộc 10 lượt, chạy lần hai không đổi 535 event, 93 usage hay
+4.175.410 token. `factory index-session ATTEMPT_ID` chỉ nhận execution đã kết
+thúc và event khớp dữ liệu đã lưu. Không lấy command line vào timeline.
 
 ### Checkpoint C05 — F13–F15
 
@@ -304,6 +310,12 @@ UI hiển thị command state và không coi native reconnect là session mới.
 **Files dự kiến:** sessions API, query repository, web Sessions view, browser test,
 query test suite.
 **Scope:** M.
+
+#### F16a — Chi tiết phiên và retry có kiểm soát
+
+Lấy timeline theo attempt và điều khiển hủy hoặc retry đúng phiên bản task.
+Retry tạo lượt mới trên runtime/run cũ, bắt buộc qua kiểm soát quyền, ngân
+sách và trạng thái. Không khởi động lại receiver cũ.
 
 ### [ ] F17 — Worker health và resource capacity
 
