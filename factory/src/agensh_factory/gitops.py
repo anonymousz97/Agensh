@@ -85,40 +85,6 @@ def create_mirror(settings, project):
     return path
 
 
-def inventory(repository, branch, limit=80):
-    base = resolve(repository, branch)
-    branches = []
-    for line in git(
-        repository, "for-each-ref", "--count=200", "--format=%(refname:short)\t%(objectname)", "refs/heads"
-    ).splitlines():
-        name, sha = line.split("\t")
-        behind, ahead = git(repository, "rev-list", "--left-right", "--count", f"{base}...{sha}").split()
-        branches.append(dict(name=name, sha=sha, ahead=int(ahead), behind=int(behind)))
-    commits = []
-    for line in git(
-        repository, "log", "--all", "--topo-order", f"--max-count={limit}", "--format=%H%x09%P%x09%at%x09%s"
-    ).splitlines():
-        sha, parents, stamp, subject = line.split("\t", 3)
-        commits.append(dict(sha=sha, parents=parents.split(), timestamp=int(stamp), subject=subject))
-    return dict(
-        base_sha=base,
-        branches=branches,
-        commits=commits,
-        limit=limit,
-        worktrees=git(repository, "worktree", "list", "--porcelain"),
-        source="factory-mirror",
-    )
-
-
-def diff(repository, base, head):
-    left, right = resolve(repository, base), resolve(repository, head)
-    output = git(repository, "diff", "--no-ext-diff", "--no-textconv", "--stat", left, right)
-    patch = git(repository, "diff", "--no-ext-diff", "--no-textconv", "--unified=3", left, right)
-    return dict(
-        base_sha=left, head_sha=right, stat=output, patch=patch[:150000], truncated=len(patch) > 150000
-    )
-
-
 def conflict_check(repository, base, head):
     left, right = resolve(repository, base), resolve(repository, head)
     # merge-tree writes Git objects in the factory mirror only; never checks out source files.

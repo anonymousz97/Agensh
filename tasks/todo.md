@@ -692,17 +692,30 @@ repository lớn có pagination và head đổi không trả diff sai revision.
 adapter, test suite.
 **Scope:** M.
 
-#### [ ] F25a — Snapshot Git và diff bị giới hạn
+#### [x] F25a — Snapshot Git và diff bị giới hạn
 
 Phân trang DAG và nhánh theo snapshot. Cursor ký theo dự án, từ chối
 revision expression và đổi ref giữa hai thao tác. Giới hạn thời gian, byte
 và tiến trình Git. Chỉ đọc từ mirror tin cậy.
+
+2026-12-23, 27 cases Git, usage và auth trên hai DB. Đọc đủ 207 nhánh
+dù trùng tên với tag, kiểm tra cả hai parent, cursor sai và ref đổi.
+Diff thử vượt 150.000 byte và chứa password được cắt và lọc đúng.
 
 #### [ ] F25b — Liên kết checkout và PR
 
 Ghi nguồn, thời điểm và revision runner quan sát. Trả inventory checkout
 theo trang, tách worktree của mirror với clone worker. Gắn task, lượt,
 check và PR theo branch. Không trả đường dẫn host.
+
+##### [ ] F25b1 — Quan sát trên runner
+
+Ghi checkout lúc tạo và khi kết thúc. CLI kiểm tra lại dữ liệu cũ, báo
+rõ thư mục không có hoặc không còn tin cậy.
+
+##### [ ] F25b2 — Trình bày trong Git API
+
+Ghép branch với attempt đúng ID và revision, thêm drill-down theo run.
 
 ### [ ] F26 — Tab Git tree
 

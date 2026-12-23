@@ -22,9 +22,7 @@ from .gitops import (
     GitError,
     conflict_check,
     create_mirror,
-    diff,
     integrate,
-    inventory,
     mirror_path,
     resolve,
     safe_check,
@@ -102,6 +100,7 @@ def create_app(settings: Settings | None = None):
     from .budget_api import register_budget_routes
     from .capacity import register_capacity
     from .evidence import register_evidence
+    from .git_inventory import register_git
     from .history import register_history_routes
     from .progress import register_progress
     from .run_api import register_run_routes
@@ -112,6 +111,7 @@ def create_app(settings: Settings | None = None):
     register_capacity(app, DB, USER, settings)
     register_sessions(app, DB, USER)
     register_history_routes(app, DB, USER, settings)
+    register_git(app, DB, USER, settings)
     register_evidence(app, DB, USER)
     register_progress(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
@@ -455,16 +455,6 @@ def create_app(settings: Settings | None = None):
                 .limit(100)
             )
         ]
-
-    @app.get("/api/projects/{project_id}/git")
-    def git_inventory(project_id: str, db=DB, user=USER):
-        project = get_project(db, project_id)
-        return {**inventory(mirror_path(settings, project), project.base_branch), "observed_at": time.time()}
-
-    @app.get("/api/projects/{project_id}/diff")
-    def git_diff(project_id: str, base: str, head: str, db=DB, user=USER):
-        project = get_project(db, project_id)
-        return diff(mirror_path(settings, project), base, head)
 
     @app.get("/api/projects/{project_id}/conflicts")
     def conflicts(project_id: str, db=DB, user=USER):
