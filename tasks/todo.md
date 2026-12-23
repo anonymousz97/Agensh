@@ -1019,6 +1019,17 @@ Ghi ID lượt đã nghiệm thu trong cùng giao dịch với trạng thái don
 theo actor, SHA và receipt cho release cũ. Giảm số lần join dữ liệu check
 và JSON khi tổng hợp. Đo lại p95 ở F37 và kiểm tra migration trên hai DB.
 
+##### [x] F37e1 — Migration và hai đường nghiệm thu
+
+Lưu ID cùng trạng thái. Kiểm tra migration với cả dữ liệu đủ và thiếu.
+
+2026-12-23, 10 cases gồm migration, progress và Gitea thật qua hai DB.
+Nâng cấp bản sao SQLite của dịch vụ ghép đủ 12/12 task cũ, integrity_check ok.
+
+##### [ ] F37e2 — Truy vấn và dependency
+
+Tổng hợp theo tham chiếu, chỉ gỡ chặn dependency đã có bằng chứng và đo lại.
+
 ### [x] F38 — Capacity scheduling nhiều project
 
 **Mô tả:** Global/project concurrency, admission fairness và isolation namespaces;

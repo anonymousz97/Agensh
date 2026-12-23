@@ -118,3 +118,33 @@ def test_progress_rows_preserve_run_and_check_revision(client, project, reposito
     assert client.get(other_url, params={"run_id": runs[0].id}).status_code == 409
     assert client.get(url + "?status=bogus").status_code == 422
     assert client.get(url + "?limit=101").status_code == 422
+
+
+def test_upgrade_only_links_accepted_revisions_with_current_evidence(client, project, settings):
+    from pathlib import Path
+
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+
+    root, runs, _ = seed_pipeline(client, project)
+    config = Config()
+    config.set_main_option(
+        "script_location", str(Path(__file__).parents[1] / "src/agensh_factory/migrations")
+    )
+    config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+    command.downgrade(config, "0014")
+    command.upgrade(config, "head")
+    with client.app.state.sessions() as db:
+        actual = dict(db.execute(text("select title,accepted_attempt_id from tasks")).all())
+        assert actual["Accepted"] == f"{4:032x}"
+        assert actual["Lost approval"] is None
+        assert [key for key, value in actual.items() if value] == ["Accepted"]
+    assert client.get(root + "/progress").json()["accepted"] == 1
+    # A legacy Gitea run without a confirmed receipt cannot become approved on upgrade.
+    with client.app.state.sessions.begin() as db:
+        db.get(Run, runs[0].id).delivery = "gitea"
+    command.downgrade(config, "0014")
+    command.upgrade(config, "head")
+    with client.app.state.sessions() as db:
+        assert db.scalar(text("select count(accepted_attempt_id) from tasks")) == 0

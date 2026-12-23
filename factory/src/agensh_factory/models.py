@@ -82,6 +82,8 @@ class Task(Base):
     priority: Mapped[str] = mapped_column(String(12), default="normal")
     status: Mapped[str] = mapped_column(String(20), default="backlog", index=True)
     dependencies: Mapped[list] = mapped_column(JSON, default=list)
+    # Terminal proof, assigned only while recording a verified acceptance.
+    accepted_attempt_id: Mapped[str | None] = mapped_column(String(32))
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
     updated_at: Mapped[float] = mapped_column(Double, default=time.time)

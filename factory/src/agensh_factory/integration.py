@@ -241,6 +241,7 @@ class Integration:
             current.error = current.locked_project = current.lease_id = current.lease_until = None
             active.review = {**current.decision, "merge_sha": sha, "pull": current.pull}
             active.status = "accepted"
+            task.accepted_attempt_id = active.id
             task.status, task.version, task.updated_at = "done", task.version + 1, time.time()
             audit(db, project.id, "delivery.accepted", self.actor, active.review, active.id)
 

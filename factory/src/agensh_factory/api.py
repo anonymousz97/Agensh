@@ -388,6 +388,7 @@ def create_app(settings: Settings | None = None):
             "at": time.time(),
         }
         row.status, task.status = "accepted", "done"
+        task.accepted_attempt_id = row.id
         task.version += 1
         task.updated_at = time.time()
         audit(db, project_id, "delivery.accepted", user, row.review, attempt_id)
