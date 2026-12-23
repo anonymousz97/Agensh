@@ -4,6 +4,7 @@ from fnmatch import fnmatchcase
 
 from . import forge_policy as policy
 from . import isolated_ci, stack
+from .db import write
 from .domain import Rejected, audit
 from .execution import Unconfirmed
 from .gitops import git, mirror_path, redact, resolve
@@ -86,7 +87,7 @@ def stage(runner, run, row, project, task, path, base, head, branch):
         state="checking",
     )
     runner.checkpoint(row.id, row.generation)
-    with runner.sessions.begin() as db:
+    with write(runner.sessions) as db:
         active, _ = runner.assignment(db, row.id, row.generation)
         if active.cancel_requested or active.base_sha != base or active.branch != branch:
             raise Rejected("Revision or command changed before delivery")
@@ -94,12 +95,12 @@ def stage(runner, run, row, project, task, path, base, head, branch):
         active.head_sha = head
         db.add(delivery)
     base_checks = isolated_ci.run_suite(runner, run, row, path, base, base=True)
-    with runner.sessions.begin() as db:
+    with write(runner.sessions) as db:
         runner.assignment(db, row.id, row.generation)
         db.get(Delivery, row.id).base_checks = base_checks
     checks = isolated_ci.run_suite(runner, run, row, path, head)
     runner.checkpoint(row.id, row.generation)
-    with runner.sessions.begin() as db:
+    with write(runner.sessions) as db:
         active, _ = runner.assignment(db, row.id, row.generation)
         active.checks = checks
         delivery = db.get(Delivery, row.id)
@@ -123,7 +124,7 @@ def stage(runner, run, row, project, task, path, base, head, branch):
                 redact(task.title),
                 f"Factory task {task.id} · attempt {row.id} · revision {row.request_version}\n\nRefs #{number}",
             )
-            with runner.sessions.begin() as db:
+            with write(runner.sessions) as db:
                 runner.assignment(db, row.id, row.generation)
                 current = db.get(Delivery, row.id)
                 current.issue, current.pull = number, pull
@@ -135,7 +136,7 @@ def stage(runner, run, row, project, task, path, base, head, branch):
                 "Cannot confirm Gitea publication. Inspect the attempt branch before retry"
             ) from error
     runner.checkpoint(row.id, row.generation)
-    with runner.sessions.begin() as db:
+    with write(runner.sessions) as db:
         current = db.get(Delivery, row.id)
         active, run = runner.assignment(db, row.id, row.generation)
         if not matches(current, active, run) or active.cancel_requested:

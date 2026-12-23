@@ -22,7 +22,7 @@ from .budget import interrupt_if_exhausted
 from .capacity import Processes
 from .conflict_jobs import advance as check_next
 from .container_stats import observe as observe_containers
-from .db import connect
+from .db import connect, write
 from .domain import audit
 from .evidence import check_excerpt
 from .evidence import index as index_evidence
@@ -69,7 +69,7 @@ class Runner:
         self.processes = Processes()
 
     def recover(self):
-        with self.sessions.begin() as db:
+        with write(self.sessions) as db:
             list(db.scalars(select(Project).order_by(Project.id).with_for_update()))
             for row in db.scalars(select(Attempt).where(Attempt.status == "running")):
                 fence(db, row, "Runner restarted; inspect archived process state before retry")
@@ -94,9 +94,7 @@ class Runner:
                 self.futures.remove(future)
         broken = self.reconcile_ids.copy()
         observation = self.processes.observe()
-        with self.sessions.begin() as db:
-            if self.engine.dialect.name == "sqlite":
-                db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        with write(self.sessions) as db:
             state = db.execute(select(Control).where(Control.id == 1).with_for_update()).scalar_one()
             state.runner_heartbeat = time.time()
             if observation is not None:
@@ -154,7 +152,7 @@ class Runner:
         return row, run
 
     def checkpoint(self, attempt_id, generation):
-        with self.sessions.begin() as db:
+        with write(self.sessions) as db:
             active, run = self.assignment(db, attempt_id, generation)
             interrupt_if_exhausted(db, active, run)
             cancel = active.cancel_requested
@@ -193,7 +191,7 @@ class Runner:
                     },
                 )
                 while process.poll() is None:
-                    with self.sessions.begin() as db:
+                    with write(self.sessions) as db:
                         row, run = self.assignment(db, attempt_id, generation)
                         if row.runtime == "agensh":
                             from .acp_telemetry import ingest
@@ -259,7 +257,7 @@ class Runner:
         directory = self.settings.data / "attempts" / attempt_id
         phase = "assignment"
         try:
-            with self.sessions.begin() as db:
+            with write(self.sessions) as db:
                 row, run = self.assignment(db, attempt_id, generation)
                 project = db.get(Project, row.project_id)
                 task = db.get(Task, row.task_id)
@@ -282,7 +280,7 @@ class Runner:
                     os.fsync(receipt.fileno())
             except FileExistsError:
                 raise Unconfirmed("Execution receipt already exists. Reconcile before retry") from None
-            with self.sessions.begin() as db:
+            with write(self.sessions) as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 if active.cancel_requested:
                     raise Cancelled("Cancelled before receiver started")
@@ -298,7 +296,7 @@ class Runner:
             phase = "workspace"
             path, base, branch = workspace(self.settings, project, row)
             observation = observe_checkout(self.settings, attempt_id, str(path))
-            with self.sessions.begin() as db:
+            with write(self.sessions) as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 active.workspace, active.branch = str(path), branch
                 active.checkout = observation
@@ -310,7 +308,7 @@ class Runner:
                 phase = "source-sync"
                 conflict = import_source(self.settings, project, row, path, base)
                 if conflict:
-                    with self.sessions.begin() as db:
+                    with write(self.sessions) as db:
                         self.assignment(db, attempt_id, generation)
                         db.add(conflict)
                         db.flush()
@@ -323,7 +321,7 @@ class Runner:
                 code, _ = self.process(
                     attempt_id, command(self.settings, run, row, prompt), path, "agent-acp", generation
                 )
-                with self.sessions.begin() as db:
+                with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
                     from .acp_telemetry import ingest
 
@@ -334,7 +332,7 @@ class Runner:
                         "Agensh ACP receiver did not confirm successful completion; inspect private adapter.log"
                     )
                 if completion.get("summary"):
-                    with self.sessions.begin() as db:
+                    with write(self.sessions) as db:
                         active, _ = self.assignment(db, attempt_id, generation)
                         index_evidence(db, active, agent_text=completion["summary"])
             elif row.runtime == "codex":
@@ -359,7 +357,7 @@ class Runner:
                     "agent",
                     generation,
                 )
-                with self.sessions.begin() as db:
+                with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
                     self.capture_usage(db, active, output)
                 if code != 0:
@@ -371,7 +369,7 @@ class Runner:
                 git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
             head = resolve(path, "HEAD")
             observation = observe_checkout(self.settings, attempt_id, str(path))
-            with self.sessions.begin() as db:
+            with write(self.sessions) as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 active.checkout = observation
             if run and run.delivery == "gitea":
@@ -397,7 +395,7 @@ class Runner:
             if git(path, "status", "--porcelain") or resolve(path, "HEAD") != head:
                 raise ValueError("Acceptance command changed the revision or checkout; evidence invalid")
             phase = "publish"
-            with self.sessions.begin() as db:
+            with write(self.sessions) as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 if active.cancel_requested:
                     raise Cancelled("Cancelled before delivery")
@@ -422,7 +420,7 @@ class Runner:
             if isinstance(error, SQLAlchemyError):
                 error = Unconfirmed("Database transaction interrupted. Inspect receipts before retry")
             observation = observe_checkout(self.settings, attempt_id, str(directory / "work"))
-            with self.sessions.begin() as db:
+            with write(self.sessions) as db:
                 try:
                     active, _ = self.assignment(db, attempt_id, generation)
                 except Fenced:

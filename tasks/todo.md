@@ -1314,7 +1314,7 @@ xác minh thành unknown, kiểm tra process group trước recovery/retry. Khô
 EPERM hoặc coi receipt completed là delivery accepted. Thêm fault injection cho
 các boundary cleanup/commit/checks. Xem [evidence](../docs/factory-self-development.md).
 
-#### [ ] F39b — Mất kết nối giữa các giao dịch
+#### [x] F39b — Mất kết nối giữa các giao dịch
 
 Giữ runner và heartbeat còn hoạt động sau lỗi DB tạm thời hoặc collector
 thất bại. Ghi lại claim mất xác nhận commit và fence trước khi nhận lệnh
@@ -1329,10 +1329,14 @@ thiểu cho controller lỗi, tiếp tục heartbeat, giữ trạng thái chưa 
 control plane và assignments. Giữ slot và trạng thái unknown khi DB xác
 nhận không rõ, không lộ chuỗi thử bí mật vào API hay log supervisor.
 
-##### [ ] F39b2 — Tuần tự hóa lệnh ghi SQLite
+##### [x] F39b2 — Tuần tự hóa lệnh ghi SQLite
 
 Xác minh transaction đã giữ khóa ghi trước khi kiểm tra chủ sở hữu và
 cho phép receiver chạy. Dùng cùng ranh giới cho bước publish và prepare.
+
+2026-12-23, 31 cases qua trên SQLite/MySQL. Bài thử riêng SQLite dùng
+kết nối thứ hai và thấy cửa sổ mất khóa trước khi sửa ở 9 lần kiểm tra.
+Sau sửa không giành được khóa nào. Bỏ qua probe SQLite trên MySQL.
 
 #### [ ] F39c — Đối soát lần chạy bị ngắt
 

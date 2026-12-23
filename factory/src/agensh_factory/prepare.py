@@ -5,6 +5,7 @@ import time
 
 from sqlalchemy import or_, select, update
 
+from .db import write
 from .domain import Rejected, audit
 from .execution import private_json
 from .models import Attempt, Project, Run, identifier
@@ -71,7 +72,7 @@ def scope(db, run_id, version, token):
 def claim(sessions, run_id):
     now = time.time()
     token = identifier()
-    with sessions.begin() as db:
+    with write(sessions) as db:
         won = db.execute(
             update(Run)
             .where(
@@ -107,7 +108,7 @@ def claim(sessions, run_id):
 
 def execute(sessions, settings, run, project):
     def progress(phase):
-        with sessions.begin() as db:
+        with write(sessions) as db:
             current = scope(db, run.id, run.version, run.prepare_token)
             if not current or current.desired_state != run.desired_state:
                 raise Superseded()
@@ -142,7 +143,7 @@ def execute(sessions, settings, run, project):
         error = f"Run operation failed ({type(failure).__name__}). Check host permissions and runtime availability"
     finally:
         # A stop/pause may have won while a slow external operation was running.
-        with sessions.begin() as db:
+        with write(sessions) as db:
             current = db.scalar(
                 select(Run).where(Run.id == run.id, Run.prepare_token == run.prepare_token).with_for_update()
             )
@@ -184,7 +185,7 @@ def complete(db, run, checked, stop, error, report):
 
 
 def advance(sessions, settings):
-    with sessions.begin() as db:
+    with write(sessions) as db:
         db.execute(
             update(Run).where(Run.prepare_until <= time.time()).values(prepare_token=None, prepare_until=None)
         )

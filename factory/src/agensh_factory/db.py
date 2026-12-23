@@ -1,5 +1,6 @@
 """Database sessions and explicit migration boundary."""
 
+from contextlib import contextmanager
 from pathlib import Path
 
 from alembic import command
@@ -24,6 +25,15 @@ def connect(url):
             connection.execute("PRAGMA journal_mode=WAL")
 
     return engine, sessionmaker(engine, expire_on_commit=False)
+
+
+@contextmanager
+def write(sessions):
+    """SQLite has no SELECT FOR UPDATE. Serialize read/validate/write as one command."""
+    with sessions.begin() as db:
+        if db.get_bind().dialect.name == "sqlite":
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        yield db
 
 
 def migrate(url):
