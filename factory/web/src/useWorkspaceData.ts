@@ -8,6 +8,7 @@ import type {
   GitData,
   Usage,
   Budget,
+  Capacity,
   Conflict,
 } from "./types";
 
@@ -23,6 +24,7 @@ const blank: Data = {
   git: null,
   usage: null,
   budget: null,
+  capacity: null,
   progress: null,
 };
 
@@ -64,6 +66,9 @@ async function load(
       next = page.next_cursor;
       break;
     }
+    case "sessions":
+      data.capacity = await api<Capacity>(root + "capacity" + scoped);
+      break;
     case "git":
       data.git = await api<GitData>(root + "git");
       break;
@@ -117,7 +122,7 @@ export function useWorkspaceData(
       busy = false,
       again = false;
     async function refresh(poll = false) {
-      if (!active || tab === "sessions" || (poll && document.hidden)) return;
+      if (!active || (poll && document.hidden)) return;
       if (busy) {
         if (!poll) again = true;
         return;

@@ -317,17 +317,22 @@ không launch vượt cap cấu hình dù nhiều request đến cùng lúc.
 web resource panel, test suite.
 **Scope:** M.
 
-#### F17a — Quan sát tiến trình theo process group
+#### [x] F17a — Quan sát tiến trình theo process group
 
 Adapter read-only lấy CPU/RSS của từng process group từ ps cho macOS và Linux.
 Kiểm tra group con, pid đã kết thúc, output lỗi và máy thiếu quyền. Không thu
 command line hoặc biến môi trường. Chỉ thống kê group được runner cấp phát.
 
-#### F17b — Snapshot và hàng đợi
+#### [x] F17b — Snapshot và hàng đợi
 
 Worker ghi snapshot, API kiểm tra generation và heartbeat. Tab Sessions hiển
 thị slot, lý do xếp hàng, CPU/RAM có ghi nguồn, tách unavailable khỏi zero.
 Gồm F38b về quan sát capacity. Container bổ sung cùng runtime stack.
+
+2026-12-23, F17a do Factory giao Codex thật, `29f4b17` đã nghiệm thu.
+F17b và F38b ghép adapter với API và UI. Ba mươi cases qua trên hai DB và
+hai E2E Sessions qua. Host báo thông tin nhóm process, worker không gửi PID
+hoặc tham số dòng lệnh. [Chi tiết](../docs/factory-self-development.md).
 
 ### [ ] F18 — Smoke một attempt thật
 
@@ -795,7 +800,7 @@ qua sau build. `benchmark_workspace.py` qua cả hai DB với p95 cao nhất 43,
 [phương pháp và giới hạn](../docs/factory-performance.md). Tiếp tục rà F37 sau
 khi tích hợp các nguồn Git, usage và evidence.
 
-### [ ] F38 — Capacity scheduling nhiều project
+### [x] F38 — Capacity scheduling nhiều project
 
 **Mô tả:** Global/project concurrency, admission fairness và isolation namespaces;
 hiển thị lý do queued/capacity-blocked cho operator.

@@ -116,7 +116,11 @@ function Content({
         </div>
       )}
       {tab === "sessions" ? (
-        <SessionsView {...props} history={history} />
+        <SessionsView
+          {...props}
+          history={history}
+          capacity={readError ? null : data.capacity}
+        />
       ) : tab === "usage" ? (
         <UsageView
           {...props}

@@ -124,15 +124,19 @@ test("Sessions pages past 100, preserves and refreshes the loaded horizon, retri
   const expected = await expectedIds(page, fixture);
   expect(expected).toHaveLength(125);
   await expect(
-    page.getByText("Đang chạy · đã tải", { exact: true }),
+    page.getByText("Đang chạy · toàn run", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(/Đã tải 50 attempts trong phạm vi run đã chọn/),
   ).toBeVisible();
   const runningMetric = page
     .locator(".metric")
-    .filter({ hasText: "Đang chạy · đã tải" });
-  await expect(runningMetric.locator("strong")).toHaveText("0");
+    .filter({ hasText: "Đang chạy · toàn run" });
+  await expect(runningMetric.locator("strong")).toHaveText("1");
+  const slots = page.getByRole("region", { name: "Năng lực worker" });
+  await expect(slots).toContainText("Slot 1");
+  await expect(slots).toContainText("Chưa có số đo CPU/RAM");
+  await expect(slots).toContainText("125 lượt");
 
   // A failed load-more leaves the first page and cursor intact.
   const failMore = async (route: Route) => {
@@ -186,6 +190,7 @@ test("Sessions pages past 100, preserves and refreshes the loaded horizon, retri
     page.locator(`[data-attempt-id="${fixture.old_active_id}"] .badge`),
   ).toHaveText("Thất bại");
   await expect(runningMetric.locator("strong")).toHaveText("0");
+  await expect(slots).toContainText("Không có slot đang sử dụng");
   const updated = await expectedIds(page, fixture);
   expect(await ids(page)).toEqual(updated);
   expect(new Set(await ids(page)).size).toBe(185);

@@ -99,11 +99,13 @@ def create_app(settings: Settings | None = None):
 
     USER = Depends(authenticated)
     from .budget_api import register_budget_routes
+    from .capacity import register_capacity
     from .history import register_history_routes
     from .run_api import register_run_routes
     from .source_sync import register_source_routes
 
     register_budget_routes(app, DB, USER, settings)
+    register_capacity(app, DB, USER, settings)
     register_history_routes(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)

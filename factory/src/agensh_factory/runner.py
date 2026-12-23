@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy import or_, select
 
 from .budget import interrupt_if_exhausted
+from .capacity import Processes
 from .db import connect
 from .domain import audit
 from .execution import Unconfirmed, cleanup_group, diagnostic, private_json
@@ -39,6 +40,7 @@ class Runner:
         self.futures = set()
         self.owners = {}
         self.generations = {}
+        self.processes = Processes()
 
     def recover(self):
         with self.sessions.begin() as db:
@@ -57,11 +59,14 @@ class Runner:
                     broken.append(attempt_id)
                     self.generations.pop(attempt_id, None)
                 self.futures.remove(future)
+        observation = self.processes.observe()
         with self.sessions.begin() as db:
             if self.engine.dialect.name == "sqlite":
                 db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             state = db.execute(select(Control).where(Control.id == 1).with_for_update()).scalar_one()
             state.runner_heartbeat = time.time()
+            if observation is not None:
+                db.merge(observation)
             list(db.scalars(select(Project).order_by(Project.id).with_for_update()))
             for row in db.scalars(
                 select(Attempt)
@@ -137,6 +142,7 @@ class Runner:
                     if not key.startswith(("FACTORY_", "GIT_"))
                 },
             )
+            self.processes.add(attempt_id, generation, process)
             try:
                 private_json(
                     logs / "process.json",
@@ -165,7 +171,10 @@ class Runner:
                     time.sleep(0.2)
                 return process.returncode, output
             finally:
-                cleanup_group(process)
+                try:
+                    cleanup_group(process)
+                finally:
+                    self.processes.remove(attempt_id, process)
 
     def capture_usage(self, db, row, output):
         observed = False

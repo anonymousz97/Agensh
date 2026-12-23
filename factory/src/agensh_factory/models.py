@@ -269,6 +269,13 @@ class UsageFeed(Base):
     run_id: Mapped[str | None] = mapped_column(String(32))
 
 
+class WorkerSnapshot(Base):
+    __tablename__ = "worker_snapshot"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    observed_at: Mapped[float] = mapped_column(Double)
+    samples: Mapped[dict] = mapped_column(JSON)
+
+
 class Control(Base):
     __tablename__ = "control"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

@@ -115,3 +115,27 @@ Run hoàn thành với 16 bản ghi usage. Input 696.440, cache nằm trong inpu
 đã cấp kết thúc, sau đó nhận lệnh stop và xác nhận stopped. Phần vượt 203.077
 cho thấy admission sau request cần reservation và đối soát số liệu thật. Đây
 là phép đo adapter native trước F34/F35, không phải chi phí thanh toán.
+
+## F17a qua chính Factory
+
+Ngày 23 tháng 12 năm 2026, sau khi thay đổi scheduler, lần sync đầu bị
+chặn vì fixture số liệu lịch sử để lại một assignment đang chạy thiếu
+slot. Sửa bằng cách cấp rồi thu hồi slot trong fixture. Không nới quy tắc
+bảo vệ assignment thực. Lần sync mới `bf0eeba638a44b23b126ea7053a65257`
+qua sáu checks với head `2a12dc7` trước khi được duyệt.
+
+Project Agensh nhận task `d57e882ccdf4495f98a41760353caf27`, run
+`8fd7bb525d2543708d671e814cdd71d8`, attempt
+`2dfae1232978440ab4c0a654f1165a53` qua Agensh ACP. Dùng Codex CLI 0.180.0,
+model `gpt-6.3-astra`, một worker, deadline 1.800 giây và giới hạn mềm 950.000
+token, giữ chỗ 250.000, stop khi vượt hạn. Khi usage đạt 38.037, giữ chỗ còn
+211.963 và lượng có thể cấp là 700.000. Sau khi chạy, 9 bản ghi đầy đủ,
+260.610 token tổng, 233.333 token cache nằm trong input, lượng có thể cấp
+còn 689.390. Không còn giữ chỗ. Không phát sinh ước tính khi chưa có đơn giá.
+
+Agent sửa đúng `process_stats.py` và test cùng tên. Host xác nhận cả sáu
+bước trên head `29f4b1782ceb367ebaaa8f4642cca222f77a8d4c` (117 backend và
+8 E2E qua, các ca Gitea và Codex opt-in chạy riêng). Kiểm tra thêm 30 cases
+độc lập SQLite/MySQL với API ghép nối, xem diff rồi duyệt trong mirror.
+Checkout phát triển nhận commit bằng fast-forward. Run đã gửi lệnh stop,
+không đẩy source lên remote.

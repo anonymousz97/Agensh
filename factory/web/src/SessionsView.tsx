@@ -1,5 +1,7 @@
+import { CapacityPanel, queueReason } from "./CapacityPanel";
+import type { Capacity, Attempt } from "./types";
 import { api } from "./api";
-import { Badge, date, Empty, Metric, Panel, short } from "./components";
+import { Badge, date, Empty, Panel, short } from "./components";
 import type { ViewProps } from "./Views";
 import type { SessionHistory } from "./useSessionHistory";
 
@@ -10,51 +12,26 @@ export function SessionsView({
   action,
   inspect,
   history,
+  capacity,
   run,
-}: ViewProps & { history: SessionHistory }) {
+}: ViewProps & { history: SessionHistory; capacity: Capacity | null }) {
+  const waiting = new Map(capacity?.waiting.map((q) => [q.id, q.reason]));
   return (
     <>
-      <div className="metrics">
-        <Metric
-          label="Đang chạy · đã tải"
-          value={
-            history.loaded
-              ? history.items.filter((a) => a.status === "running").length
-              : "—"
-          }
-          note={`Giới hạn toàn host: ${system?.max_workers ?? "—"}`}
-        />
-        <Metric
-          label="Đã bắt đầu · đã tải"
-          value={
-            history.loaded
-              ? history.items.filter((a) => a.started_at).length
-              : "—"
-          }
-          note="Mỗi attempt là một generation cục bộ"
-        />
-        <Metric
-          label="Hàng đợi · đã tải"
-          value={
-            history.loaded
-              ? history.items.filter((a) => a.status === "queued").length
-              : "—"
-          }
-          note={
-            system?.paused
-              ? "Đang tạm ngừng cấp việc"
-              : "Runner nhận việc theo capacity"
-          }
-        />
-        <Metric
-          label="Runner"
-          value={system?.runner_online ? "Online" : "Offline"}
-          note="Heartbeat có hiệu lực trong 15 giây"
-        />
-      </div>
+      <CapacityPanel
+        data={capacity}
+        filtered={!!run}
+        open={(id) =>
+          action(async () =>
+            inspect(
+              await api<Attempt>("/projects/" + project.id + "/attempts/" + id),
+            ),
+          )
+        }
+      />
       <Panel
         title="Sessions & attempts"
-        note={`Đã tải ${history.items.length} attempts trong phạm vi ${run ? "run đã chọn" : "dự án"} · Chỉ số session chỉ tính các dòng đã tải`}
+        note={`Đã tải ${history.items.length} attempts trong phạm vi ${run ? "run đã chọn" : "dự án"} · Chỉ số phía trên tính toàn phạm vi`}
       >
         {history.error && (
           <div className="banner error" role="alert">
@@ -114,6 +91,11 @@ export function SessionsView({
                     </td>
                     <td>
                       <Badge status={a.status} />
+                      {a.status === "queued" && waiting.has(a.id) && (
+                        <p className="cell-note">
+                          {queueReason(waiting.get(a.id)!)}
+                        </p>
+                      )}
                       {a.status === "running" &&
                         (!system?.runner_online ||
                           (a.heartbeat_at &&

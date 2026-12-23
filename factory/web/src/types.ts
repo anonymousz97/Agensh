@@ -140,6 +140,39 @@ export type GitData = {
   worktrees: string;
   observed_at: number;
 };
+export type Slot = {
+  id: string;
+  number: number | null;
+  generation: string | null;
+  health: "active" | "unknown" | "stale";
+  resources: {
+    source: string;
+    rss_bytes: number;
+    cpu_percent: number;
+    processes: number;
+  } | null;
+  heartbeat_at: number | null;
+  lease_until: number | null;
+  sampled_at: number | null;
+};
+export type Capacity = {
+  online: boolean;
+  observed_at: number;
+  heartbeat_at: number | null;
+  slots: Slot[];
+  counts: {
+    attempts: number;
+    generations: number;
+    queued: number;
+    running: number;
+    unknown: number;
+  };
+  waiting: { id: string; reason: string }[];
+  truncated: boolean;
+  project_limit: number;
+  host_limit: number;
+  project_active: number;
+};
 export type Balance = {
   limit: number;
   used: number;
@@ -237,6 +270,7 @@ export type Progress = {
 export type Data = {
   tasks: Task[];
   attempts: Attempt[];
+  capacity: Capacity | null;
   events: Event[];
   conflicts: Conflict[];
   git: GitData | null;
