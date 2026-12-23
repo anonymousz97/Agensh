@@ -1344,10 +1344,14 @@ Kiểm tra process group, generation, CI, PR và nhánh đã publish trước re
 Nhập nốt usage khi chắc chắn receiver đã dừng. Ghi bằng chứng cho từng
 bước và giữ lịch sử. Không gọi lại model hoặc merge khi phục hồi.
 
-##### [ ] F39c1 — Receiver và telemetry
+##### [x] F39c1 — Receiver và telemetry
 
 Kiểm tra tệp metadata và receipt. Phát hiện sai generation hoặc dữ liệu
 hỏng. Replay các event cuối khi người vận hành xác nhận đã dừng.
+
+2026-12-23, 55 cases qua trên hai DB. Từ chối receipt lệch session, metadata
+hỏng, symlink và generation khác. Khôi phục đúng 19 token từ 3 event mẫu,
+giữ bản tóm tắt chưa nghiệm thu. Lệnh đối soát lần thứ hai không nhả slot mới.
 
 ##### [ ] F39c2 — CI và PR
 

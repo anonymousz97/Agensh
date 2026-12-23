@@ -229,13 +229,21 @@ class Runner:
                     if process.stdin:
                         process.stdin.close()
 
-    def capture_usage(self, db, row, output):
+    @staticmethod
+    def capture_usage(db, row, output):
+        from .acp_dispatch import read_file
+
+        try:
+            data = read_file(output, 20 * 1024 * 1024).decode(errors="replace")
+        except (OSError, ValueError):
+            row.telemetry_error = "Codex usage log unavailable or oversized"
+            data = ""
         observed = False
         summary = None
-        for index, line in enumerate(output.read_text(errors="replace").splitlines()):
+        for index, line in enumerate(data.splitlines()):
             try:
                 item = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if isinstance(item, dict) and item.get("type") == "item.completed":
                 message = item.get("item")

@@ -196,32 +196,41 @@ def main():
                 parser.error("Inspect ledger availability or bind a fresh ID after rotation")
         finally:
             engine.dispose()
-    elif args.action in ("recover", "export"):
-        from .domain import get_project
-        from .gitops import git, mirror_path
+    elif args.action == "recover":
+        from .db import write
+        from .domain import Rejected
         from .recovery import recover_attempt
 
         engine, sessions = connect(settings.database_url)
-        with sessions.begin() as db:
-            if args.action == "recover":
+        try:
+            with write(sessions) as db:
                 recover_attempt(db, settings, args.attempt_id, args.reason, args.confirm_stopped)
-                print("Attempt reconciled; retry creates a new attempt from current task revision")
-            else:
-                project = get_project(db, args.project_id)
-                destination = args.destination.resolve()
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                git(
-                    destination.parent,
-                    "clone",
-                    "--no-local",
-                    "--branch",
-                    project.base_branch,
-                    "--",
-                    str(mirror_path(settings, project)),
-                    str(destination),
-                    timeout=120,
-                )
-                print(f"Accepted factory branch exported to {destination}; no upstream push performed")
+        except Rejected as error:
+            parser.error(str(error))
+        finally:
+            engine.dispose()
+        print("Attempt reconciled. Retry creates a new attempt from the current task revision.")
+    elif args.action == "export":
+        from .domain import get_project
+        from .gitops import git, mirror_path
+
+        engine, sessions = connect(settings.database_url)
+        with sessions.begin() as db:
+            project = get_project(db, args.project_id)
+            destination = args.destination.resolve()
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            git(
+                destination.parent,
+                "clone",
+                "--no-local",
+                "--branch",
+                project.base_branch,
+                "--",
+                str(mirror_path(settings, project)),
+                str(destination),
+                timeout=120,
+            )
+            print(f"Accepted factory branch exported to {destination}. No upstream push performed.")
         engine.dispose()
 
 
