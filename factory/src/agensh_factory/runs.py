@@ -6,8 +6,9 @@ import time
 
 from sqlalchemy import func, select, update
 
+from .budget import Budgets, allocation, request_stop
 from .domain import Rejected, audit, get_project
-from .models import Attempt, Run, RunCommand, Usage
+from .models import Allocation, Attempt, Run, RunCommand, Usage
 
 
 def scoped_run(db, project_id, run_id, lock=False):
@@ -72,8 +73,7 @@ def request_action(db, project_id, run_id, action, version, key, actor):
     if action in ("start", "resume"):
         if row.started_at and now >= row.started_at + row.duration:
             raise Rejected("Run deadline elapsed; create a new run")
-        if row.token_limit and used_tokens(db, row.id) >= row.token_limit:
-            raise Rejected("Run token budget exhausted; stop and create a new run with a new budget")
+        Budgets(db).ensure_open(allocation(db, project_id), row, row.runtime)
     desired, observed = {
         "start": ("running", "starting"),
         "resume": ("running", "starting"),
@@ -103,6 +103,20 @@ def request_action(db, project_id, run_id, action, version, key, actor):
 
 def reconcile(db, settings, now=None):
     now = time.time() if now is None else now
+    budgets = Budgets(db)
+    for attempt in db.scalars(
+        select(Attempt)
+        .join(Allocation, Allocation.project_id == Attempt.project_id)
+        .where(
+            Allocation.on_exhaustion == "stop",
+            Attempt.run_id.is_(None),
+            Attempt.status.in_(["running", "queued"]),
+            Attempt.cancel_requested.is_(False),
+        )
+    ):
+        policy = allocation(db, attempt.project_id)
+        if decision := budgets.decision(policy, None):
+            request_stop(db, attempt, decision[1])
     for row in db.scalars(
         select(Run).where(Run.state.not_in(["stopped", "failed"])).order_by(Run.id).with_for_update()
     ):
@@ -117,15 +131,19 @@ def reconcile(db, settings, now=None):
                 )
             )
         )
-        if row.started_at and now >= row.started_at + row.duration:
-            row.desired_state, row.reason = "stopped", "deadline"
-        elif (
-            row.desired_state == "running" and row.token_limit and used_tokens(db, row.id) >= row.token_limit
-        ):
-            row.desired_state, row.reason = "paused", "tokens"
+        if row.desired_state != "stopped":
+            if row.started_at and now >= row.started_at + row.duration:
+                row.desired_state, row.reason = "stopped", "deadline"
+            elif row.desired_state == "running" or any(a.status == "running" for a in live):
+                decision = budgets.decision(allocation(db, row.project_id), row)
+                if decision:
+                    row.desired_state, row.reason = decision
         if row.desired_state == "stopped":
             for attempt in live:
-                attempt.cancel_requested = True
+                if row.reason and row.reason.endswith("tokens"):
+                    request_stop(db, attempt, row.reason)
+                else:
+                    attempt.cancel_requested = True
             row.state = (
                 "blocked" if any(a.status == "unknown" for a in live) else "stopping" if live else "stopped"
             )

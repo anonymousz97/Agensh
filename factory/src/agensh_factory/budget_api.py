@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
-from .budget import Action, Budgets, Mode, allocation, validate
+from .budget import Action, Budgets, Mode, allocation, balance, forecast, validate
 from .domain import Rejected, audit, get_project
 from .models import Project, serialize
 from .runs import scoped_run
@@ -76,5 +76,34 @@ def register_budget_routes(app, DB, USER, settings):
         )
         db.flush()
         return serialize(policy)
+
+    @router.put("/runs/{run_id}/budget")
+    def increase_budget(project_id: str, run_id: str, payload: Decision, db=DB, user=USER):
+        db.scalar(select(Project).where(Project.id == project_id).with_for_update())
+        run = scoped_run(db, project_id, run_id, lock=True)
+        if run.version != payload.version or run.state != "paused" or run.desired_state != "paused":
+            raise Rejected("Refresh and wait for the run to be paused")
+        if not run.token_limit or payload.token_limit <= run.token_limit:
+            raise Rejected("Specify a new finite, higher run limit")
+        needed = forecast(allocation(db, project_id), run, run.runtime)
+        if not balance(db, payload.token_limit, project_id, run_id).fits(needed):
+            raise Rejected("The proposed limit leaves no room for the next admission")
+        previous = run.token_limit
+        run.token_limit = payload.token_limit
+        run.version += 1
+        audit(
+            db,
+            project_id,
+            "run.budget_increased",
+            user,
+            dict(
+                run_id=run.id,
+                version=run.version,
+                previous_limit=previous,
+                token_limit=run.token_limit,
+                reason=payload.reason,
+            ),
+        )
+        return dict(run_id=run.id, version=run.version, token_limit=run.token_limit)
 
     app.include_router(router)

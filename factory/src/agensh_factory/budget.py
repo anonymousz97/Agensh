@@ -134,5 +134,44 @@ class Budgets:
         for name, item in self.balances(policy, run):
             if item.exhausted:
                 raise Rejected(f"{name.capitalize()} token budget exhausted")
-            if item.limit < amount:
-                raise Rejected(f"Reservation exceeds {name} token limit")
+            if item.limit - item.used < amount:
+                raise Rejected(f"Reservation exceeds remaining {name} token budget")
+
+    def decision(self, policy, run):
+        # An occupied reservation is temporary. Only actual usage and
+        # permanent lack of room for the next forecast require a decision.
+        amount = forecast(policy, run, run.runtime) if run else 0
+        insufficient = None
+        for name, item in self.balances(policy, run):
+            reason = "tokens" if name == "run" else name + "_tokens"
+            if item.exhausted:
+                stop = policy.on_exhaustion == "stop" or (run and run.on_exhaustion == "stop")
+                return ("stopped" if stop else "paused", reason)
+            if item.limit - item.used < amount:
+                insufficient = ("paused", reason + "_reservation")
+        return insufficient
+
+
+def request_stop(db, row, reason):
+    if row.cancel_requested:
+        return
+    from .domain import audit
+
+    row.cancel_requested = True
+    audit(
+        db,
+        row.project_id,
+        "budget.stop_requested",
+        "runner",
+        {"run_id": row.run_id, "reason": reason, "generation": row.generation},
+        row.id,
+    )
+
+
+def interrupt_if_exhausted(db, row, run):
+    policy = allocation(db, row.project_id)
+    if policy.on_exhaustion != "stop" and (not run or run.on_exhaustion != "stop"):
+        return
+    decision = Budgets(db).decision(policy, run)
+    if decision and decision[0] == "stopped":
+        request_stop(db, row, decision[1])

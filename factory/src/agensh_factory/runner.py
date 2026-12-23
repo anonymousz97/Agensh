@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import or_, select
 
+from .budget import interrupt_if_exhausted
 from .db import connect
 from .domain import audit
 from .execution import Unconfirmed, cleanup_group, diagnostic, private_json
@@ -110,9 +111,11 @@ class Runner:
 
     def checkpoint(self, attempt_id, generation):
         with self.sessions.begin() as db:
-            active, _ = self.assignment(db, attempt_id, generation)
-            if active.cancel_requested or self.stopping.is_set():
-                raise Cancelled("Cancellation requested before execution")
+            active, run = self.assignment(db, attempt_id, generation)
+            interrupt_if_exhausted(db, active, run)
+            cancel = active.cancel_requested
+        if cancel or self.stopping.is_set():
+            raise Cancelled("Cancellation requested before execution")
 
     def process(self, attempt_id, arguments, directory, name, generation):
         self.checkpoint(attempt_id, generation)
@@ -353,6 +356,8 @@ class Runner:
                     from .acp_telemetry import ingest
 
                     ingest(db, self.settings, active, finished=True)
+                elif active.runtime == "codex" and (directory / "agent.log").is_file():
+                    self.capture_usage(db, active, directory / "agent.log")
                 message = (
                     type(error).__name__
                     if isinstance(error, (OSError, subprocess.SubprocessError))

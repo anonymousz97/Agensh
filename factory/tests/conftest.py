@@ -26,16 +26,31 @@ def repository(tmp_path):
     return path
 
 
+@pytest.fixture(scope="session")
+def mysql_test_schema():
+    """A second test process must not tear down tables while the first still uses them."""
+    url = os.environ["FACTORY_TEST_MYSQL_URL"]
+    assert url.rsplit("/", 1)[-1] == "factory_test", "Only the disposable factory_test schema can be reset"
+    engine, _ = connect(url)
+    try:
+        with engine.connect() as guard:
+            if guard.scalar(text("SELECT GET_LOCK('agensh_factory_test_reset', 300)")) != 1:
+                pytest.fail("Timed out waiting for exclusive use of the disposable MySQL schema")
+            try:
+                yield url
+            finally:
+                guard.execute(text("SELECT RELEASE_LOCK('agensh_factory_test_reset')"))
+    finally:
+        engine.dispose()
+
+
 @pytest.fixture(params=["sqlite", "mysql"] if os.environ.get("FACTORY_TEST_MYSQL_URL") else ["sqlite"])
 def settings(tmp_path, request):
     data = tmp_path / "state"
     data.mkdir()
     url = f"sqlite:///{data / 'test.db'}"
     if request.param == "mysql":
-        url = os.environ["FACTORY_TEST_MYSQL_URL"]
-        assert url.rsplit("/", 1)[-1] == "factory_test", (
-            "Only the disposable factory_test schema can be reset"
-        )
+        url = request.getfixturevalue("mysql_test_schema")
         engine, _ = connect(url)
         Base.metadata.drop_all(engine)
         with engine.begin() as connection:

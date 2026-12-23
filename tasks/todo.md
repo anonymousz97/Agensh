@@ -641,10 +641,15 @@ cap nhỏ khi có provider báo usage phù hợp.
 skill config, web budget action panel, test suite.
 **Scope:** M.
 
-#### F35a — Điều khiển budget
+#### [x] F35a — Điều khiển budget
 
 Đối soát pause/stop và lưu lý do. Tăng budget có version, quyền, lý do và
 thao tác resume riêng. Kiểm tra huỷ khi đang chạy, dừng chưa xác nhận, và replay.
+
+2026-12-23, 56 cases hai DB. Process thật ghi `wip.txt`, dừng khi vượt quota,
+giữ file và failure record. 38+14 cases sau khi tách quyền và thêm advisory
+lock tránh hai tiến trình test reset schema MySQL cùng lúc. Pause cần quyết định
+với version mới và resume riêng, stop không mở lại run.
 
 #### F35b — UI budget và capacity
 
