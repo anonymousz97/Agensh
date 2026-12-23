@@ -1,19 +1,20 @@
 """Conflict commands are durable requests, not HTTP-bound Git merges."""
 
 import json
+import time
 from typing import Literal
 
 from fastapi import APIRouter, Query
 from itsdangerous import URLSafeSerializer
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from .conflict_jobs import changed
 from .domain import Rejected, audit, get_project
 from .git_read import branches, pin
 from .gitops import GitError, mirror_path
 from .history import Cursor, Limit, _boundary
-from .models import Conflict, Membership, Project, present
+from .models import Conflict, Event, Membership, Project, present
 from .schemas import ConflictInput
 
 
@@ -185,6 +186,47 @@ def register_conflicts(app, DB, USER, settings):
     @router.post("/conflicts", status_code=202)
     def check_conflict(project_id: str, payload: ConflictInput, db=DB, user=USER):
         return enqueue(db, settings, project_id, payload, user)
+
+    @router.get("/conflicts/summary")
+    def conflict_summary(
+        project_id: str, search: str | None = Query(None, min_length=1, max_length=200), db=DB, user=USER
+    ):
+        from .claims import KIND
+
+        project = get_project(db, project_id)
+        totals = {}
+        resolved = unresolved = 0
+        closed = Conflict.resolution_id.is_not(None).label("closed")
+        for state, fixed, count in db.execute(
+            select(Conflict.status, closed, func.count())
+            .where(Conflict.project_id == project_id)
+            .group_by(Conflict.status, closed)
+        ):
+            totals[state] = totals.get(state, 0) + count
+            if fixed:
+                resolved += count
+            elif state in ("confirmed", "overlap", "stale", "git_error"):
+                unresolved += count
+        claims = db.scalar(
+            select(func.count()).select_from(Event).where(Event.project_id == project_id, Event.kind == KIND)
+        )
+        refs = _refs(mirror_path(settings, project))
+        matches = [
+            (name, sha)
+            for name, sha in (refs or {}).items()
+            if not search or search.casefold() in name.casefold()
+        ]
+        return {
+            "counts": totals,
+            "open": unresolved,
+            "resolved": resolved,
+            "claims": claims,
+            "refs": dict(matches[:60]) if refs is not None else None,
+            "matching": len(matches),
+            "base_sha": (refs or {}).get(project.base_branch),
+            "observed_at": time.time(),
+            "owners": conflict_owners(project_id, db, user) if db.info["role"] == "owner" else [],
+        }
 
     @router.get("/conflicts/page")
     def conflict_page(

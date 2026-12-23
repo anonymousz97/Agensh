@@ -121,3 +121,18 @@ def test_recheck_of_unrelated_replacement_cannot_launder_a_clean_result(client, 
     advance(client.app.state.sessions, settings)
     assert client.get(url).json()[0]["status"] == "git_error"
     assert client.get(url + "/page?status=resolved").json()["items"] == []
+
+
+def test_summary_survives_missing_mirror(client, scenario):
+    _, url, _, mirror = scenario
+    summary = client.get(url + "/summary")
+    assert summary.status_code == 200
+    report = summary.json()
+    assert report["counts"] == {"confirmed": 1} and report["open"] == 1
+    assert {"left", "right", "main"} == set(report["refs"])
+    assert set(client.get(url + "/summary?search=right").json()["refs"]) == {"right"}
+    mirror.rename(mirror.parent / "moved.git")
+    report = client.get(url + "/summary").json()
+    assert report["refs"] is None and report["open"] == 1
+    [previous] = client.get(url + "/page").json()["items"]
+    assert previous["stale"] is None and previous["status"] == "confirmed"

@@ -859,10 +859,13 @@ index timeline mới 0019.
 Bộ lọc, thông tin người phụ trách, thao tác recheck và xem diff với SHA
 đã ghi. Kiểm thử browser từ conflict thật tới revision mới merge sạch.
 
-##### [ ] F28c1 — Tổng hợp và tìm branch
+##### [x] F28c1 — Tổng hợp và tìm branch
 
 Theo dõi hàng đợi và lỗi trên cả dự án. Giữ được lịch sử kể cả khi
 mirror không khả dụng. Chọn branch ngoài trang đầu.
+
+2026-12-23, 12 cases API, action và collision qua, gồm kiểm tra lịch sử
+ở trạng thái không thể đối chiếu nhánh do mirror bị di chuyển.
 
 ##### [ ] F28c2 — Thao tác trên trình duyệt
 
