@@ -165,9 +165,25 @@ export type Conflict = {
   checked_at: number;
   stale: boolean;
 };
+export type Branch = {
+  name: string;
+  sha: string;
+  ahead: number;
+  behind: number;
+};
 export type GitData = {
+  snapshot: string;
+  branch_count: number;
+  matching: number;
+  next_branch_cursor: string | null;
+  next_commit_cursor: string | null;
+  mirror_worktrees: {
+    kind: string;
+    branch: string | null;
+    sha: string | null;
+  }[];
   base_sha: string;
-  branches: { name: string; sha: string; ahead: number; behind: number }[];
+  branches: Branch[];
   commits: {
     sha: string;
     parents: string[];

@@ -1822,3 +1822,105 @@ th {
 .pr-evidence .stage {
   font-weight: 650;
 }
+
+.git-layout > * {
+  min-width: 0;
+}
+.git-layout .panel {
+  height: auto;
+}
+.branch-filter {
+  padding: 12px 15px;
+}
+.branch-filter input {
+  display: block;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  width: 100%;
+  min-width: 0;
+}
+.git-layout .branches {
+  max-height: 444px;
+  overflow: auto;
+}
+.git-layout a {
+  color: #254a35;
+  text-underline-offset: 3px;
+  text-decoration-line: underline;
+  text-decoration-color: #73916c;
+}
+.git-layout a:hover {
+  text-decoration-color: currentColor;
+}
+.git-layout .page-navigation {
+  gap: 6px;
+  padding: 8px;
+  flex-wrap: wrap;
+}
+.git-layout .page-navigation button {
+  font-size: 11px;
+  padding: 6px 9px;
+}
+.commit strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.commit small a {
+  padding-inline-start: 6px;
+}
+.list-only .commit {
+  padding-left: 18px;
+}
+.git-summary,
+.git-summary > span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (max-width: 650px) {
+  .commits .graph-lines {
+    display: none;
+  }
+  .commits .commit {
+    height: auto;
+    min-height: 56px;
+    padding: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .commits .commit small {
+    line-height: 2;
+  }
+  .git-summary {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+
+@media (min-width: 901px) {
+  .sidebar {
+    overflow-y: auto;
+  }
+  .sidebar > * {
+    flex-shrink: 0;
+  }
+  .operator > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+@media (min-width: 901px) and (max-height: 800px) {
+  .sidebar {
+    padding-top: 20px;
+  }
+  .sidebar nav a {
+    padding-block: 10px;
+  }
+  .sidebar-bottom {
+    padding-top: 18px;
+  }
+  .nav-heading {
+    margin-top: 12px;
+  }
+}

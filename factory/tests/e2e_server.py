@@ -353,7 +353,7 @@ def history_fixtures(app, settings, repo):
 
 
 with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitStack() as stack:
-    root = Path(directory)
+    root = Path(directory).resolve()
     repo = root / "fixture"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")

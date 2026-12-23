@@ -2,36 +2,23 @@ import { useState } from "react";
 import { api } from "./api";
 import { Badge, date, Empty, Panel, short } from "./components";
 import type { ViewProps } from "./Views";
+import { GitHistory } from "./GitHistory";
 import { PinnedDiff } from "./PinnedDiff";
 import { SourceSync } from "./SourceSync";
 
 export function GitView({ project, data, action, inspect, run }: ViewProps) {
-  const [base, setBase] = useState(project.base_branch);
-  const [head, setHead] = useState("");
-  const [patch, setPatch] = useState("");
   const g = data.git;
   if (!g)
     return (
       <Empty title="Git chưa khả dụng">Kiểm tra mirror và kết nối API.</Empty>
     );
-  const active: string[] = [];
-  const positions = new Map<string, number>();
-  g.commits.forEach((c) => {
-    let lane = active.indexOf(c.sha);
-    if (lane < 0) {
-      lane = active.length;
-      active.push(c.sha);
-    }
-    positions.set(c.sha, lane);
-    active.splice(lane, 1, ...c.parents.filter((p) => !active.includes(p)));
-  });
   return (
     <>
       <div className="git-summary">
         <span className="mono">BASE / {project.base_branch}</span>
         <strong>{short(g.base_sha)}</strong>
         <span>
-          Mirror riêng · {g.branches.length} branches · {date(g.observed_at)}
+          Mirror riêng · {g.branch_count} branches · {date(g.observed_at)}
         </span>
       </div>
       <PinnedDiff project={project.id} />
@@ -42,122 +29,12 @@ export function GitView({ project, data, action, inspect, run }: ViewProps) {
         inspect={inspect}
         observedAt={g.observed_at}
       />
-      <div className="git-layout">
-        <Panel title="Branches" note="Ahead / behind so với base">
-          <ul className="branches">
-            {g.branches.map((b) => (
-              <li key={b.name}>
-                <div>
-                  <span className="branch-symbol">⑂</span>
-                  <strong>{b.name}</strong>
-                  <small className="mono">{short(b.sha)}</small>
-                </div>
-                <span>
-                  ↑{b.ahead} ↓{b.behind}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel
-          title="Commit tree"
-          note="Tối đa 80 commits, cạnh nối theo parent SHA"
-        >
-          <div className="commits">
-            <svg
-              className="graph-lines"
-              width="100"
-              height={g.commits.length * 56}
-              aria-hidden="true"
-            >
-              {g.commits.flatMap((c, i) =>
-                c.parents.map((p) => {
-                  const target = g.commits.findIndex((x) => x.sha === p);
-                  if (target < 0) return null;
-                  return (
-                    <path
-                      key={c.sha + p}
-                      d={`M ${(positions.get(c.sha) ?? 0) * 18 + 12} ${i * 56 + 26} C ${(positions.get(c.sha) ?? 0) * 18 + 12} ${(i + 1) * 56 + 26}, ${(positions.get(p) ?? 0) * 18 + 12} ${(target - 1) * 56 + 26}, ${(positions.get(p) ?? 0) * 18 + 12} ${target * 56 + 26}`}
-                    />
-                  );
-                }),
-              )}
-              {g.commits.map((c, i) => (
-                <circle
-                  key={c.sha}
-                  cx={(positions.get(c.sha) ?? 0) * 18 + 12}
-                  cy={i * 56 + 26}
-                  r="4"
-                />
-              ))}
-            </svg>
-            {g.commits.map((c) => (
-              <div className="commit" key={c.sha}>
-                <strong>{c.subject}</strong>
-                <small>
-                  <code>{short(c.sha)}</code> · {date(c.timestamp)} ·{" "}
-                  {c.parents.length} parent(s)
-                </small>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-      <Panel
-        title="So sánh revision"
-        note="Diff và merge check chỉ chạy trên mirror riêng"
-      >
-        <div className="compare">
-          <label>
-            Base
-            <select value={base} onChange={(e) => setBase(e.target.value)}>
-              {g.branches.map((b) => (
-                <option key={b.name}>{b.name}</option>
-              ))}
-            </select>
-          </label>
-          <span>→</span>
-          <label>
-            Head
-            <select value={head} onChange={(e) => setHead(e.target.value)}>
-              <option value="">Chọn branch…</option>
-              {g.branches.map((b) => (
-                <option key={b.name}>{b.name}</option>
-              ))}
-            </select>
-          </label>
-          <button
-            disabled={!head}
-            onClick={() =>
-              action(async () => {
-                const d = await api<{ patch: string }>(
-                  `/projects/${project.id}/diff?base=${encodeURIComponent(base)}&head=${encodeURIComponent(head)}`,
-                );
-                setPatch(d.patch || "(Không có thay đổi)");
-              })
-            }
-          >
-            Xem diff
-          </button>
-          {project.role !== "viewer" && (
-            <button
-              disabled={!head}
-              onClick={() =>
-                action(() =>
-                  api(`/projects/${project.id}/conflicts`, { base, head }),
-                )
-              }
-            >
-              Kiểm tra conflict
-            </button>
-          )}
-        </div>
-        {patch && (
-          <pre className="diff" tabIndex={0}>
-            {patch}
-          </pre>
-        )}
-      </Panel>
+      <GitHistory
+        key={g.snapshot}
+        initial={g}
+        project={project}
+        action={action}
+      />
       <details className="worktrees">
         <summary>Worktree inventory của mirror</summary>
         <pre tabIndex={0}>{g.worktrees}</pre>

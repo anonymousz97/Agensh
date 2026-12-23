@@ -734,7 +734,7 @@ navigation và fallback list khi graph không đủ chỗ.
 **Files dự kiến:** Git view, graph component, diff component, API client, browser test.
 **Scope:** M.
 
-#### [ ] F26a — Chọn và liên kết revision
+#### [x] F26a — Chọn và liên kết revision
 
 Đường dẫn kèm ID dự án và cặp SHA cố định. Đối chiếu diff với SHA.
 Chọn branch ngoài trang đầu, xem graph có giới hạn và lịch sử bằng bàn phím.
@@ -747,9 +747,13 @@ cặp đã chọn và cảnh báo khi rút gọn hoặc lọc.
 2026-12-23, Playwright đọc diff Git từ URL trên fixture DAG. SHA sai
 hoặc dự án không thấy đều bỏ nội dung trước đó.
 
-##### [ ] F26a2 — DAG có phân trang
+##### [x] F26a2 — DAG có phân trang
 
 Đồ thị, hai parent của merge commit, nút tải trang và lọc nhánh riêng.
+
+2026-12-23, hai Playwright Git qua có axe 320 px, kiểm tra trực quan
+1280 px. Mở trang tiếp theo, tìm nhánh, đi đến hai parent bằng bàn phím
+và tải lại URL đúng revision sau merge.
 
 #### [ ] F26b — Inventory trên web
 
