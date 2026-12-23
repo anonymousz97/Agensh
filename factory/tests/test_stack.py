@@ -59,6 +59,13 @@ def test_real_run_prepares_reconciles_and_stops_only_its_own_stack(client, proje
             assert forge.head(source.base_branch) == run.preflight["mirror_sha"]
             assert forge.get("")["private"]
             assert forge.get("")["default_branch"] == source.base_branch
+        from agensh_factory.container_stats import observe
+
+        observe(runner.sessions)
+        capacity = client.get(f"/api/projects/{project['id']}/capacity?run_id={run.id}").json()
+        service = capacity["containers"][0]
+        assert service["health"] == "healthy" and service["resources"]["memory_bytes"] > 0
+        assert service["resources"]["cpu_percent"] >= 0
         token = stack.container(run)
         action(client, project, observed, "pause")
         runner.tick()

@@ -17,6 +17,7 @@ from sqlalchemy import or_, select
 from .assignment import identity, instructions
 from .budget import interrupt_if_exhausted
 from .capacity import Processes
+from .container_stats import observe as observe_containers
 from .db import connect
 from .domain import audit
 from .execution import CleanupUnconfirmed, Unconfirmed, cleanup_group, diagnostic, private_json
@@ -400,13 +401,19 @@ class Runner:
             self.recover()
             try:
                 # Keep supervision, cancellation and slot heartbeats responsive during cold stack starts.
-                with ThreadPoolExecutor(max_workers=1, thread_name_prefix="prepare") as lifecycle:
-                    controller = None
+                with ThreadPoolExecutor(max_workers=2, thread_name_prefix="control") as lifecycle:
+                    controller = sampler = None
+                    next_sample = 0
                     while not self.stopping.is_set():
                         if controller is None or controller.done():
                             if controller:
                                 controller.result()
                             controller = lifecycle.submit(advance, self.sessions, self.settings)
+                        if time.monotonic() >= next_sample and (sampler is None or sampler.done()):
+                            if sampler:
+                                sampler.result()
+                            sampler = lifecycle.submit(observe_containers, self.sessions)
+                            next_sample = time.monotonic() + 8
                         self.tick(controls=False)
                         self.stopping.wait(1)
             finally:

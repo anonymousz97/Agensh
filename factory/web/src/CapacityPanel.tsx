@@ -127,6 +127,52 @@ export function CapacityPanel({
                 <li>Không có slot đang sử dụng trong {scope}.</li>
               )}
             </ul>
+            {data.containers.length > 0 && (
+              <>
+                <div className="panel-header">
+                  <div>
+                    <h2>Dịch vụ của run</h2>
+                    <p>
+                      CPU và RAM của container được đo riêng với tiến trình
+                      worker.
+                    </p>
+                  </div>
+                </div>
+                <ul className="worker-slots" aria-label="Dịch vụ của run">
+                  {data.containers.map(
+                    ({ run_id, service, health, resources, sampled_at }) => (
+                      <li key={run_id}>
+                        <strong>
+                          {service} · {short(run_id)}
+                        </strong>
+                        <span>
+                          {
+                            {
+                              healthy: "Hoạt động",
+                              unhealthy: "Lỗi dịch vụ",
+                              missing: "Không tìm thấy container",
+                              unknown: "Chưa xác minh",
+                            }[health]
+                          }
+                        </span>
+                        {resources ? (
+                          <span>
+                            {resources.cpu_percent}% CPU ·{" "}
+                            {(resources.memory_bytes / 2 ** 20).toFixed(1)} MiB
+                            RAM
+                          </span>
+                        ) : (
+                          <span>Chưa có số đo CPU/RAM</span>
+                        )}
+                        <small>
+                          {resources?.source ?? "Docker"} · {date(sampled_at)}
+                        </small>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </>
+            )}
             {!!groups.size && (
               <p className="queue-reasons">
                 {data.truncated ? "50 lượt cũ nhất · " : ""}

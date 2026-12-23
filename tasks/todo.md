@@ -394,7 +394,7 @@ specs. Thử lại lượt checks thất bại, hủy lượt mới, generation 
 lượt cũ giữ trạng thái failed. Chi tiết có timeline sự kiện và trạng thái
 receipt độc lập với kết quả nghiệm thu.
 
-### [ ] F17 — Worker health và resource capacity
+### [x] F17 — Worker health và resource capacity
 
 **Mô tả:** Thu container health/CPU/RAM khi có quyền, hiển thị nguồn resource và
 kiểm soát concurrency slot trên host ở mức ban đầu.
@@ -423,10 +423,14 @@ F17b và F38b ghép adapter với API và UI. Ba mươi cases qua trên hai DB v
 hai E2E Sessions qua. Host báo thông tin nhóm process, worker không gửi PID
 hoặc tham số dòng lệnh. [Chi tiết](../docs/factory-self-development.md).
 
-#### [ ] F17c — Container trong stack
+#### [x] F17c — Container trong stack
 
 Hiển thị CPU, RAM và sức khỏe của Gitea theo đúng run. Không suy ra đây là
 chi phí của riêng agent và không đọc stats ngoài phạm vi run được cấp.
+
+2026-12-23, 15 cases adapter Docker, Gitea và capacity (SQLite/MySQL),
+ba Playwright Sessions. Đã đo được CPU/RAM của container có nhãn đúng và
+health endpoint. Snapshot quá hạn hoặc thiếu quyền hiển thị chưa xác minh.
 
 ### [ ] F18 — Smoke một attempt thật
 
@@ -446,6 +450,11 @@ thiếu credential được ghi blocked, không ghi pass.
 Repo Git dùng một lần, deadline độc lập, một lượt dừng vì token và một lượt
 bàn giao có thay đổi. Dùng Codex đã đăng nhập. Kiểm tra Git, receipt và usage.
 Hai ca qua 2026-12-23 cùng F15a và F35. [Bằng chứng](../docs/factory-smoke.md).
+
+#### [ ] F18b — Bàn giao qua stack PR
+
+Thực hiện cùng F24, kiểm tra session, lệnh, SHA và model khi chạy Codex
+thật trên fixture có Gitea và CI cô lập.
 
 ### Checkpoint C06 — M2
 

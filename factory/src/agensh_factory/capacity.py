@@ -7,6 +7,7 @@ from fastapi import Query
 from sqlalchemy import case, func, select
 
 from .budget import allocation
+from .container_stats import report as container_report
 from .domain import get_project
 from .models import Attempt, WorkerSnapshot
 from .process_stats import sample_groups
@@ -129,6 +130,7 @@ def report(db, project_id, run_id, capacity):
         project_limit=min(capacity, policy.max_workers or capacity),
         project_active=scheduler.projects[project_id],
         slots=slots,
+        containers=container_report(db, project_id, run_id, online, now),
         counts=counts,
         waiting=reasons,
         truncated=counts["queued"] > len(reasons),

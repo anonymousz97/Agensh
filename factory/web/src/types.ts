@@ -181,6 +181,17 @@ export type Capacity = {
   observed_at: number;
   heartbeat_at: number | null;
   slots: Slot[];
+  containers: {
+    run_id: string;
+    service: string;
+    sampled_at: number | null;
+    health: "healthy" | "unhealthy" | "missing" | "unknown";
+    resources: {
+      source: string;
+      cpu_percent: number;
+      memory_bytes: number;
+    } | null;
+  }[];
   counts: {
     attempts: number;
     generations: number;
