@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EvidencePanel } from "./EvidencePanel";
 import { DeliveryPanel } from "./DeliveryPanel";
 import { SessionTrace } from "./SessionTrace";
 import { DispatchStatus } from "./DispatchStatus";
@@ -364,26 +365,10 @@ export function AttemptDetail({
         {item.runtime === "agensh" && item.generation && (
           <SessionTrace project={project.id} attempt={item.id} />
         )}
-        <h3>Bằng chứng acceptance</h3>
+        <EvidencePanel project={project} item={item} />
         {item.telemetry_error && (
           <p className="warning">Telemetry partial: {item.telemetry_error}</p>
         )}
-        {!item.checks.length && (
-          <p className="muted">Chưa có kết quả kiểm chứng.</p>
-        )}
-        {item.checks.map((c, i) => (
-          <div className="check" key={i}>
-            <strong>
-              {c.exit_code === 0 ? "PASS" : "FAIL"} · {c.command.join(" ")}
-            </strong>
-            <small>SHA {short(c.head_sha)}</small>
-            {c.restricted ? (
-              <p>Chỉ chủ dự án có thể xem log kiểm tra.</p>
-            ) : (
-              <pre tabIndex={0}>{c.output || "(không có output)"}</pre>
-            )}
-          </div>
-        ))}
         {item.base_sha && item.head_sha && (
           <button
             onClick={async () => {

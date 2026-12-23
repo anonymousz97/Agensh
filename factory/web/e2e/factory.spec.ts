@@ -90,6 +90,15 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
     await expect(
       page.getByRole("heading", { name, exact: true }).first(),
     ).toBeVisible();
+    if (name === "Tiến độ" || name === "Sessions") {
+      const open = name === "Tiến độ" ? /Verify browser baseline/ : /^Chi tiết →$/;
+      await page.getByRole("button", { name: open }).first().click();
+      const panel = page.getByRole("region", { name: "Bằng chứng kiểm thử" });
+      await panel.getByRole("button", { name: "Mở log head 1" }).click();
+      await expect(panel.locator("pre")).toHaveText("123");
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      await page.keyboard.press("Escape");
+    }
     const accessibility = await new AxeBuilder({ page }).analyze();
     expect(
       accessibility.violations.map((v) => ({

@@ -601,7 +601,7 @@ riêng, kiểm tra khi đổi scope và khi còn thiếu dữ liệu.
 mẫu số 112 trên dự án và 4 trên run, cảnh báo thiếu dữ liệu, dependency,
 commit check cũ, xem bằng chứng và axe ở 320 px.
 
-### [ ] F23 — Evidence và artifact access
+### [x] F23 — Evidence và artifact access
 
 **Mô tả:** Index test reports, diff/PR links và archive metadata; phục vụ log/artifact
 đã che bí mật qua API có quyền thay vì đưa raw trajectory directory ra web.
@@ -645,12 +645,16 @@ của Codex. Không dùng nội dung này làm kết quả nghiệm thu.
 2026-12-23, 22 cases SQLite và ba phiên Codex thật, [smoke 0016](../docs/factory-smoke.md).
 Receipt giới hạn 64 KiB sau mã hóa, trích đoạn tối đa 4.000 ký tự.
 
-#### [ ] F23c — Đọc trong UI
+#### [x] F23c — Đọc trong UI
 
 Mở báo cáo và log theo SHA tại Progress và Sessions, kiểm tra quyền,
 trạng thái thiếu dữ liệu và giữ gate CI khi xem evidence.
 
-### [ ] F24 — E2E task tới delivery đạt nghiệm thu
+2026-12-23, build và Playwright factory, progress qua. Xem cùng output từ
+lệnh Python ở Tiến độ và Sessions, kiểm tra modal với axe. Báo cáo agent
+tách riêng, không thể dùng để qua gate.
+
+### [x] F24 — E2E task tới delivery đạt nghiệm thu
 
 **Mô tả:** Mở rộng smoke thành tạo task→dispatch→PR→CI→review→merge/accept→done
 trên repository fixture, kèm một task cố ý fail acceptance.
@@ -688,6 +692,18 @@ repository lớn có pagination và head đổi không trả diff sai revision.
 adapter, test suite.
 **Scope:** M.
 
+#### [ ] F25a — Snapshot Git và diff bị giới hạn
+
+Phân trang DAG và nhánh theo snapshot. Cursor ký theo dự án, từ chối
+revision expression và đổi ref giữa hai thao tác. Giới hạn thời gian, byte
+và tiến trình Git. Chỉ đọc từ mirror tin cậy.
+
+#### [ ] F25b — Liên kết checkout và PR
+
+Ghi nguồn, thời điểm và revision runner quan sát. Trả inventory checkout
+theo trang, tách worktree của mirror với clone worker. Gắn task, lượt,
+check và PR theo branch. Không trả đường dẫn host.
+
 ### [ ] F26 — Tab Git tree
 
 **Mô tả:** Graph + branch list + PR/checks + diff panel, liên kết task/session,
@@ -698,6 +714,16 @@ navigation và fallback list khi graph không đủ chỗ.
 **Dependencies:** F05, F25.
 **Files dự kiến:** Git view, graph component, diff component, API client, browser test.
 **Scope:** M.
+
+#### [ ] F26a — Chọn và liên kết revision
+
+Đường dẫn kèm ID dự án và cặp SHA cố định. Đối chiếu diff với SHA.
+Chọn branch ngoài trang đầu, xem graph có giới hạn và lịch sử bằng bàn phím.
+
+#### [ ] F26b — Inventory trên web
+
+Xem được nguồn, checkout gần nhất, task và delivery. Kiểm thử giao diện
+trên DAG có merge, thay đổi nhánh, lịch sử nhiều trang và màn nhỏ.
 
 ### [ ] F27 — Isolated conflict checks
 
