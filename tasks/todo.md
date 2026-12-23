@@ -1013,7 +1013,7 @@ qua sau build. `benchmark_workspace.py` qua cả hai DB với p95 cao nhất 43,
 [phương pháp và giới hạn](../docs/factory-performance.md). Tiếp tục rà F37 sau
 khi tích hợp các nguồn Git, usage và evidence.
 
-#### [ ] F37e — Tham chiếu nghiệm thu bất biến
+#### [x] F37e — Tham chiếu nghiệm thu bất biến
 
 Ghi ID lượt đã nghiệm thu trong cùng giao dịch với trạng thái done. Backfill
 theo actor, SHA và receipt cho release cũ. Giảm số lần join dữ liệu check
@@ -1026,9 +1026,13 @@ Lưu ID cùng trạng thái. Kiểm tra migration với cả dữ liệu đủ v
 2026-12-23, 10 cases gồm migration, progress và Gitea thật qua hai DB.
 Nâng cấp bản sao SQLite của dịch vụ ghép đủ 12/12 task cũ, integrity_check ok.
 
-##### [ ] F37e2 — Truy vấn và dependency
+##### [x] F37e2 — Truy vấn và dependency
 
 Tổng hợp theo tham chiếu, chỉ gỡ chặn dependency đã có bằng chứng và đo lại.
+
+2026-12-23, 60 cases progress, updates, history, assignments, control plane qua
+hai DB. Cùng 20k task và 4 operator, lần đo chẩn đoán 24 mẫu đọc tổng hợp
+đạt p95 116,21 ms MySQL và 23,98 ms SQLite. Đo chuẩn 100 mẫu ở F37.
 
 ### [x] F38 — Capacity scheduling nhiều project
 

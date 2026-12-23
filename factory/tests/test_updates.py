@@ -31,6 +31,13 @@ def test_task_page_joins_only_latest_attempt_and_dependency_status(client, proje
         )
         db.add(newer)
         db.get(Task, required["id"]).status = "done"
+    assert client.get(path + "/tasks/page?with_delivery=1").json()["items"][0]["blocked_by"] == [
+        required["id"]
+    ]
+    assert dispatch(client, project, child).status_code == 409
+    with client.app.state.sessions.begin() as db:
+        db.get(Attempt, newer.id).status = "accepted"
+        db.get(Task, required["id"]).accepted_attempt_id = newer.id
     rows = client.get(path + "/tasks/page?with_delivery=1").json()["items"]
     assert rows[0]["blocked_by"] == [] and rows[1]["delivery"]["id"] == newer.id
 

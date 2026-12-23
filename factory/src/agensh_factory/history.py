@@ -86,7 +86,10 @@ def _deliveries(db, project_id, items):
         set(
             db.scalars(
                 select(Task.id).where(
-                    Task.project_id == project_id, Task.status == "done", Task.id.in_(dependencies)
+                    Task.project_id == project_id,
+                    Task.status == "done",
+                    Task.accepted_attempt_id.is_not(None),
+                    Task.id.in_(dependencies),
                 )
             )
         )

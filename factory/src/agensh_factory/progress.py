@@ -10,7 +10,7 @@ from sqlalchemy import and_, case, func, or_, select
 
 from .domain import get_project
 from .history import Cursor, Limit, _boundary
-from .models import Attempt, Delivery, Run, Task
+from .models import Attempt, Delivery, Task
 from .runs import scoped_run
 
 Status = Literal[
@@ -29,61 +29,64 @@ Status = Literal[
 ]
 
 
-def _scope(db, project_id, run_id):
-    project = get_project(db, project_id)
-    where = [Attempt.project_id == project_id, Attempt.task_id == Task.id]
+def _project_stage():
+    return case(
+        (and_(Task.status == "done", Task.accepted_attempt_id.is_(None)), "unverified"), else_=Task.status
+    )
+
+
+def _scope(db, project_id, run_id, *, summary=False):
+    get_project(db, project_id)
+    query = select().select_from(Task).where(Task.project_id == project_id)
+    state = _project_stage()
     if run_id:
         scoped_run(db, project_id, run_id)
-        where.append(Attempt.run_id == run_id)
-    latest = (
-        select(Attempt.id)
-        .where(*where)
-        .order_by(Attempt.created_at.desc(), Attempt.id.desc())
-        .limit(1)
-        .correlate(Task)
-        .scalar_subquery()
-    )
-    query = (
-        select()
-        .select_from(Task)
-        .join(Attempt, Attempt.id == latest, isouter=run_id is None)
-        .outerjoin(Delivery, and_(Delivery.attempt_id == Attempt.id, Delivery.project_id == project_id))
-        .outerjoin(Run, and_(Run.id == Attempt.run_id, Run.project_id == project_id))
-        .where(Task.project_id == project_id)
-    )
-    state = Task.status
-    if run_id:
-        state = case(
-            {"accepted": "done", "rejected": "failed", "queued": "assigned"},
-            value=Attempt.status,
-            else_=Attempt.status,
+        # A historical run must count the last attempt *within that run* only.
+        ranked = (
+            select(
+                Attempt.id,
+                Attempt.task_id,
+                Attempt.status,
+                func.row_number()
+                .over(partition_by=Attempt.task_id, order_by=(Attempt.created_at.desc(), Attempt.id.desc()))
+                .label("position"),
+            )
+            .where(Attempt.project_id == project_id, Attempt.run_id == run_id)
+            .subquery()
         )
-    merged = and_(
-        Delivery.state == "merged",
-        Delivery.head_sha == Attempt.head_sha,
-        Delivery.receipt["merge_sha"].as_string() == Attempt.head_sha,
-    )
-    verified = and_(
-        Task.status == "done",
-        Attempt.status == "accepted",
-        Attempt.head_sha.is_not(None),
-        Attempt.review["head_sha"].as_string() == Attempt.head_sha,
-        Attempt.review["actor"].as_string().is_not(None),
-        merged
-        if project.require_pr
-        else or_(
-            merged,
-            and_(Delivery.attempt_id.is_(None), or_(Attempt.run_id.is_(None), Run.delivery == "local")),
-        ),
-    )
-    # SQL NULL is not evidence. Use a positive test before falling back.
-    status = case((verified, "done"), (state == "done", "unverified"), else_=state)
-    return query, status
+        query = query.join(ranked, and_(ranked.c.task_id == Task.id, ranked.c.position == 1))
+        latest = ranked.c.id
+        state = case(
+            (
+                ranked.c.status == "accepted",
+                case(
+                    (and_(Task.status == "done", Task.accepted_attempt_id == latest), "done"),
+                    else_="unverified",
+                ),
+            ),
+            (ranked.c.status == "rejected", "failed"),
+            (ranked.c.status == "queued", "assigned"),
+            else_=ranked.c.status,
+        )
+    elif not summary:
+        latest = (
+            select(Attempt.id)
+            .where(Attempt.project_id == project_id, Attempt.task_id == Task.id)
+            .order_by(Attempt.created_at.desc(), Attempt.id.desc())
+            .limit(1)
+            .correlate(Task)
+            .scalar_subquery()
+        )
+    if not summary:
+        query = query.outerjoin(Attempt, Attempt.id == latest).outerjoin(
+            Delivery, and_(Delivery.attempt_id == Attempt.id, Delivery.project_id == project_id)
+        )
+    return query, state
 
 
 def totals(db, project_id, run_id):
     now = time.time()
-    query, state = _scope(db, project_id, run_id)
+    query, state = _scope(db, project_id, run_id, summary=True)
     query = query.add_columns(
         state.label("stage"),
         func.count(),
@@ -143,7 +146,9 @@ def _rows(db, project_id, run_id, rows):
             "blocked_by": [
                 {"id": key, "title": dependencies[key].title if key in dependencies else None}
                 for key in task.dependencies
-                if key not in dependencies or dependencies[key].status != "done"
+                if key not in dependencies
+                or dependencies[key].status != "done"
+                or not dependencies[key].accepted_attempt_id
             ],
         }
 

@@ -86,7 +86,8 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
     if not project.checks:
         raise Rejected("Configure acceptance commands before dispatch")
     for dependency in task.dependencies:
-        if get_task(db, project_id, dependency).status != "done":
+        required = get_task(db, project_id, dependency)
+        if required.status != "done" or not required.accepted_attempt_id:
             raise Rejected("Dependency is not accepted yet")
     changed = db.execute(
         update(Task)

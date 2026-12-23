@@ -69,6 +69,8 @@ def seed_pipeline(client, project):
         for i, item in enumerate([active, done, broken]):
             row = db.get(Task, item["id"])
             row.status = "review" if not i else "done"
+            if i == 1:
+                row.accepted_attempt_id = f"{4:032x}"
             row.created_at = now - 100
             row.updated_at = now
     return root, runs, child
