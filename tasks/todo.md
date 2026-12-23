@@ -838,10 +838,14 @@ trên nhánh thay thế không chứa commit gốc.
 Ghi audit khi có hai lệnh khác nhau cùng nhận một task. Tách khỏi kết quả
 merge-tree. Chỉ ra lệnh đang sở hữu task và trạng thái hiện tại.
 
-##### [ ] F28b1 — Bằng chứng tranh chấp
+##### [x] F28b1 — Bằng chứng tranh chấp
 
 Ghi nhận xung đột trong cùng giao dịch với việc từ chối claim. Không ghi
 khóa thô hay sinh hai event khi gửi lại. Phân trang theo dự án.
+
+2026-12-23, 34 cases cả hai DB. Hai tài khoản HTTP cạnh tranh giao cùng
+task. Một attempt, một collision audit dù gửi lại lệnh của cả hai phía.
+Khi hủy thành công, lịch sử giữ bằng chứng và đánh dấu không còn giữ task.
 
 ##### [ ] F28b2 — Index và bộ lọc
 
@@ -851,6 +855,16 @@ Index timeline theo loại sự kiện. Kiểm tra query plan khi đo F37.
 
 Bộ lọc, thông tin người phụ trách, thao tác recheck và xem diff với SHA
 đã ghi. Kiểm thử browser từ conflict thật tới revision mới merge sạch.
+
+##### [ ] F28c1 — Tổng hợp và tìm branch
+
+Theo dõi hàng đợi và lỗi trên cả dự án. Giữ được lịch sử kể cả khi
+mirror không khả dụng. Chọn branch ngoài trang đầu.
+
+##### [ ] F28c2 — Thao tác trên trình duyệt
+
+Chọn người phụ trách, lọc kết quả, xem pair đã thay đổi và recheck.
+Hiển thị riêng audit tranh chấp lệnh giao việc. Thử axe và responsive.
 
 ### [x] F29 — Upstream sync qua integration policy
 

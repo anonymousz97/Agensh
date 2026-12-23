@@ -11,6 +11,12 @@ class Rejected(ValueError):
     pass
 
 
+class ClaimCollision(Rejected):
+    def __init__(self, attempt):
+        super().__init__("Another command owns this task. See Conflicts for details")
+        self.attempt = attempt
+
+
 def audit(db, project_id, kind, actor, detail=None, attempt_id=None):
     db.add(Event(project_id=project_id, kind=kind, actor=actor, detail=detail or {}, attempt_id=attempt_id))
 
@@ -57,6 +63,19 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
         if previous.request_version not in (None, version) or previous.requested_by not in (None, actor):
             raise Rejected("Idempotency key already used by another actor or task revision")
         return previous
+    if task.status in ("assigned", "running", "blocked", "review"):
+        current = db.scalar(
+            select(Attempt)
+            .where(
+                Attempt.task_id == task_id,
+                Attempt.project_id == project_id,
+                Attempt.status.in_(("queued", "running", "unknown", "review", "accepting")),
+            )
+            .order_by(Attempt.created_at.desc(), Attempt.id.desc())
+            .limit(1)
+        )
+        if current:
+            raise ClaimCollision(current)
     if task.version != version or task.status not in ("backlog", "ready", "failed", "cancelled"):
         raise Rejected("Task changed or already has an active/delivered attempt; refresh first")
     if db.scalar(select(Attempt.id).where(Attempt.task_id == task_id, Attempt.runtime == "sync").limit(1)):

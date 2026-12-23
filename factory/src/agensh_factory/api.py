@@ -12,12 +12,22 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
 
-from . import approval
+from . import approval, claims
 from .attempt_pages import attempt_page
 from .auth import COOKIE, MAX_AGE, Auth
 from .config import Settings
 from .db import connect, ready
-from .domain import Rejected, audit, control, dependencies, edit_task, enqueue, get_project, get_task
+from .domain import (
+    ClaimCollision,
+    Rejected,
+    audit,
+    control,
+    dependencies,
+    edit_task,
+    enqueue,
+    get_project,
+    get_task,
+)
 from .gitops import (
     GitError,
     create_mirror,
@@ -112,6 +122,7 @@ def create_app(settings: Settings | None = None):
     register_git(app, DB, USER, settings)
     register_evidence(app, DB, USER)
     register_conflicts(app, DB, USER, settings)
+    claims.register_claims(app, DB, USER, settings)
     register_progress(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)
@@ -260,9 +271,8 @@ def create_app(settings: Settings | None = None):
         get_project(db, project_id)
         if payload.runtime == "codex" and not shutil.which(settings.codex_binary):
             raise HTTPException(409, "Codex executable unavailable on API host; configure runner first")
-        return present(
-            db,
-            enqueue(
+        try:
+            row = enqueue(
                 db,
                 project_id,
                 task_id,
@@ -271,8 +281,10 @@ def create_app(settings: Settings | None = None):
                 payload.idempotency_key,
                 user,
                 payload.run_id,
-            ),
-        )
+            )
+        except ClaimCollision as error:
+            return claims.reject(db, error.attempt, payload, user)
+        return present(db, row)
 
     @app.get("/api/projects/{project_id}/attempts")
     def attempts(project_id: str, run_id: str | None = None, db=DB, user=USER):

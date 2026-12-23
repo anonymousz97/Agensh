@@ -36,6 +36,7 @@ PROJECT_READ = {
     "git_diff",
     "conflicts",
     "conflict_page",
+    "claim_collisions",
     "usage",
     "project_budget",
     "capacity_report",
