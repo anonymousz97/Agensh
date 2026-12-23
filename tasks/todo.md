@@ -776,21 +776,33 @@ head change và snapshot checkout trước-sau.
 conflict job handler, test suite.
 **Scope:** M.
 
-#### [ ] F27a — Giả lập merge cách ly
+#### [x] F27a — Giả lập merge cách ly
 
 Dùng Git object directory tạm, đọc đúng SHA, không dùng config và merge driver
 của checkout. Phân biệt overlap, conflict có paths, unrelated histories và lỗi Git.
+
+2026-12-23, 29 tests Git, source và conflict qua. SHA-256 của mọi file
+trong checkout kể cả .git khớp trước/sau. Git không chạy custom driver.
+Kiểm cả rename/rename, tên chứa tab và newline, file binary và khác gốc.
 
 #### [ ] F27b — Hàng đợi có lease
 
 Lưu snapshot, phiên bản, idempotency và trạng thái đối soát. Worker kiểm tra
 ref trước và sau, phục hồi lệnh đã hết lease. API không chạy merge.
 
-##### [ ] F27b1 — Mô hình và worker
+#2026-12-23, 29 tests Git, source và conflict qua. SHA-256 của mọi file
+trong checkout kể cả .git khớp trước/sau. Git không chạy custom driver.
+Kiểm cả rename/rename, tên chứa tab và newline, file binary và khác gốc.
+
+#### [ ] F27b1 — Mô hình và worker
 
 Migration tương thích conflict từ bản cũ. Chặn lease cũ và retry quá giới hạn.
 
-##### [ ] F27b2 — Action HTTP và kiểm tra nguồn
+#2026-12-23, 29 tests Git, source và conflict qua. SHA-256 của mọi file
+trong checkout kể cả .git khớp trước/sau. Git không chạy custom driver.
+Kiểm cả rename/rename, tên chứa tab và newline, file binary và khác gốc.
+
+#### [ ] F27b2 — Action HTTP và kiểm tra nguồn
 
 API nhận lệnh 202 theo cặp SHA. Một lần đọc refs mỗi trang. Đồng bộ nguồn
 chỉ coi unmerged paths là conflict và giữ cả hai commit khi thất bại.

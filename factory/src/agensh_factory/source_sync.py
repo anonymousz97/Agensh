@@ -108,7 +108,8 @@ def import_source(settings, project, attempt, directory, base):
     if git(directory, "merge-base", base, attempt.source_sha) == attempt.source_sha:
         raise Rejected("Source revision is already integrated in this mirror")
     result = conflict_check(directory, base, attempt.source_sha)
-    if result["status"] != "clean":
+    if not result.pop("merge_clean"):
+        result.pop("path_count")
         branch = f"factory-source/{attempt.id}"
         git(
             directory,

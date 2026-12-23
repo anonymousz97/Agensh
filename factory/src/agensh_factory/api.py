@@ -484,6 +484,8 @@ def create_app(settings: Settings | None = None):
     def check_conflict(project_id: str, payload: ConflictInput, db=DB, user=USER):
         project = get_project(db, project_id)
         result = conflict_check(mirror_path(settings, project), payload.base, payload.head)
+        result.pop("merge_clean")
+        result.pop("path_count")
         row = Conflict(
             project_id=project_id, base_ref=payload.base, head_ref=payload.head, owner=user, **result
         )

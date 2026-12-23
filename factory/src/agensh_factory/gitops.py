@@ -86,43 +86,9 @@ def create_mirror(settings, project):
 
 
 def conflict_check(repository, base, head):
-    left, right = resolve(repository, base), resolve(repository, head)
-    # merge-tree writes Git objects in the factory mirror only; never checks out source files.
-    process = subprocess.run(
-        [
-            "git",
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-C",
-            str(repository),
-            "merge-tree",
-            "--write-tree",
-            "--name-only",
-            left,
-            right,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        env=git_environment(),
-    )
-    files = []
-    if process.returncode == 1:
-        lines = process.stdout.splitlines()
-        for line in lines[1:]:
-            if not line:
-                break
-            files.append(line)
-    status = "clean" if process.returncode == 0 else "confirmed" if files else "git_error"
-    return dict(
-        base_sha=left,
-        head_sha=right,
-        status=status,
-        files=files,
-        error=(process.stderr[:1500] or "Merge failed without unmerged paths")
-        if status == "git_error"
-        else None,
-    )
+    from .merge_check import simulate
+
+    return simulate(repository, resolve(repository, base), resolve(repository, head))
 
 
 def integrate(settings, project, attempt):
@@ -138,8 +104,7 @@ def integrate(settings, project, attempt):
         return head  # Reconcile an integration completed before a database commit failed.
     if git(repository, "merge-base", current, head) != current:
         raise GitError("Delivery must descend from its reviewed base")
-    if conflict_check(repository, current, head)["status"] != "clean":
-        raise GitError("Delivery has an integration conflict")
+    # A verified ancestor only needs a fast-forward. The API never attempts a merge.
     git(repository, "update-ref", f"refs/heads/{project.base_branch}", head, current)
     return head
 
