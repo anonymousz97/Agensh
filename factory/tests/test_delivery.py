@@ -57,7 +57,7 @@ def sync(client, project, run, key="sync-delivery-0001"):
 def service(client, project, settings, **values):
     from agensh_factory.stack import shutdown
 
-    run = create_run(client, project, delivery="gitea", timeout=30, **values)
+    run = create_run(client, project, delivery="gitea", timeout=values.pop("timeout", 30), **values)
     runner = Runner(settings)
     try:
         assert action(client, project, run, "start").status_code == 202

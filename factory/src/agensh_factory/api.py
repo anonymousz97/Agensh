@@ -391,6 +391,11 @@ def create_app(settings: Settings | None = None):
         audit(db, project_id, "delivery.accepted", user, row.review, attempt_id)
         return present(db, row)
 
+    @app.post("/api/projects/{project_id}/attempts/{attempt_id}/withdraw", status_code=202)
+    def withdraw(project_id: str, attempt_id: str, payload: Review, db=DB, user=USER):
+        db.get(Project, project_id, with_for_update=True)
+        return approval.withdraw(db, attempt_for(db, project_id, attempt_id), payload, user)
+
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/reject")
     def reject(project_id: str, attempt_id: str, payload: Review, db=DB, user=USER):
         get_project(db, project_id)

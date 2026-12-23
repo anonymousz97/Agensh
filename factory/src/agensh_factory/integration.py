@@ -165,8 +165,46 @@ class Integration:
             before_send=before_send,
         )
 
+    def withdraw(self, repo, project, row, record, decision):
+        with self.sessions() as db:
+            if not approval.owner(db, self.settings, project.id, decision["actor"]):
+                raise Rejected("Withdrawal authority expired. A current owner must request it again")
+        if (
+            record["head"]["sha"] != row.head_sha
+            or record["base"]["ref"] != project.base_branch
+            or record["head"]["ref"] != row.branch
+            or record["user"]["login"] != repo.owner["username"]
+        ):
+            raise Rejected("Cannot confirm the PR identity for withdrawal")
+        url = f"/pulls/{self.ticket.pull}"
+        if record["state"] == "open":
+            repo.request("PATCH", url, data={"state": "closed"})
+        closed = repo.get(url)
+        if (
+            closed.get("merged") is not False
+            or closed["state"] != "closed"
+            or closed["head"]["sha"] != row.head_sha
+            or repo.head(project.base_branch) != row.base_sha
+        ):
+            raise Rejected("Cannot confirm an unmerged close. Keep the project locked for reconciliation")
+        with self.locked() as (db, project, current, active):
+            task = db.get(Task, row.task_id, with_for_update=True)
+            if active.status != "accepting" or task.status != "review" or active.head_sha != row.head_sha:
+                raise Rejected("The assignment changed during withdrawal")
+            current.receipt = {**current.receipt, "phase": "withdrawn", "confirmed_at": time.time()}
+            current.state = "rejected"
+            current.error = current.lease_id = current.locked_project = current.lease_until = None
+            active.review = decision
+            active.status = "rejected"
+            task.status, task.version, task.updated_at = "failed", task.version + 1, time.time()
+            audit(db, project.id, "integration.withdrawn", decision["actor"], decision, row.id)
+
     def reconcile(self, repo, project, row):
         record = repo.get(f"/pulls/{self.ticket.pull}")
+        request = (self.ticket.receipt or {}).get("withdrawal")
+        if request and record.get("merged") is False:
+            self.withdraw(repo, project, row, record, request)
+            return
         if (
             not record.get("merged")
             or record.get("merge_commit_sha") != row.head_sha

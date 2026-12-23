@@ -497,6 +497,43 @@ export function AttemptDetail({
             {patch}
           </pre>
         )}
+        {project.role === "owner" &&
+          live?.delivery?.state === "unknown" &&
+          item.status === "accepting" && (
+            <form
+              className="form review-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                action(async () => {
+                  await api(
+                    `/projects/${project.id}/attempts/${item.id}/withdraw`,
+                    { head_sha: item.head_sha, reason },
+                  );
+                  setReason("");
+                });
+              }}
+            >
+              <p>
+                Runner đang đối soát phản hồi merge. Nếu PR đã merge, runner sẽ
+                cập nhật mirror. Nếu PR vẫn mở, bạn có thể yêu cầu đóng và trả
+                task về trạng thái cần sửa.
+              </p>
+              <label>
+                Lý do yêu cầu đóng PR
+                <textarea
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  minLength={5}
+                  required
+                />
+              </label>
+              <button
+                disabled={busy || !!detailError || reason.trim().length < 5}
+              >
+                Đóng PR nếu chưa merge
+              </button>
+            </form>
+          )}
         {project.role === "owner" && item.status === "review" && (
           <form
             className="form review-form"

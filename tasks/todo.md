@@ -432,7 +432,7 @@ chi phí của riêng agent và không đọc stats ngoài phạm vi run đượ
 ba Playwright Sessions. Đã đo được CPU/RAM của container có nhãn đúng và
 health endpoint. Snapshot quá hạn hoặc thiếu quyền hiển thị chưa xác minh.
 
-### [ ] F18 — Smoke một attempt thật
+### [x] F18 — Smoke một attempt thật
 
 **Mô tả:** Dựng fixture repository có task nhỏ; dùng một worker/harness đã cấu hình
 để nhận lệnh, chạy công cụ, tạo thay đổi và kết thúc attempt quan sát được.
@@ -451,7 +451,7 @@ Repo Git dùng một lần, deadline độc lập, một lượt dừng vì toke
 bàn giao có thay đổi. Dùng Codex đã đăng nhập. Kiểm tra Git, receipt và usage.
 Hai ca qua 2026-12-23 cùng F15a và F35. [Bằng chứng](../docs/factory-smoke.md).
 
-#### [ ] F18b — Bàn giao qua stack PR
+#### [x] F18b — Bàn giao qua stack PR
 
 Thực hiện cùng F24, kiểm tra session, lệnh, SHA và model khi chạy Codex
 thật trên fixture có Gitea và CI cô lập.
@@ -459,7 +459,7 @@ thật trên fixture có Gitea và CI cô lập.
 ### Checkpoint C06 — M2
 
 - [x] Một attempt thật liên kết đúng task/session và command receipt.
-- [ ] Trước tăng agent, kiểm lại crash/reconnect và CPU/RAM/concurrency cap.
+- [x] Trước tăng agent, kiểm lại crash/reconnect và CPU/RAM/concurrency cap.
 
 ## M3 — Delivery, quality và tiến độ
 
@@ -700,7 +700,7 @@ qua 10 cases SQLite/MySQL. Build TypeScript và `source.spec.ts` qua từ commit
 nguồn tới review, xem diff, kiểm tra PASS, xác nhận mirror trước và sau duyệt.
 Kiểm tra nguồn đã nằm trong lịch sử mirror ngăn tạo task thừa.
 
-### [ ] F30 — Serialized integration queue
+### [x] F30 — Serialized integration queue
 
 **Mô tả:** Xếp PR theo project/base branch, kiểm tra lại trước merge khi main/head
 đổi; giữ merge receipt và đối soát timeout với Gitea.
@@ -727,15 +727,20 @@ trên SQLite và MySQL với Docker thật. Kiểm tra revoke reviewer sau enque
 confirmed protected paths, sync trôi SHA, ngắt ngay sau merge, khôi phục chỉ
 đọc PR và cập nhật mirror. Có 35 cases legacy/auth/lifecycle qua SQLite.
 
-#### [ ] F30c — Hai PR chung base và trạng thái không xác định
+#### [x] F30c — Hai PR chung base và trạng thái không xác định
 
 Chứng minh khóa liên dự án, chủ động kết thúc một PR chưa merge khi worker
 mất phản hồi, không nhả khóa trước khi đối soát.
 
+2026-12-23, ca mất ACK trước merge qua trên hai DB. Lệnh withdraw chỉ
+nhả khóa khi PR đã đóng không merge và base giữ nguyên. Test Codex thật
+tạo PR #2 và #4 cùng base. Chỉ #2 merge, #4 yêu cầu kiểm tra lại.
+[Evidence và số token](../docs/factory-smoke.md).
+
 ### Checkpoint C10 — M4
 
 - [ ] Git tree và conflict queue dùng được end to end với hai branch thật.
-- [ ] Upstream/task integration cùng policy; race giữa main đổi và merge được test.
+- [x] Upstream/task integration cùng policy; race giữa main đổi và merge được test.
 
 ## M5 — Token burn và ngân sách
 

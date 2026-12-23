@@ -139,3 +139,48 @@ def test_sync_drift_before_worker_stops_merge(client, project, repository, setti
         assert current["status"] == "review" and "Source changed" in current["delivery"]["error"]
         with runner.sessions() as db:
             assert resolve(mirror_path(settings, db.get(Project, project["id"])), "main") == initial
+
+
+def test_lost_ack_before_merge_requires_verified_withdrawal(
+    client, project, repository, settings, monkeypatch
+):
+    from agensh_factory import stack
+    from agensh_factory.forge import Forge
+
+    peer = reviewer(client, project)
+    initial = resolve(repository, "HEAD")
+    with service(client, project, settings) as (runner, run):
+        sha = change(repository, "abort safely")
+        item = sync(client, project, run)
+        execute(runner)
+        assert request(peer, project, item, sha).status_code == 202
+        real = Forge.request
+        sent = []
+
+        def lose_connection(self, method, path, **kw):
+            if method == "POST" and path.endswith("/merge"):
+                sent.append(path)
+                raise TimeoutError("simulated lost acknowledgement")
+            return real(self, method, path, **kw)
+
+        monkeypatch.setattr(Forge, "request", lose_connection)
+        runner.tick()
+        assert detail(peer, project, item)["delivery"]["state"] == "unknown"
+        expire(runner, item)
+        runner.tick()
+        assert detail(peer, project, item)["status"] == "accepting" and len(sent) == 1
+        url = base(project) + "/attempts/" + item["id"] + "/withdraw"
+        reason = "Verified remote state and requested close if still unmerged"
+        assert peer.post(url, json=dict(head_sha=initial, reason=reason)).status_code == 409
+        assert peer.post(url, json=dict(head_sha=sha, reason=reason)).status_code == 202
+        runner.tick()
+        result = detail(peer, project, item)
+        assert result["status"] == "rejected" and result["delivery"]["receipt"]["phase"] == "withdrawn"
+        with runner.sessions() as db:
+            current = db.get(Run, run["id"])
+            assert db.get(Delivery, item["id"]).locked_project is None
+        with stack.connect(settings, current) as repo:
+            pr = repo.get("/pulls/" + str(result["delivery"]["pull"]))
+            assert not pr["merged"] and pr["state"] == "closed"
+            assert repo.head("main") == initial
+        assert len(sent) == 1

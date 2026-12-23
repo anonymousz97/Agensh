@@ -118,3 +118,23 @@ def request(db, settings, row, payload, actor):
 def ensure_unlocked(db, project_id):
     if db.scalar(select(Delivery.attempt_id).where(Delivery.locked_project == project_id).limit(1)):
         raise Rejected("Another integration owns the project. Wait for its receipt")
+
+
+def withdraw(db, row, payload, user):
+    current = db.get(Delivery, row.id, with_for_update=True)
+    if (
+        row.status != "accepting"
+        or not current
+        or current.project_id != row.project_id
+        or current.state != "unknown"
+        or row.head_sha != payload.head_sha
+        or not current.receipt
+        or current.receipt.get("phase") != "requested"
+        or current.receipt.get("head_sha") != row.head_sha
+    ):
+        raise Rejected("Only an unconfirmed merge of the selected revision can be withdrawn")
+    decision = {"actor": user, "at": time.time(), "reason": payload.reason, "head_sha": row.head_sha}
+    current.receipt = {**current.receipt, "withdrawal": decision}
+    current.lease_until = 0
+    audit(db, row.project_id, "integration.withdraw_requested", user, decision, row.id)
+    return {"state": "pending"}

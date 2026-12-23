@@ -40,3 +40,35 @@ usage. Với ngưỡng 1 token, số đo đầu tiên đã vượt ngưỡng. Kh
 này như đảm bảo chi phí tối đa. Phiên mất kết nối và giữ chỗ được kiểm tra
 riêng trong `test_assignments.py`, `test_runner_failures.py`,
 `test_proxy_admission.py` và `test_budget_admission.py`.
+
+## Bàn giao PR trên Docker và Codex thật
+
+Ngày 2026-12-23, `factory/tests/test_live_delivery.py` chạy ba task nối tiếp
+trên một run Agensh ACP. Một worker, thời hạn run 630 giây, tối đa 160 giây
+mỗi process, hạn mức mềm 480.000 token và dự trù 30.000 mỗi lượt.
+Hai PR đầu được đưa vào hàng đợi trước khi tích hợp. Run dùng SQLite trên
+macOS arm64, Docker Linux arm64 29.7.2, Compose 5.5.1, Gitea 1.22.6,
+Codex CLI 0.180.0 và model `gpt-6.3-astra` do harness xác nhận.
+Số đo là 148.597 token qua 9 bản ghi usage.
+
+- Run `f9e92999c1504248b657f1ec7c072e07` bắt đầu từ `89d5948a9b5e84e56caa920b77a7493213106f36`.
+- Gitea `docker.gitea.com/gitea:1.22.6` có image ID `sha256:538658de667c5d098a274f2f63aa6ec891d88f670cdd5282cf27221ba747dda4`.
+- CI `python:3.13-slim-bookworm` có image ID `sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7`.
+
+| PR | Attempt | Generation | Kết quả |
+|---|---|---|---|
+| #2 | `236c1ea6742540278c85a3d4604135d5` | `296516cf1f3d455faf326e838e8d4054` | Review 1, merge đúng `4618172e0856c358099e65c6f9575a5a0b405d7a` |
+| #4 | `b62e2361d7f34c7fb82217b96ca17fa1` | `5d637827b23342ff8db35afd2da4b93b` | Head `a7aac1d76967a9852b1ee78a8a2d8dfddf8b1159` bị chặn vì base thay đổi |
+| #6 | `f72baf37401e41e08fbfbb996475631c` | `03fdc95bcebf4712bd8b42f913ef518e` | Head `663ca4d47e1ebcb11b402d0234cb3907520dc5c0` trượt CI do file cố ý vi phạm tiêu chí |
+
+Chỉ PR #2 được tính vào số task hoàn tất. Checkout nguồn giữ nguyên. Test
+xóa container và volume riêng sau khi kiểm chứng. Reviewer là tài khoản chủ
+dự án thứ hai trong bộ thử, được điều khiển qua HTTP. Playwright
+`delivery.spec.ts` xác minh quy trình duyệt từ hai cửa sổ cho sync PR và
+kiểm tra accessibility. Lệnh lặp lại bên dưới có sử dụng quota Codex.
+
+```sh
+FACTORY_TEST_GITEA=1 FACTORY_LIVE_CODEX=1 uv run --project factory --locked \
+  pytest -c factory/pyproject.toml factory/tests/test_live_delivery.py -q -s
+FACTORY_TEST_GITEA=1 npm run test:e2e --prefix factory/web -- delivery.spec.ts
+```
