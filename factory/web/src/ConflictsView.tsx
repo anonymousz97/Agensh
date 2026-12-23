@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef } from "react";
+import { useObserved } from "./useObserved";
+import { useState, useRef } from "react";
 import { api } from "./api";
 import { date, Badge, Panel, Empty, Metric, short, labels } from "./components";
 import { gitLink } from "./PinnedDiff";
@@ -26,11 +27,6 @@ type Actions = Pick<ViewProps, "project" | "action"> & {
 
 function CheckRequest({ project, action, root, info, queued }: Actions) {
   const [search, find] = useState("");
-  const [response, set] = useState<{
-    query: string;
-    info: ConflictSummary;
-  } | null>(null);
-  const [error, fail] = useState("");
   const [base, choose] = useState({
     name: project.base_branch,
     sha: info.base_sha,
@@ -38,36 +34,12 @@ function CheckRequest({ project, action, root, info, queued }: Actions) {
   const [head, select] = useState({ name: "", sha: "" });
   const query = search.trim();
   const pending = useRef("");
-  useEffect(() => {
-    let active = true;
-    if (!query) {
-      fail("");
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      api<ConflictSummary>(
-        root + "/summary?search=" + encodeURIComponent(query),
-      )
-        .then((data) => {
-          if (active) {
-            set({ query, info: data });
-            fail("");
-          }
-        })
-        .catch((e) => {
-          if (active) fail(String(e));
-        });
-    }, 200);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query, root, info.observed_at]);
-  const snapshot = query
-    ? response?.query === query
-      ? response.info
-      : null
-    : info;
+  const { data, error } = useObserved<ConflictSummary>(
+    query ? root + "/summary?search=" + encodeURIComponent(query) : "",
+    info.observed_at,
+    200,
+  );
+  const snapshot = query ? data : info;
   const refs = new Map(Object.entries(snapshot?.refs ?? {}));
   if (base.sha && !refs.has(base.name)) refs.set(base.name, base.sha);
   if (head.name && !refs.has(head.name)) refs.set(head.name, head.sha);

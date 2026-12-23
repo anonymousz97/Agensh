@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DeliverySummary } from "./GitCheckouts";
 import { api } from "./api";
+import { useObserved } from "./useObserved";
 import { date, Empty, Panel, short } from "./components";
 import { gitLink } from "./PinnedDiff";
 import type { Branch, GitData } from "./types";
@@ -22,35 +23,14 @@ function useGitPage(
   if (cursor) query.set(kind + "_cursor", cursor);
   if (filter) query.set("search", filter);
   const url = query.size ? "/projects/" + project + "/git?" + query : "";
-  const [loaded, load] = useState<{
-    url: string;
-    data?: GitData;
-    error?: string;
-  } | null>(null);
-  useEffect(() => {
-    if (!url) return;
-    let current = true;
-    const timer = window.setTimeout(
-      () => {
-        api<GitData>(url)
-          .then((data) => {
-            if (data.snapshot !== initial.snapshot)
-              throw new Error("Mirror đã thay đổi. Đang chờ cập nhật…");
-            if (current) load({ url, data });
-          })
-          .catch((e) => {
-            if (current) load({ url, error: String(e) });
-          });
-      },
-      filter && !cursor ? 200 : 0,
-    );
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [url, initial.observed_at, initial.snapshot, filter, cursor]);
-  const data = !url ? initial : loaded?.url === url ? loaded.data : null;
-  const error = url === loaded?.url ? loaded.error : null;
+  const result = useObserved<GitData>(
+    url,
+    initial.observed_at,
+    filter && !cursor ? 200 : 0,
+  );
+  const stale = result.data && result.data.snapshot !== initial.snapshot;
+  const data = !url ? initial : stale ? null : result.data;
+  const error = stale ? "Mirror đã thay đổi. Đang chờ cập nhật…" : result.error;
   const next =
     kind === "branch" ? data?.next_branch_cursor : data?.next_commit_cursor;
   return {

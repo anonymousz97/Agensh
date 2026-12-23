@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useObserved } from "./useObserved";
+import { useState } from "react";
 import { api } from "./api";
 import { Badge, date, short } from "./components";
 import type { Attempt, Project } from "./types";
@@ -25,25 +26,12 @@ export function SourceSync({
   inspect: ViewProps["inspect"];
   observedAt: number;
 }) {
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  useEffect(() => {
-    let current = true;
-    api<Preview>("/projects/" + project.id + "/source")
-      .then((value) => {
-        if (current) {
-          setPreview(value);
-          setError("");
-        }
-      })
-      .catch((reason) => {
-        if (current) setError(String(reason));
-      });
-    return () => {
-      current = false;
-    };
-  }, [project.id, observedAt]);
+  const {
+    data: preview,
+    error,
+    reload,
+  } = useObserved<Preview>("/projects/" + project.id + "/source", observedAt);
   const latest = preview?.latest;
   const pending =
     latest &&
@@ -93,7 +81,7 @@ export function SourceSync({
                         idempotency_key: crypto.randomUUID(),
                       },
                     );
-                    setPreview({ ...preview, latest: row });
+                    reload({ ...preview, latest: row });
                   } finally {
                     setSubmitting(false);
                   }

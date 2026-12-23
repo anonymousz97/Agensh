@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { useState, type ReactNode } from "react";
+import { useObserved } from "./useObserved";
 import type { Page } from "./useWorkspaceData";
 
 type Props<T> = {
@@ -22,12 +22,6 @@ function Pages<T>({
   children,
 }: Props<T>) {
   const [trail, move] = useState<string[]>([]);
-  const [snapshot, setSnapshot] = useState<{
-    at: string;
-    page: Page<T>;
-  } | null>(null);
-  const [failure, setFailure] = useState("");
-  const [retry, reload] = useState(0);
   const cursor = trail.at(-1) ?? "";
   const path = cursor
     ? url +
@@ -35,23 +29,11 @@ function Pages<T>({
       "cursor=" +
       encodeURIComponent(cursor)
     : url;
-  const page = snapshot?.at === path ? snapshot.page : null;
-  useEffect(() => {
-    let current = true;
-    api<Page<T>>(path)
-      .then((page) => {
-        if (current) {
-          setFailure("");
-          setSnapshot({ at: path, page });
-        }
-      })
-      .catch((e) => {
-        if (current) setFailure(String(e));
-      });
-    return () => {
-      current = false;
-    };
-  }, [path, observed, retry]);
+  const {
+    data: page,
+    error: failure,
+    reload,
+  } = useObserved<Page<T>>(path, observed);
   return (
     <>
       {failure && (
@@ -59,9 +41,8 @@ function Pages<T>({
           {failure}
           <button
             onClick={() => {
-              setFailure("");
               move([]);
-              reload((n) => n + 1);
+              reload();
             }}
           >
             Đọc lại từ đầu

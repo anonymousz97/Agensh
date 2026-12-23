@@ -27,11 +27,11 @@ test("project membership, viewer restrictions, operator grant and live revocatio
   await page.getByRole("button", { name: "Chi tiết dự án" }).click();
   const modal = page.getByRole("dialog");
   await expect(modal).toContainText("Restricted team");
-  await modal.getByLabel("Tài khoản thành viên").fill("alice");
+  await modal.getByLabel("Tài khoản thành viên").fill("member");
   await modal.getByLabel("Vai trò thành viên").selectOption("viewer");
   await modal.getByRole("button", { name: "Cấp quyền" }).click();
   await expect(
-    modal.getByRole("button", { name: "Thu hồi quyền của alice" }),
+    modal.getByRole("button", { name: "Thu hồi quyền của member" }),
   ).toBeVisible();
   const other = await browser.newContext({
     baseURL: new URL(page.url()).origin,
@@ -39,7 +39,7 @@ test("project membership, viewer restrictions, operator grant and live revocatio
   const member = await other.newPage();
   await member.request.post("/api/login", {
     headers,
-    data: { username: "alice", password: "browser-member-only-123" },
+    data: { username: "member", password: "browser-member-only-123" },
   });
   await member.goto("/");
   await expect(
@@ -55,10 +55,10 @@ test("project membership, viewer restrictions, operator grant and live revocatio
     member.getByRole("heading", { name: "Conflicts", exact: true }),
   ).toBeVisible();
   await expect(
-    member.getByRole("button", { name: /Kiểm tra conflict|Kiểm tra lại/ }),
+    member.getByRole("button", { name: /Kiểm tra hai revision|Kiểm tra lại/ }),
   ).toHaveCount(0);
   await member.goto("/#/tasks");
-  await modal.getByLabel("Tài khoản thành viên").fill("alice");
+  await modal.getByLabel("Tài khoản thành viên").fill("member");
   await modal.getByLabel("Vai trò thành viên").selectOption("operator");
   await modal.getByRole("button", { name: "Cấp quyền" }).click();
   await expect(
@@ -66,7 +66,7 @@ test("project membership, viewer restrictions, operator grant and live revocatio
   ).toBeVisible({ timeout: 9000 });
   await member.getByRole("button", { name: "Tạo công việc" }).click();
   await expect(member.getByRole("dialog")).toBeVisible();
-  await modal.getByRole("button", { name: "Thu hồi quyền của alice" }).click();
+  await modal.getByRole("button", { name: "Thu hồi quyền của member" }).click();
   await expect(member.getByRole("dialog")).toHaveCount(0, { timeout: 9000 });
   await expect(member.getByText("Chưa được cấp dự án")).toBeVisible();
   await expect(

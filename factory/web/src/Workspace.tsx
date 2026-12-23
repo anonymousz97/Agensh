@@ -113,6 +113,9 @@ function Content({
       {error && (
         <div className="banner error" role="alert">
           {error}
+          {readError && pager.previous && (
+            <button onClick={pager.first}>Đọc lại từ đầu</button>
+          )}
         </div>
       )}
       {tab === "sessions" ? (

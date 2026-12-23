@@ -129,7 +129,7 @@ hồi container sau khi Playwright dừng.
 ### Checkpoint C02 — M0
 
 - [x] Login → create/select project → reload hoạt động; project isolation có test.
-- [ ] Web build/typecheck và API tests qua; chụp trạng thái shell/live-unavailable.
+- [x] Web build/typecheck và API tests qua; chụp trạng thái shell/live-unavailable.
 
 ## M1 — Giao việc và run
 
@@ -1238,7 +1238,7 @@ EXPLAIN xác nhận index 0019 trên cả hai DB.
 Kiểm tra backend offline, request chậm hơn nhịp poll và cursor không còn
 hợp lệ. Cho phép làm mới về trang đầu mà vẫn giữ project, run, bộ lọc.
 
-##### [ ] F37g1 — Đọc trang và Git
+##### [x] F37g1 — Đọc trang và Git
 
 Chỉ một lần đọc mỗi phạm vi trong lúc chờ, đổi phạm vi thì bỏ kết quả cũ.
 Có nút quay về đầu khi cursor task hết hiệu lực. Kiểm tra mất kết nối.
@@ -1247,6 +1247,17 @@ Có nút quay về đầu khi cursor task hết hiệu lực. Kiểm tra mất k
 
 Tránh poll ghi đè kết quả lệnh. Khôi phục đang chọn run và lịch sử session
 sau khi cursor cũ bị từ chối. Đảm bảo không giữ dữ liệu sau thu hồi quyền.
+
+##### [x] F37g3 — Tách dữ liệu kiểm thử
+
+Đảm bảo fixture pagination không đưa cả runner vào trạng thái chờ đối soát
+khi test sau cần đồng bộ nguồn. Tách tài khoản dùng riêng cho revoke cuối cùng.
+Kiểm tra lại với cùng một server chạy toàn bộ kịch bản.
+
+2026-12-23, build và 9 Playwright cases qua cùng một server, gồm request chậm
+hơn một vòng poll, lỗi 503, cursor 422, quyền thành viên và source sync. Ảnh
+`factory-connected.png`, `factory-unavailable.png` do `reconnect.spec.ts` sinh
+khi chạy trong thư mục test-results của Playwright.
 
 ### [x] F38 — Capacity scheduling nhiều project
 

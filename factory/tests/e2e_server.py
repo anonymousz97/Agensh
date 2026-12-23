@@ -27,6 +27,7 @@ def history_fixtures(app, settings, repo):
     histories = {}
     with app.state.sessions.begin() as db:
         create_account(db, settings, "alice", "browser-member-only-123")
+        create_account(db, settings, "member", "browser-member-only-123")
 
     conflict_repos = {}
 
@@ -260,7 +261,8 @@ def history_fixtures(app, settings, repo):
                 (0, "done", "accepted"),
                 (-3, "failed", "failed"),
                 (-4, "review", "review"),
-                (-5, "blocked", "unknown"),
+                # A legacy, slotless unknown would intentionally stop this shared runner.
+                (-5, "blocked", "failed"),
             ]:
                 rows[index].status = state
                 if not index:
