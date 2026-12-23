@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := test
-.PHONY: setup test check web e2e acceptance compose-smoke live
+.PHONY: setup test check web e2e acceptance compose-smoke live live-browser
 
 setup:
 	uv sync --locked
@@ -37,3 +37,7 @@ compose-smoke:
 live:
 	env -u FACTORY_TEST_MYSQL_URL FACTORY_TEST_GITEA=1 FACTORY_LIVE_CODEX=1 \
 		uv run --locked pytest -c pyproject.toml tests/test_live_*.py -qs --tb=short
+
+# Separate opt-in for one billable browser-to-PR workflow on a temporary project.
+live-browser: web
+	FACTORY_TEST_GITEA=1 FACTORY_LIVE_CODEX=1 npm --prefix web run test:e2e -- live.spec.ts
