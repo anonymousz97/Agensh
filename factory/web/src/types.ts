@@ -271,6 +271,11 @@ export type Capacity = {
       memory_bytes: number;
     } | null;
   }[];
+  sessions: {
+    observed: number;
+    open: number | null;
+    missing_identity: number;
+  };
   counts: {
     attempts: number;
     generations: number;

@@ -133,6 +133,11 @@ test("Sessions pages past 100, preserves and refreshes the loaded horizon, retri
     .locator(".metric")
     .filter({ hasText: "Đang chạy · toàn run" });
   await expect(runningMetric.locator("strong")).toHaveText("1");
+  const sessions = page
+    .locator(".metric")
+    .filter({ hasText: "Phiên Codex đã ghi nhận" });
+  await expect(sessions.locator("strong")).toHaveText("0");
+  await expect(sessions).toContainText("0 phiên đang mở");
   const slots = page.getByRole("region", { name: "Năng lực worker" });
   await expect(slots).toContainText("Slot 1");
   await expect(slots).toContainText("Chưa có số đo CPU/RAM");

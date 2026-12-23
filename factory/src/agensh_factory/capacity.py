@@ -4,12 +4,12 @@ import threading
 import time
 
 from fastapi import Query
-from sqlalchemy import case, func, select
+from sqlalchemy import LargeBinary, and_, case, cast, func, select
 
 from .budget import allocation
 from .container_stats import report as container_report
 from .domain import get_project
-from .models import Attempt, WorkerSnapshot
+from .models import Attempt, SessionTrace, WorkerSnapshot
 from .process_stats import sample_groups
 from .runs import scoped_run
 from .scheduler import Admission
@@ -56,6 +56,11 @@ def fresh(value, now):
     return value is not None and 0 <= now - value < 15
 
 
+def distinct_id(value):
+    # Opaque IDs must not use MySQL's case- and accent-insensitive text collation.
+    return func.count(cast(value, LargeBinary).distinct())
+
+
 def report(db, project_id, run_id, capacity):
     get_project(db, project_id)
     scope = [Attempt.project_id == project_id]
@@ -68,13 +73,20 @@ def report(db, project_id, run_id, capacity):
     policy = allocation(db, project_id)
     snapshot = db.get(WorkerSnapshot, 1)
     usable = snapshot and fresh(snapshot.observed_at, now) and online
-    live = db.scalars(
-        select(Attempt)
+    live = db.execute(
+        select(Attempt, SessionTrace)
+        .outerjoin(
+            SessionTrace,
+            and_(SessionTrace.attempt_id == Attempt.id, SessionTrace.generation == Attempt.generation),
+        )
         .where(*scope, Attempt.status.in_(["running", "unknown"]))
         .order_by(Attempt.slot, Attempt.id)
     )
     slots = []
-    for item in live:
+    active_threads = set()
+    confirmed = online
+    runtimes = ("agensh", "codex")
+    for item, trace in live:
         sample = snapshot.samples.get(item.id) if usable else None
         health = (
             "unknown"
@@ -83,6 +95,13 @@ def report(db, project_id, run_id, capacity):
             if online and fresh(item.heartbeat_at, now)
             else "stale"
         )
+        if item.runtime in runtimes:
+            # An attempt may retain its slot for checks after the native process exits.
+            if not trace or not trace.closed_at:
+                if health != "active" or not item.native_session or not trace or not trace.last_seq:
+                    confirmed = False
+                else:
+                    active_threads.add(item.native_session)
         metrics = None
         if health == "active" and sample and item.generation and sample["generation"] == item.generation:
             metrics = sample["metrics"]
@@ -98,11 +117,16 @@ def report(db, project_id, run_id, capacity):
                 lease_until=item.lease_until,
             )
         )
+    agent = Attempt.runtime.in_(runtimes)
     counts = (
         db.execute(
             select(
                 func.count().label("attempts"),
-                func.count(func.distinct(Attempt.generation)).label("generations"),
+                distinct_id(Attempt.generation).label("generations"),
+                distinct_id(case((agent, Attempt.native_session))).label("observed"),
+                func.count(
+                    case((and_(agent, Attempt.received_at.is_not(None), Attempt.native_session.is_(None)), 1))
+                ).label("missing_identity"),
                 *[
                     func.count(case((Attempt.status == state, 1))).label(state)
                     for state in ("running", "queued", "unknown")
@@ -131,6 +155,11 @@ def report(db, project_id, run_id, capacity):
         project_active=scheduler.projects[project_id],
         slots=slots,
         containers=container_report(db, project_id, run_id, online, now),
+        sessions=dict(
+            observed=counts.pop("observed"),
+            missing_identity=counts.pop("missing_identity"),
+            open=len(active_threads) if confirmed else None,
+        ),
         counts=counts,
         waiting=reasons,
         truncated=counts["queued"] > len(reasons),

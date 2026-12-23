@@ -112,3 +112,69 @@ def test_real_child_sample_unavailable_stale_and_release(client, project, settin
         release.touch()
         runner.pool.shutdown()
         runner.engine.dispose()
+
+
+def test_counts_distinct_observed_codex_sessions_and_stale_runtime(client, project, settings):
+    from test_scheduler import create_other
+
+    from agensh_factory.models import Attempt, Control, SessionTrace, identifier
+
+    other = create_other(client, project)
+    run = create_run(client, project, runtime="codex")
+    first, reconnect, missed, waiting = [
+        dispatch_run(client, project, run, task(client, project)).json() for _ in range(4)
+    ]
+    outside = dispatch_run(
+        client, project, create_run(client, project, runtime="agensh"), task(client, project)
+    ).json()
+    hidden = dispatch_run(
+        client, other, create_run(client, other, runtime="codex"), task(client, other)
+    ).json()
+    baseline = dispatch(client, project, task(client, project)).json()
+    sessions = client.app.state.sessions
+    with sessions.begin() as db:
+        now = time.time()
+        db.get(Control, 1).runner_heartbeat = now
+        for item, native in (
+            (first, "a"),
+            (reconnect, "a"),
+            (missed, None),
+            (outside, "A"),  # Opaque identities are case-sensitive even on MySQL.
+            (hidden, "c"),
+            (baseline, None),
+        ):
+            row = db.get(Attempt, item["id"])
+            row.status = "running" if item is reconnect else "failed"
+            row.received_at = row.heartbeat_at = now
+            row.generation = native if item is first or item is outside else identifier()
+            row.native_session = native
+            if native:
+                db.add(
+                    SessionTrace(
+                        attempt_id=row.id,
+                        generation=row.generation,
+                        last_seq=2,
+                        closed_at=None if item is reconnect else now,
+                    )
+                )
+    overview = capacity(client, project)
+    assert overview["sessions"] == dict(observed=2, open=1, missing_identity=1)
+    assert overview["counts"]["generations"] == 5
+    scoped = capacity(client, project, run)
+    assert scoped["sessions"] == dict(observed=1, open=1, missing_identity=1)
+    assert scoped["counts"]["generations"] == 3
+    assert scoped["waiting"][0]["id"] == waiting["id"]
+    with sessions.begin() as db:
+        db.get(Attempt, reconnect["id"]).heartbeat_at -= 60
+    assert capacity(client, project, run)["sessions"]["open"] is None
+    with sessions.begin() as db:
+        row = db.get(Attempt, reconnect["id"])
+        row.heartbeat_at = time.time()
+        db.get(SessionTrace, row.id).closed_at = time.time()
+    # Checks are still running after the CLI closes. The slot is not a native thread.
+    after = capacity(client, project, run)
+    assert after["counts"]["running"] == 1 and after["sessions"]["open"] == 0
+    with sessions.begin() as db:
+        db.get(Control, 1).runner_heartbeat -= 90
+    final = capacity(client, project, run)["sessions"]
+    assert final["open"] is None and final["observed"] == 1

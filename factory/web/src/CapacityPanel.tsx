@@ -65,6 +65,11 @@ export function CapacityPanel({
   open: (id: string) => void;
 }) {
   const counts = data?.counts;
+  const sessions = data?.sessions;
+  const sessionsNote =
+    sessions?.open == null
+      ? "Chưa rõ số phiên đang mở"
+      : sessions.open + " phiên đang mở";
   const scope = filtered ? "run" : "dự án";
   const groups = new Map<string, number>();
   for (const { reason } of data?.waiting ?? [])
@@ -86,9 +91,16 @@ export function CapacityPanel({
           }
         />
         <Metric
-          label="Số generation"
-          value={counts?.generations ?? "—"}
-          note="Một lần kết nối lại vẫn cùng generation"
+          label="Phiên Codex đã ghi nhận"
+          value={sessions?.observed ?? "—"}
+          note={
+            sessions?.missing_identity
+              ? sessionsNote +
+                " · " +
+                sessions.missing_identity +
+                " lượt thiếu ID"
+              : sessionsNote
+          }
         />
         <Metric
           label="Hàng đợi"
@@ -112,7 +124,8 @@ export function CapacityPanel({
             {data && (
               <p>
                 {data.counts.attempts} lượt trong {scope} ·{" "}
-                {date(data.observed_at)} · CPU tính theo lõi, RAM theo RSS
+                {data.counts.generations} generation · {date(data.observed_at)}{" "}
+                · CPU tính theo lõi, RAM theo RSS
               </p>
             )}
           </div>
