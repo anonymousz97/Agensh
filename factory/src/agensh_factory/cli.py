@@ -17,6 +17,21 @@ def main():
     init = sub.add_parser("init")
     init.add_argument("--username", default="operator")
     sub.add_parser("migrate")
+    price = sub.add_parser("add-price", help="Publish rates per million tokens for future imports")
+    for field in (
+        "provider",
+        "model",
+        "version",
+        "currency",
+        "input-rate",
+        "read-rate",
+        "write-rate",
+        "output-rate",
+    ):
+        price.add_argument("--" + field, required=True)
+    price.add_argument(
+        "--effective-at", required=True, help="ISO 8601 date and time with an explicit UTC offset"
+    )
     for action in ("add-user", "reset-password"):
         account = sub.add_parser(action)
         account.add_argument("username")
@@ -50,6 +65,34 @@ def main():
     settings = Settings.load()
     if args.action == "migrate":
         migrate(settings.database_url)
+    elif args.action == "add-price":
+        from datetime import datetime
+
+        from .pricing import publish
+
+        engine, sessions = connect(settings.database_url)
+        try:
+            date = datetime.fromisoformat(args.effective_at)
+            if date.tzinfo is None:
+                raise ValueError("Specify a UTC offset for --effective-at")
+            with sessions.begin() as db:
+                row = publish(
+                    db,
+                    provider=args.provider,
+                    model=args.model,
+                    version=args.version,
+                    currency=args.currency,
+                    effective_at=date.timestamp(),
+                    input_rate=args.input_rate,
+                    read_rate=args.read_rate,
+                    write_rate=args.write_rate,
+                    output_rate=args.output_rate,
+                )
+            print("Price published", row.version, row.currency)
+        except ValueError as error:
+            parser.error(str(error))
+        finally:
+            engine.dispose()
     elif args.action in ("add-user", "reset-password"):
         import sys
 

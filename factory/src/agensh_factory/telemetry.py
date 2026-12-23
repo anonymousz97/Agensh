@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import func, select
 
 from .models import Attempt, Usage
+from .pricing import estimate, quote
 
 
 def count(value):
@@ -85,6 +86,8 @@ def record(
         final_evaluation=attempt is None and raw.get("agent") == "final-evaluation",
         created_at=float(timestamp),
     )
+    if inputs is not None:
+        row.price_id = quote(db, row.provider, row.model, row.created_at)
     db.add(row)
     db.flush()
     return True
@@ -146,6 +149,8 @@ def usage_report(db, project_id, run_id=None):
         "burn_window_minutes": 5,
         "groups": list(groups.values()),
         "buckets": [{"at": at, **values} for at, values in sorted(buckets.items())][-1440:],
-        "cost": None,
+        "cost": estimate(
+            db, [Usage.project_id == project_id, *([Usage.run_id == run_id] if run_id else [])], len(measured)
+        ),
         "cost_reason": "No pricing configured; tokens are measured, money is unavailable",
     }

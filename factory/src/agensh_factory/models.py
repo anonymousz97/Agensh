@@ -190,6 +190,24 @@ class Conflict(Base):
     checked_at: Mapped[float] = mapped_column(Double, default=time.time)
 
 
+class Price(Base):
+    __tablename__ = "prices"
+    __table_args__ = (
+        UniqueConstraint("provider", "model", "effective_at", name="uq_price_start"),
+        UniqueConstraint("provider", "model", "version", name="uq_price_version"),
+    )
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    provider: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(120))
+    version: Mapped[str] = mapped_column(String(64))
+    currency: Mapped[str] = mapped_column(String(3))
+    effective_at: Mapped[float] = mapped_column(Double)
+    input_micros: Mapped[int] = mapped_column(BigInteger)
+    read_micros: Mapped[int] = mapped_column(BigInteger)
+    write_micros: Mapped[int] = mapped_column(BigInteger)
+    output_micros: Mapped[int] = mapped_column(BigInteger)
+
+
 class Usage(Base):
     __tablename__ = "usage"
     __table_args__ = (
@@ -216,6 +234,7 @@ class Usage(Base):
     generation: Mapped[str | None] = mapped_column(String(100))
     provider: Mapped[str | None] = mapped_column(String(64))
     raw_usage: Mapped[dict | None] = mapped_column(JSON)
+    price_id: Mapped[str | None] = mapped_column(ForeignKey("prices.id", name="fk_usage_price"), index=True)
     final_evaluation: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
 

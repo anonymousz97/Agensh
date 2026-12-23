@@ -633,10 +633,14 @@ manual đối chiếu một bảng tính fixture.
 extension, web cost panel, test suite.
 **Scope:** M.
 
-#### F36a — Phiên bản đơn giá lưu bất biến
+#### [x] F36a — Phiên bản đơn giá lưu bất biến
 
 Quản lý bằng CLI trên host. Chọn mức giá có hiệu lực theo provider/model khi
 ghi usage, tổng hợp theo tiền tệ và phiên bản. Không áp ngược vào dữ liệu cũ.
+2026-12-23, `factory add-price` thử trên DB tạm. 14 cases pricing, ingestion
+và roundtrip migration trên hai DB qua. Phép tính thủ công cho dữ liệu thử
+600k input thường, 300k đọc, 100k ghi và 100k output ở giá 2/0,5/3/6 cho mỗi
+triệu token cho kết quả 2,25 USD, khớp 100% với API.
 
 ### Checkpoint C12 — MVP có đủ sáu tab
 
