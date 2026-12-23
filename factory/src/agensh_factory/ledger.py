@@ -9,7 +9,7 @@ import time
 
 from sqlalchemy import func, select
 
-from .models import Project, Usage, UsageFeed
+from .models import Attempt, Project, Usage, UsageFeed
 from .telemetry import record
 
 MAX_LINE = 1024 * 1024
@@ -40,8 +40,36 @@ def fingerprint(stream, offset):
     ).hexdigest()
 
 
-def ingest_file(db, project_id, path, source_id):
+def binding(attempt):
+    return {field: getattr(attempt, field) for field in ("project_id", "task_id", "run_id", "generation")} | {
+        "attempt_id": attempt.id
+    }
+
+
+def validate_binding(db, feed, attempt_id, generation):
+    if not attempt_id and not generation and not feed.attempt_id:
+        return None
+    if not attempt_id or not generation:
+        raise ValueError("Bind both the attempt and generation for this feed")
+    row = db.get(Attempt, attempt_id)
+    if (
+        not row
+        or row.project_id != feed.project_id
+        or row.generation != generation
+        or not row.run_id
+        or feed.attempt_id
+        and (feed.attempt_id != row.id or feed.generation != generation)
+        or feed.line
+        and not feed.attempt_id
+    ):
+        raise ValueError("Stale, changed or cross-project usage binding")
+    feed.attempt_id, feed.generation, feed.run_id = row.id, row.generation, row.run_id
+    return binding(row)
+
+
+def ingest_file(db, project_id, path, source_id, *, attempt_id=None, generation=None):
     feed = feed_for(db, project_id, source_id)
+    expected = validate_binding(db, feed, attempt_id, generation)
     try:
         stream = os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb")
     except OSError:
@@ -79,13 +107,26 @@ def ingest_file(db, project_id, path, source_id):
             except (ValueError, RecursionError):
                 item = None
             raw = item if isinstance(item, dict) else {}
+            verified = expected is not None and raw.get("factory") == expected
+            if not verified and (expected or "factory" in raw):
+                # Preserve a project debit for an untrusted row. It cannot claim an
+                # evaluation exemption or any other worker's run.
+                raw = {**raw, "agent": "unattributed"}
             request = raw.get("request_id")
             if not isinstance(request, str) or not re.fullmatch("[a-f0-9]{32}", request):
                 request = None
             # Pre-upgrade ledgers retain the exact original source-id:line key.
             key = f"proxy-request:{request}" if request else f"{source_id}:{feed.line}"
             added += record(
-                db, project_id, key, raw, source_id=source_id, position=feed.offset, request_id=request
+                db,
+                project_id,
+                key,
+                raw,
+                attempt_id if verified and raw.get("agent") != "final-evaluation" else None,
+                source_id=source_id,
+                position=feed.offset,
+                request_id=request,
+                provider="proxy",
             )
             feed.line += 1
             feed.offset += len(line)

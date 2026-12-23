@@ -53,6 +53,19 @@ so the proxy always runs the checkout's sources with every module it imports.
   `UPSTREAM_FINAL_OPEN_FILE` exists) are its requests labelled `final-evaluation` and left out of the
   budget; that label cannot be claimed by a key.
 
+## Factory usage identity
+
+The existing proxy behavior remains the default. A dedicated per-attempt proxy
+can read `UPSTREAM_FACTORY_ASSIGNMENT` once at startup. Mount only the host's
+`proxy-binding.json` read-only on that proxy and give it a separate writable
+usage ledger. The control plane creates this file with project, run, task,
+attempt and generation IDs. It contains no prompt or API key. The proxy ignores
+caller labels for worker attribution, generates one request ID per metered
+entry, and preserves the server-controlled final evaluation route. Never reuse
+this proxy across workers or generations. Bind the ledger import to the
+expected attempt and generation from the control plane. Native ACP records
+usage separately. Keep a single authority for each measured call.
+
 ## Running it by hand
 
 A gateway that listens only on the host's loopback interface cannot be reached from containers.

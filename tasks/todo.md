@@ -557,11 +557,14 @@ late response sau rotate và format ledger cũ; proxy regression smoke.
 `core/proxy/model_proxy.py`, runtime correlation mapping, test suite.
 **Scope:** M.
 
-#### F32a — Ánh xạ server
+#### [x] F32a — Ánh xạ server
 
 Một proxy riêng cho mỗi generation khi bật factory mode, request ID từ máy
 chủ. Giữ format mặc định. CLI và runner xác minh ràng buộc giữa file, project,
 run và attempt. Trường tùy ý trong payload không cấp quyền thay đổi attribution.
+2026-12-23, 21 cases `test_attribution`, `test_usage_ingestion` và `test_acp_integration`
+qua, 11 cases bổ sung sau khi gắn file vào runner. Proxy HTTP chạy loopback với
+response fixture, chế độ cũ giữ format. Codex thật dùng nguồn ACP, tách riêng.
 
 ### [ ] F33 — Tab Token burn
 
@@ -579,6 +582,17 @@ query test suite.
 
 - [ ] Số token trên UI đối chiếu được raw ledger, không double count.
 - [ ] Attribution/coverage có negative tests; không tuyên bố cost per task khi thiếu dữ liệu.
+
+#### F33a — Truy vấn usage
+
+Tổng hợp trực tiếp bằng SQL, lọc project/run/attempt và cửa sổ, nhóm theo
+generation, thời gian, model và provider. Trả độ phủ, final evaluation và trạng
+thái nguồn tách biệt. Kiểm tra dữ liệu không đầy đủ và quyền truy cập.
+
+#### F33b — Giao diện Token burn
+
+Drill-down theo attempt, chuyển cửa sổ thời gian, coverage, ngân sách và chi phí
+theo đơn giá đã cấu hình. Phối hợp F36, nghiệm thu bằng trình duyệt.
 
 ### [ ] F34 — Budget admission và reservations
 
@@ -618,6 +632,11 @@ manual đối chiếu một bảng tính fixture.
 **Files dự kiến:** pricing migration/repository, cost calculator, usage API cost
 extension, web cost panel, test suite.
 **Scope:** M.
+
+#### F36a — Phiên bản đơn giá lưu bất biến
+
+Quản lý bằng CLI trên host. Chọn mức giá có hiệu lực theo provider/model khi
+ghi usage, tổng hợp theo tiền tệ và phiên bản. Không áp ngược vào dữ liệu cũ.
 
 ### Checkpoint C12 — MVP có đủ sáu tab
 

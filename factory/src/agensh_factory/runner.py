@@ -232,6 +232,10 @@ class Runner:
                 )
             phase = "receipt"
             directory.mkdir(parents=True, exist_ok=True)
+            if row.run_id:
+                from .ledger import binding
+
+                private_json(directory / "proxy-binding.json", binding(row))
             try:
                 with os.fdopen(
                     os.open(directory / "execution.receipt", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w"

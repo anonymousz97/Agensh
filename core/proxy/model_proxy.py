@@ -66,7 +66,8 @@ RESPONSE_VERBOSITY = os.environ.get('UPSTREAM_RESPONSE_VERBOSITY', '')
 STRIP_REASONING = os.environ.get('UPSTREAM_STRIP_REASONING', '').strip().lower() in ('1', 'true', 'yes')
 REQUEST_TIMEOUT_SECONDS = float(os.environ.get('UPSTREAM_REQUEST_TIMEOUT_SECONDS', '600'))
 CONNECT_TIMEOUT_SECONDS = float(os.environ.get('UPSTREAM_CONNECT_TIMEOUT_SECONDS', '15'))
-LEDGER = UsageLedger(os.environ.get('UPSTREAM_USAGE_LOG', '').strip() or None)
+LEDGER = UsageLedger(os.environ.get('UPSTREAM_USAGE_LOG', '').strip() or None,
+                     assignment_path=os.environ.get('UPSTREAM_FACTORY_ASSIGNMENT', '').strip() or None)
 # Team token budget (input + output); 0 means unlimited. At the limit model requests
 # are refused and the team driver pauses the run.
 MAX_MODEL_TOKENS = int(os.environ.get('UPSTREAM_MAX_MODEL_TOKENS', '0') or 0)
@@ -892,6 +893,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         exempt = final and os.path.exists(FINAL_OPEN_FILE)
         if exempt:
             agent = FINAL_LABEL
+        elif LEDGER.assignment is not None:
+            agent = 'factory-' + LEDGER.assignment['attempt_id']
         elif raw and agent == 'unlabelled':
             agent = 'project'
         metered = endpoint == 'model'

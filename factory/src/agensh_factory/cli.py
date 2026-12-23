@@ -36,6 +36,8 @@ def main():
     ledger.add_argument("project_id")
     ledger.add_argument("path", type=Path)
     ledger.add_argument("--source-id", required=True)
+    ledger.add_argument("--attempt-id")
+    ledger.add_argument("--generation")
     ledger.add_argument("--snapshot", type=Path, help="Optional server-saved /usage JSON for reconciliation")
     args = parser.parse_args()
     if args.action == "init":
@@ -95,7 +97,14 @@ def main():
         try:
             for _ in range(1000):
                 with sessions.begin() as db:
-                    added += import_ledger(db, args.project_id, args.path, args.source_id)
+                    added += import_ledger(
+                        db,
+                        args.project_id,
+                        args.path,
+                        args.source_id,
+                        attempt_id=args.attempt_id,
+                        generation=args.generation,
+                    )
                     feed = db.get(UsageFeed, (args.project_id, args.source_id))
                     if feed.state != "catching_up":
                         break

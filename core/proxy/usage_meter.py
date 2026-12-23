@@ -5,8 +5,10 @@
 import gzip
 import json
 import os
+import re
 import threading
 import time
+import uuid
 
 IDENTITY_PREFIX = 'local-proxy-'
 # The final evaluation's requests: outside the team's token budget, so the proxy alone gives this
@@ -143,8 +145,20 @@ def parse_usage(path, content_type, body, content_encoding=''):
 class UsageLedger:
     """Thread-safe per-agent totals, persisted as an append-only JSONL log."""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, *, assignment_path=None):
         self.path = path or None
+        self.assignment = None
+        if assignment_path:
+            # Private, read-only mount on a dedicated proxy. A request cannot
+            # select its attempt, generation, provider key or evaluation route.
+            with open(assignment_path, encoding='utf-8') as stream:
+                binding = json.loads(stream.read(4097))
+            fields = {'project_id', 'run_id', 'task_id', 'attempt_id', 'generation'}
+            if (not isinstance(binding, dict) or set(binding) != fields
+                    or not all(isinstance(value, str) and re.fullmatch('[a-f0-9]{32}', value)
+                               for value in binding.values())):
+                raise ValueError('Invalid assignment for dedicated factory proxy')
+            self.assignment = binding
         self.lock = threading.Lock()
         self.totals = {}
         if self.path and os.path.exists(self.path):
@@ -173,6 +187,11 @@ class UsageLedger:
     def record(self, agent, path, status, model, usage):
         entry = {'ts': round(time.time(), 3), 'agent': agent, 'path': path.split('?', 1)[0],
                  'status': status, 'model': model, 'usage': usage}
+        if self.assignment is not None:
+            entry['factory'] = dict(self.assignment)
+            entry['request_id'] = uuid.uuid4().hex
+            if agent != FINAL_LABEL:
+                entry['agent'] = 'factory-' + self.assignment['attempt_id']
         with self.lock:
             self._add(entry)
             if self.path:
