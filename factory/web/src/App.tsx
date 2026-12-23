@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from "react";
+import { version } from "../package.json";
 import { api, ApiError } from "./api";
 import { Empty } from "./components";
 import { ProjectForm } from "./forms";
@@ -317,7 +318,7 @@ function Dashboard({
               Đăng xuất · {identity}
             </button>
             <span>
-              SWE-Agent-Factory <b>0.2</b>
+              SWE-Agent-Factory <b>{version}</b>
             </span>
             <span>
               Source checkout được giữ nguyên · mọi delivery nằm trong mirror

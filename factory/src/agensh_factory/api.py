@@ -4,6 +4,7 @@ import os
 import shutil
 import time
 from contextlib import asynccontextmanager
+from importlib.metadata import version as package_version
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -67,7 +68,7 @@ def create_app(settings: Settings | None = None):
             finally:
                 engine.dispose()
 
-    app = FastAPI(title="SWE-Agent-Factory", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="SWE-Agent-Factory", version=package_version("agensh-factory"), lifespan=lifespan)
     app.state.sessions, app.state.settings = sessions, settings
 
     @app.middleware("http")

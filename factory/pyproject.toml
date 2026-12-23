@@ -1,7 +1,7 @@
 [project]
 name = "agensh-factory"
-version = "0.2.0"
-description = "Local software engineering factory control plane for Agensh"
+version = "0.3.0"
+description = "Self-hosted software engineering factory control plane for Agensh"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.121,<1", "uvicorn>=0.32,<1", "sqlalchemy>=2.0,<2.1",
