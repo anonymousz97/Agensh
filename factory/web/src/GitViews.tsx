@@ -149,11 +149,15 @@ export function GitView({ project, data, action, inspect }: ViewProps) {
             </button>
           )}
         </div>
-        {patch && <pre className="diff">{patch}</pre>}
+        {patch && (
+          <pre className="diff" tabIndex={0}>
+            {patch}
+          </pre>
+        )}
       </Panel>
       <details className="worktrees">
         <summary>Worktree inventory của mirror</summary>
-        <pre>{g.worktrees}</pre>
+        <pre tabIndex={0}>{g.worktrees}</pre>
         <p>
           Workspace của attempts được liệt kê trong tab Sessions; branch không
           đồng nghĩa linked worktree.

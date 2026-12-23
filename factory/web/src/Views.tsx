@@ -63,7 +63,7 @@ export function TasksView({
             Tạo task với tiêu chí nghiệm thu để bắt đầu dây chuyền.
           </Empty>
         ) : (
-          <div className="table-scroll">
+          <div tabIndex={0} className="table-scroll">
             <table>
               <thead>
                 <tr>
@@ -454,7 +454,7 @@ export function AttemptDetail({
             {c.restricted ? (
               <p>Chỉ chủ dự án có thể xem log kiểm tra.</p>
             ) : (
-              <pre>{c.output || "(không có output)"}</pre>
+              <pre tabIndex={0}>{c.output || "(không có output)"}</pre>
             )}
           </div>
         ))}
@@ -478,7 +478,11 @@ export function AttemptDetail({
             Xem diff bàn giao
           </button>
         )}
-        {patch && <pre className="diff">{patch}</pre>}
+        {patch && (
+          <pre className="diff" tabIndex={0}>
+            {patch}
+          </pre>
+        )}
         {project.role === "owner" && item.status === "review" && (
           <form
             className="form review-form"

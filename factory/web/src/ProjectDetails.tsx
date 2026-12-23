@@ -155,7 +155,9 @@ export function ProjectDetails({
           <dd>{project.check_count}</dd>
         </dl>
         {project.checks?.length ? (
-          <pre>{project.checks.map((c) => c.join(" ")).join("\n")}</pre>
+          <pre tabIndex={0}>
+            {project.checks.map((c) => c.join(" ")).join("\n")}
+          </pre>
         ) : null}
         {project.role === "owner" && <Members project={project} user={user} />}
       </div>

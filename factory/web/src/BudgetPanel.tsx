@@ -195,7 +195,7 @@ export function BudgetPanel({
           <button onClick={() => setEditing(policy)}>Hạn mức dự án</button>
         )}
       </div>
-      <div className="table-scroll">
+      <div tabIndex={0} className="table-scroll">
         <table>
           <thead>
             <tr>

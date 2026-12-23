@@ -55,7 +55,7 @@ export function SessionsView({
             </Empty>
           ) : null
         ) : (
-          <div className="table-scroll">
+          <div tabIndex={0} className="table-scroll">
             <table>
               <thead>
                 <tr>

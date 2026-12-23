@@ -126,7 +126,7 @@ function Cost({ usage: u }: { usage: Usage }) {
       }
     >
       {cost && (
-        <div className="table-scroll">
+        <div tabIndex={0} className="table-scroll">
           <table>
             <thead>
               <tr>
@@ -311,7 +311,7 @@ export function UsageView({
               title="Nguồn usage"
               note="Tình trạng hiện tại của tối đa 50 nguồn gần nhất. Snapshot chỉ dùng để đối chiếu."
             >
-              <div className="table-scroll">
+              <div tabIndex={0} className="table-scroll">
                 <table>
                   <thead>
                     <tr>
@@ -346,7 +346,7 @@ export function UsageView({
                 (u.groups_truncated ? " · hiển thị 100 nhóm mới nhất" : "")
               }
             >
-              <div className="table-scroll">
+              <div tabIndex={0} className="table-scroll">
                 <table>
                   <thead>
                     <tr>
