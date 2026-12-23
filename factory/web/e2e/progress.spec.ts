@@ -25,6 +25,21 @@ test("task pipeline stays in scope, links delivery and flags stale checks", asyn
   await expect(pipeline).toContainText("Task number 86");
   await page.getByLabel("Lọc tiến độ").selectOption("done");
   await expect(pipeline.locator("tbody tr")).toHaveCount(1);
+  const accepted = pipeline.locator("tbody tr");
+  await expect(accepted).toContainText("Duyệt bởi operator");
+  const gaps = await accepted.evaluate((row) => {
+    const boxes = (column: number) =>
+      Array.from(row.children[column].children, (el) =>
+        el.getBoundingClientRect(),
+      );
+    const [label, title] = boxes(0);
+    const delivery = boxes(3);
+    return [
+      title.top - label.bottom,
+      delivery.at(-1)!.top - delivery[0].bottom,
+    ];
+  });
+  expect(Math.min(...gaps)).toBeGreaterThan(0);
   await pipeline.getByRole("button", { name: /Task number 0/ }).click();
   await expect(page.getByRole("dialog")).toContainText("PASS");
   await page.keyboard.press("Escape");

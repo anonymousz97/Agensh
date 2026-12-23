@@ -607,6 +607,11 @@ td:first-child {
   min-width: 240px;
   max-width: 430px;
 }
+td > small {
+  display: block;
+  margin-block: 4px;
+  overflow-wrap: anywhere;
+}
 tbody tr:hover {
   background: #fcfdf9;
 }
