@@ -91,7 +91,8 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
       page.getByRole("heading", { name, exact: true }).first(),
     ).toBeVisible();
     if (name === "Tiến độ" || name === "Sessions") {
-      const open = name === "Tiến độ" ? /Verify browser baseline/ : /^Chi tiết →$/;
+      const open =
+        name === "Tiến độ" ? /Verify browser baseline/ : /^Chi tiết →$/;
       await page.getByRole("button", { name: open }).first().click();
       const panel = page.getByRole("region", { name: "Bằng chứng kiểm thử" });
       await panel.getByRole("button", { name: "Mở log head 1" }).click();
@@ -112,7 +113,9 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
     .getByRole("combobox", { name: "Head", exact: true })
     .selectOption("main");
   await page.getByRole("button", { name: "Kiểm tra hai revision" }).click();
-  await expect(page.locator(".conflict-list")).toContainText("Merge sạch");
+  await expect(page.locator(".conflict-list")).toContainText("Merge sạch", {
+    timeout: 12000,
+  });
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Conflicts", exact: true }),

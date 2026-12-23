@@ -28,6 +28,47 @@ def history_fixtures(app, settings, repo):
     with app.state.sessions.begin() as db:
         create_account(db, settings, "alice", "browser-member-only-123")
 
+    conflict_repos = {}
+
+    @app.post("/__test__/conflict-project")
+    def conflict_project():
+        path = repo.parent / ("conflict-" + identifier())
+        path.mkdir()
+        git(path, "init", "-q", "-b", "main")
+        git(path, "config", "user.name", "Browser")
+        git(path, "config", "user.email", "browser@localhost")
+        (path / "README.md").write_text("base\n")
+        git(path, "add", ".")
+        git(path, "commit", "-qm", "Common ancestor")
+        for branch in ("left", "right"):
+            git(path, "checkout", "-qb", branch, "main")
+            (path / "README.md").write_text(branch + "\n")
+            git(path, "commit", "-qam", branch)
+        with app.state.sessions.begin() as db:
+            project = Project(name="Conflict demo", repository=str(path), checks=[["python3", "-V"]])
+            db.add(project)
+            db.flush()
+            mirror = create_mirror(settings, project)
+            conflict_repos[project.id] = (path, mirror)
+            return {"id": project.id}
+
+    @app.post("/__test__/conflict-repair/{pid}")
+    def repair(pid: str):
+        if pid not in conflict_repos:
+            raise HTTPException(404, "Unknown fixture")
+        path, mirror = conflict_repos[pid]
+        from agensh_factory.gitops import GitError
+
+        try:
+            git(path, "merge", "--no-commit", "left")
+        except GitError:
+            if not git(path, "ls-files", "--unmerged"):
+                raise
+        (path / "README.md").write_text("left\nright\n")
+        git(path, "commit", "-qam", "Resolve fixture conflict")
+        git(path, "push", str(mirror), "right")
+        return {"sha": git(path, "rev-parse", "HEAD")}
+
     @app.post("/__test__/git-project")
     def git_project():
         path = repo.parent / ("git-" + identifier())

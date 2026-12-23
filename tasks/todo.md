@@ -812,7 +812,7 @@ mới chỉ trả 202 và chưa chạy Git merge, SHA cũ bị chặn và replay
 - [x] Graph và isolated checks dùng SHAs thật, phân trang và classification đúng.
 - [x] Chứng minh phép kiểm tra không thay đổi checkout đang làm việc.
 
-### [ ] F28 — Tab Conflicts và resolution workflow
+### [x] F28 — Tab Conflicts và resolution workflow
 
 **Mô tả:** Queue/filter/owner/evidence, thao tác assign/recheck và theo dõi xử lý
 conflict; hiển thị claim collision tách biệt với Git conflict.
@@ -854,7 +854,7 @@ Index timeline theo loại sự kiện. Kiểm tra query plan khi đo F37.
 2026-12-23, 28 cases về lịch sử, scope và collision qua hai DB với
 index timeline mới 0019.
 
-#### [ ] F28c — Giao diện xử lý
+#### [x] F28c — Giao diện xử lý
 
 Bộ lọc, thông tin người phụ trách, thao tác recheck và xem diff với SHA
 đã ghi. Kiểm thử browser từ conflict thật tới revision mới merge sạch.
@@ -867,10 +867,15 @@ mirror không khả dụng. Chọn branch ngoài trang đầu.
 2026-12-23, 12 cases API, action và collision qua, gồm kiểm tra lịch sử
 ở trạng thái không thể đối chiếu nhánh do mirror bị di chuyển.
 
-##### [ ] F28c2 — Thao tác trên trình duyệt
+##### [x] F28c2 — Thao tác trên trình duyệt
 
 Chọn người phụ trách, lọc kết quả, xem pair đã thay đổi và recheck.
 Hiển thị riêng audit tranh chấp lệnh giao việc. Thử axe và responsive.
+
+2026-12-23, build/typecheck, Playwright `conflicts.spec.ts` và
+`factory.spec.ts` qua. Conflict README hai branch Git thật, phân công,
+phát hiện đổi SHA, recheck kết quả và mở diff mới. Audit giao việc ở vùng
+riêng. axe và bố cục 320 px qua.
 
 ### [x] F29 — Upstream sync qua integration policy
 
@@ -942,7 +947,7 @@ tạo PR #2 và #4 cùng base. Chỉ #2 merge, #4 yêu cầu kiểm tra lại.
 
 ### Checkpoint C10 — M4
 
-- [ ] Git tree và conflict queue dùng được end to end với hai branch thật.
+- [x] Git tree và conflict queue dùng được end to end với hai branch thật.
 - [x] Upstream/task integration cùng policy; race giữa main đổi và merge được test.
 
 ## M5 — Token burn và ngân sách
@@ -1117,9 +1122,9 @@ triệu token cho kết quả 2,25 USD, khớp 100% với API.
 
 ### Checkpoint C12 — MVP có đủ sáu tab
 
-- [ ] M0–M5 đều có evidence; sáu tab phản ánh live data hoặc unavailable rõ ràng.
-- [ ] Một task delivery thật, conflict thật và budget-control scenario đã chạy.
-- [ ] Demo/live tách nguồn; không coi số tiền estimate là actual billing.
+- [x] M0–M5 đều có evidence; sáu tab phản ánh live data hoặc unavailable rõ ràng.
+- [x] Một task delivery thật, conflict thật và budget-control scenario đã chạy.
+- [x] Demo/live tách nguồn; không coi số tiền estimate là actual billing.
 
 ## M6 — Vận hành nhóm và release
 

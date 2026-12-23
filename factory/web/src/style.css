@@ -1924,3 +1924,57 @@ th {
     margin-top: 12px;
   }
 }
+
+.conflict-list article,
+.conflict-top {
+  overflow-wrap: anywhere;
+}
+.conflict-list p {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.conflict-list a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.conflict-actions,
+.conflict-top {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.conflict-actions {
+  margin-top: 12px;
+}
+.conflict-actions button {
+  margin-top: 0;
+}
+.conflict-actions select,
+.conflict-actions input,
+.compare input {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 10px;
+  color: var(--ink);
+  background: white;
+  font-size: 12px;
+}
+.compare label {
+  grid-template-columns: minmax(0, 1fr);
+}
+.conflict-filters {
+  padding: 0 22px 15px;
+  border-bottom: 1px solid var(--line);
+}
+.resolution {
+  margin-top: 12px;
+  background: #f1f6ed;
+  padding: 14px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.65;
+}

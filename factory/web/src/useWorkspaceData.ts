@@ -8,7 +8,7 @@ import type {
   Usage,
   Budget,
   Capacity,
-  Conflict,
+  ConflictSummary,
 } from "./types";
 
 export type Page<T> = { items: T[]; next_cursor: string | null };
@@ -18,7 +18,7 @@ type Snapshot = { scope: string; data: Data; at: number; next: string | null };
 const blank: Data = {
   tasks: [],
   attempts: [],
-  conflicts: [],
+  conflicts: null,
   git: null,
   usage: null,
   budget: null,
@@ -63,10 +63,7 @@ async function load(
       data.git = await api<GitData>(root + "git");
       break;
     case "conflicts":
-      [data.git, data.conflicts] = await Promise.all([
-        api<GitData>(root + "git"),
-        api<Conflict[]>(root + "conflicts"),
-      ]);
+      data.conflicts = await api<ConflictSummary>(root + "conflicts/summary");
       break;
     case "usage": {
       const query = new URLSearchParams({

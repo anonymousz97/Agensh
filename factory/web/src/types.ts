@@ -152,18 +152,41 @@ export type Event = {
   detail: Record<string, unknown>;
   created_at: number;
 };
+export type ConflictSummary = {
+  counts: Record<string, number>;
+  open: number;
+  resolved: number;
+  claims: number;
+  owners: string[];
+  refs: Record<string, string> | null;
+  matching: number;
+  base_sha: string | null;
+  observed_at: number;
+};
 export type Conflict = {
   id: string;
   status: string;
+  stale: boolean | null;
   base_ref: string;
   head_ref: string;
   base_sha: string;
   head_sha: string;
   files: string[];
+  path_count: number;
   error: string | null;
   owner: string | null;
-  checked_at: number;
-  stale: boolean;
+  checked_at: number | null;
+  created_at: number;
+  version: number;
+  tries: number;
+  resolution_id: string | null;
+  recheck_of: string | null;
+  resolution?: {
+    base_sha: string;
+    head_sha: string;
+    checked_at: number;
+    stale: boolean | null;
+  };
 };
 export type Checkout = {
   id: string;
@@ -361,7 +384,7 @@ export type Data = {
   tasks: Task[];
   attempts: Attempt[];
   capacity: Capacity | null;
-  conflicts: Conflict[];
+  conflicts: ConflictSummary | null;
   git: GitData | null;
   usage: Usage | null;
   budget: Budget | null;
