@@ -1,0 +1,27 @@
+# Allow only release inputs from the repository root. Keep the benchmark context separate.
+**
+!factory/deploy/Dockerfile
+!factory/pyproject.toml
+!factory/uv.lock
+!factory/src/agensh_factory/*.py
+!factory/src/agensh_factory/migrations/env.py
+!factory/src/agensh_factory/migrations/script.py.mako
+!factory/src/agensh_factory/migrations/versions/*.py
+!factory/web/package.json
+!factory/web/package-lock.json
+!factory/web/tsconfig.json
+!factory/web/vite.config.ts
+!factory/web/index.html
+!factory/web/src/*.ts
+!factory/web/src/*.tsx
+!factory/web/src/*.css
+!core/agent/acp_adapter.py
+!core/agent/acp_events.py
+!core/agent/harness_config.py
+!core/agent/config/harness.json
+!core/agent/codex/acp.py
+!skills/__init__.py
+!skills/infra/*.py
+!skills/library/*.py
+!tasks/software_factory/assignment.py
+!tasks/software_factory/compose_profile.py

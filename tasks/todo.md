@@ -1551,10 +1551,21 @@ Build web, Python, Git và runtime worker từ input tường minh. Chỉ worker
 quyền liên lạc với hai daemon dành riêng. Gói API, DB, volumes, bootstrap và
 lệnh quản trị một host, không đưa credentials vào build context.
 
-##### [ ] F41c1 — Build context và hai image
+##### [x] F41c1 — Build context và hai image
 
 Pin đầu vào, tách web và các binary worker. Kiểm tra bản build sạch,
 phiên bản CLI, module ACP và loại file ngoài phạm vi.
+
+2026-12-23, hai image build được trên Linux ARM64, context khoảng 1 MB.
+API non-root đã init, migrate và phục vụ bundle, không cài Docker hoặc
+Codex. Worker import được adapter, skills, CLI Codex 0.180 và Compose.
+
+##### [ ] F41c1a — Sandbox Codex trong Linux container
+
+Khi kiểm tra image, Codex 0.180.0 cài được nhưng Docker mặc định ngăn
+bwrap mở user namespace. Giữ workspace-write, worker non-root, không cấp
+capability và kiểm tra sandbox trước khi công bố sẵn sàng. Thử ghi trong
+và ngoài workspace, lưu phiên bản profile và checksum.
 
 ##### [ ] F41c2 — Compose cho một nhóm
 
