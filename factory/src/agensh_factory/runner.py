@@ -23,6 +23,7 @@ from .execution import CleanupUnconfirmed, Unconfirmed, cleanup_group, diagnosti
 from .gitops import git, mirror_path, redact, resolve, workspace
 from .leases import Fenced, fence, renew
 from .models import Attempt, Control, Project, Run, Task
+from .prepare import advance
 from .runs import reconcile
 from .scheduler import Admission
 from .telemetry import record
@@ -49,7 +50,9 @@ class Runner:
             for row in db.scalars(select(Attempt).where(Attempt.status == "running")):
                 fence(db, row, "Runner restarted; inspect archived process state before retry")
 
-    def tick(self):
+    def tick(self, *, controls=True):
+        if controls:
+            advance(self.sessions, self.settings)
         broken = []
         for future in list(self.futures):
             if future.done():
@@ -396,9 +399,16 @@ class Runner:
                 raise RuntimeError("Another runner owns this data directory") from None
             self.recover()
             try:
-                while not self.stopping.is_set():
-                    self.tick()
-                    self.stopping.wait(1)
+                # Keep supervision, cancellation and slot heartbeats responsive during cold stack starts.
+                with ThreadPoolExecutor(max_workers=1, thread_name_prefix="prepare") as lifecycle:
+                    controller = None
+                    while not self.stopping.is_set():
+                        if controller is None or controller.done():
+                            if controller:
+                                controller.result()
+                            controller = lifecycle.submit(advance, self.sessions, self.settings)
+                        self.tick(controls=False)
+                        self.stopping.wait(1)
             finally:
                 self.stopping.set()
                 self.pool.shutdown(wait=True)

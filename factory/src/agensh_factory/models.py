@@ -110,6 +110,12 @@ class Run(Base):
     heartbeat_at: Mapped[float | None] = mapped_column(Double)
     reason: Mapped[str | None] = mapped_column(Text)
     preflight: Mapped[dict | None] = mapped_column(JSON)
+    delivery: Mapped[str] = mapped_column(String(16), default="local")
+    grace_seconds: Mapped[int] = mapped_column(Integer, default=60)
+    grace_until: Mapped[float | None] = mapped_column(Double)
+    prepare_token: Mapped[str | None] = mapped_column(String(32))
+    prepare_until: Mapped[float | None] = mapped_column(Double)
+    checkpoint: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
 
 
@@ -318,6 +324,9 @@ def serialize(row):
 def present(db, row):
     """Project-scoped public data. Raw check output and host details require ownership."""
     result = serialize(row)
+    if isinstance(row, Run):
+        result.pop("prepare_token")
+        result.pop("prepare_until")
     if isinstance(row, Attempt):
         result.update(workspace=None, telemetry_identity=None)
     if db.info.get("role") == "owner":
@@ -341,7 +350,9 @@ def present(db, row):
     if isinstance(row, Run):
         result.pop("checks", None)
         if row.preflight:
-            result["preflight"] = {key: row.preflight.get(key) for key in ("transport", "harness_version")}
+            result["preflight"] = {
+                key: row.preflight.get(key) for key in ("ok", "transport", "harness_version", "checks", "at")
+            }
     if isinstance(row, Event):
         result["detail"] = {
             k: v

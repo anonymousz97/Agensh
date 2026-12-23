@@ -229,7 +229,7 @@ các bước được reconcile, không xóa output/stack của project khác.
 adapter, `factory/api/runs.py`, test suite.
 **Scope:** M; tách từng adapter nếu cần quá năm file nghiệp vụ.
 
-#### [ ] F11a — Lease và checkpoint
+#### [x] F11a — Lease và checkpoint
 
 Điều khiển theo run/version, chỉ ghi nhận kết quả của lease hiện tại. Tách
 I/O khỏi DB transaction, giữ cấu hình chạy và kiểm tra trên cả hai DB.
@@ -253,10 +253,15 @@ chỉ succeeded khi đã đối soát runtime, không tự coi HTTP timeout là 
 API, web run controls, test suite.
 **Scope:** M.
 
-#### [ ] F12a — Lifecycle và grace
+#### [x] F12a — Lifecycle và grace
 
 Khi pause cho phép lượt hiện tại hoàn tất trong thời gian có hạn. Dừng
 chờ xác minh stack và xử lý command pending/unknown qua restart.
+
+2026-12-23, migration 0013, 62 cases prepare/control/usage/history qua trên
+hai DB. Bổ sung kiểm tra crash sau render và pause với grace bằng 0, cả
+năm cases chuẩn bị đều qua SQLite. Scope F11a và F12a cùng chuỗi trạng
+thái, migration và test nên cập nhật trong một commit.
 
 #### [ ] F12b — Run controls
 

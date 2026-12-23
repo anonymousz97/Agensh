@@ -1,7 +1,5 @@
 """Durable run commands and observed state; requested actions are never optimistic success."""
 
-import shutil
-import subprocess
 import time
 
 from sqlalchemy import func, select, update
@@ -17,24 +15,6 @@ def scoped_run(db, project_id, run_id, lock=False):
     if row is None:
         raise Rejected("Run not found in this project")
     return row
-
-
-def preflight(settings, runtime):
-    result = {"runtime": runtime, "transport": "local", "ok": True}
-    if runtime != "checks":
-        binary = shutil.which(settings.codex_binary)
-        if not binary:
-            raise Rejected("Codex executable not found on the runner host")
-        version = subprocess.run(
-            [binary, "--version"], capture_output=True, text=True, timeout=10, check=True
-        )
-        result["harness_version"] = version.stdout.strip()[:120]
-    if runtime == "agensh":
-        for path in ("skills/infra/acp.py", "core/agent/codex/acp.py", "core/agent/acp_events.py"):
-            if not (settings.agensh_root / path).is_file():
-                raise Rejected("Agensh source not found; configure FACTORY_AGENSH_ROOT")
-        result["transport"] = "agensh-acp-stdio"
-    return result
 
 
 def used_tokens(db, run_id):
@@ -62,10 +42,11 @@ def request_action(db, project_id, run_id, action, version, key, actor):
             raise Rejected("Idempotency key already belongs to another action")
         return previous
     allowed = {
-        "start": {"draft"},
+        "preflight": {"draft"},
+        "start": {"draft", "failed"},
         "pause": {"running", "starting"},
         "resume": {"paused"},
-        "stop": {"draft", "starting", "running", "pausing", "paused", "blocked"},
+        "stop": {"failed", "checking", "draft", "starting", "running", "pausing", "paused", "blocked"},
     }
     if row.version != version or row.state not in allowed[action]:
         raise Rejected("Run state/revision changed; refresh before controlling it")
@@ -75,6 +56,7 @@ def request_action(db, project_id, run_id, action, version, key, actor):
             raise Rejected("Run deadline elapsed; create a new run")
         Budgets(db).ensure_open(allocation(db, project_id), row, row.runtime)
     desired, observed = {
+        "preflight": ("draft", "checking"),
         "start": ("running", "starting"),
         "resume": ("running", "starting"),
         "pause": ("paused", "pausing"),
@@ -83,7 +65,13 @@ def request_action(db, project_id, run_id, action, version, key, actor):
     updated = db.execute(
         update(Run)
         .where(Run.id == row.id, Run.version == version)
-        .values(version=version + 1, desired_state=desired, state=observed, reason=None)
+        .values(
+            version=version + 1,
+            desired_state=desired,
+            state=observed,
+            reason="operator" if action == "stop" else None,
+            grace_until=now + row.grace_seconds if action == "pause" else None,
+        )
         .execution_options(synchronize_session=False)
     )
     if updated.rowcount != 1:
@@ -123,6 +111,7 @@ def reconcile(db, settings, now=None):
         old = row.state
         row.heartbeat_at = now
         if row.desired_state == "draft":
+            settle(db, row, now)
             continue
         live = list(
             db.scalars(
@@ -144,23 +133,37 @@ def reconcile(db, settings, now=None):
                     request_stop(db, attempt, row.reason)
                 else:
                     attempt.cancel_requested = True
-            row.state = (
-                "blocked" if any(a.status == "unknown" for a in live) else "stopping" if live else "stopped"
+            pending = row.prepare_token or (
+                row.delivery == "gitea" and (row.checkpoint or {}).get("phase") != "offline"
             )
+            if (
+                any(a.status == "unknown" for a in live)
+                or (row.checkpoint or {}).get("phase") == "stop_unknown"
+            ):
+                row.state = "blocked"
+            else:
+                row.state = "stopping" if live or pending else "stopped"
             if row.state == "stopped":
                 row.ended_at = now
         elif row.desired_state == "paused":
-            row.state = "pausing" if any(a.status in ("running", "unknown") for a in live) else "paused"
+            if row.grace_until is None and row.state != "paused":
+                row.grace_until = now + row.grace_seconds
+            if row.grace_until is not None and now >= row.grace_until:
+                for attempt in live:
+                    if attempt.status == "running":
+                        attempt.cancel_requested = True
+            if any(a.status == "unknown" for a in live):
+                row.state = "blocked"
+            else:
+                row.state = (
+                    "pausing" if row.prepare_token or any(a.status == "running" for a in live) else "paused"
+                )
         elif row.desired_state == "running":
-            if row.preflight is None:
-                try:
-                    row.preflight = preflight(settings, row.runtime)
-                except (Rejected, OSError, subprocess.SubprocessError) as error:
-                    row.state, row.reason = "failed", str(error)[:2000]
-            if row.state != "failed":
+            if row.state != "starting":
                 row.state = "blocked" if any(a.status == "unknown" for a in live) else "running"
-                if row.started_at is None:
-                    row.started_at = now
+        if row.state in ("paused", "stopped") and row.state != old:
+            row.checkpoint = {"phase": row.state, "at": now, "version": row.version}
+            row.grace_until = None
         if row.state != old:
             audit(
                 db,
@@ -169,28 +172,37 @@ def reconcile(db, settings, now=None):
                 "runner",
                 {"run_id": row.id, "from": old, "state": row.state, "reason": row.reason},
             )
-        for command in db.scalars(
-            select(RunCommand).where(
-                RunCommand.run_id == row.id, RunCommand.state.in_(["pending", "unknown"])
-            )
+        settle(db, row, now)
+
+
+def settle(db, row, now):
+    for command in db.scalars(
+        select(RunCommand).where(RunCommand.run_id == row.id, RunCommand.state.in_(["pending", "unknown"]))
+    ):
+        target = {
+            "preflight": "draft",
+            "start": "running",
+            "resume": "running",
+            "pause": "paused",
+            "stop": "stopped",
+        }[command.action]
+        if (
+            command.version != row.version
+            or row.state == "failed"
+            or (command.action == "preflight" and row.state == "draft" and row.reason)
+            or (target != row.desired_state and row.reason)
         ):
-            target = {"start": "running", "resume": "running", "pause": "paused", "stop": "stopped"}[
-                command.action
-            ]
-            if (
-                command.version != row.version
-                or row.state == "failed"
-                or (target != row.desired_state and row.reason)
-            ):
-                command.state, command.error, command.finished_at = (
-                    "failed",
-                    row.reason or "Superseded by another command",
-                    now,
-                )
-            elif row.state == target:
-                command.state, command.error, command.finished_at = "succeeded", None, now
-            elif row.state == "blocked":
-                command.state, command.error = (
-                    "unknown",
-                    "Attempt state must be reconciled before confirming the run action",
-                )
+            command.state, command.error, command.finished_at = (
+                "failed",
+                row.reason or "Superseded by another command",
+                now,
+            )
+        elif row.state == target:
+            command.state, command.error, command.finished_at = "succeeded", None, now
+        elif row.state == "blocked":
+            command.state, command.error = (
+                "unknown",
+                row.reason
+                if (row.checkpoint or {}).get("phase") == "stop_unknown"
+                else "Attempt state must be reconciled before confirming the run action",
+            )

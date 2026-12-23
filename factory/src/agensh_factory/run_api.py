@@ -17,6 +17,8 @@ class RunInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     runtime: Literal["checks", "codex", "agensh"] = "agensh"
     harness: Literal["codex"] = "codex"
+    delivery: Literal["local"] = "local"
+    grace_seconds: int = Field(default=60, ge=0, le=3600)
     workers: int = Field(default=1, ge=1, le=32)
     timeout: int = Field(default=300, ge=1, le=86400)
     duration: int = Field(default=3600, ge=1, le=604800)
@@ -35,7 +37,7 @@ class RunInput(BaseModel):
 
 
 class RunAction(BaseModel):
-    action: Literal["start", "pause", "resume", "stop"]
+    action: Literal["preflight", "start", "pause", "resume", "stop"]
     version: int = Field(ge=1)
     idempotency_key: str = Field(min_length=8, max_length=100)
 
