@@ -312,6 +312,24 @@ class Snapshot:
         return env_file, values, re.sub(r'^(UPSTREAM_AUTH_TOKEN)=.*$', r'\1=<REDACTED>',
                                         text, flags=re.M)
 
+    @functools.cached_property
+    def compose_command(self):
+        # Docker Desktop may expose the plugin only through the user's Docker config.
+        env = clean_env(self.scratch)
+        for command in (('docker', 'compose'), ('docker-compose',)):
+            try:
+                probe = subprocess.run([*command, 'version', '--short'], env=env, text=True,
+                                       capture_output=True, timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            version = re.fullmatch(r'v?([0-9]+)(?:\.[0-9]+){1,2}(?:[-+][\w.+-]+)?', probe.stdout.strip())
+            if probe.returncode == 0 and version and int(version[1]) >= 2:
+                return command
+        raise SystemExit(
+            'render_snapshot: Docker Compose v2 or newer is required with an isolated HOME. '
+            'Install the docker compose plugin system-wide or put a modern docker-compose on PATH. '
+            'Check docker compose version --short or docker-compose version --short with an empty HOME.')
+
     def compose(self, harness, workers, directory, env_file, values):
         generator = self._resolve('core/tools/gen_compose_prod.py', 'tools/gen_compose_prod.py')
         docker_dir = self._resolve('core/docker', 'docker')
@@ -327,7 +345,7 @@ class Snapshot:
             staged = docker_dir / f'_gen_prod.render-snapshot-{os.getpid()}-{harness}-{workers}.yml'
             staged.write_text(base)
             try:
-                resolved = run(['docker', 'compose', '-f', str(staged), '-f', str(pbench_overlay), *project,
+                resolved = run([*self.compose_command, '-f', str(staged), '-f', str(pbench_overlay), *project,
                                 '--profile', PROFILE, 'config'], env=clean_env(directory))
             finally:
                 staged.unlink()
@@ -338,7 +356,7 @@ class Snapshot:
             run([sys.executable, str(generator), '--benchmark', 'programbench', '--env-file', str(env_file),
                  '--output', str(stack)], env=clean_env(directory), cwd=self.root)
             base = stack.read_text()
-            resolved = run(['docker', 'compose', '--project-directory', str(docker_dir), '-f', str(stack),
+            resolved = run([*self.compose_command, '--project-directory', str(docker_dir), '-f', str(stack),
                             *project, 'config'], env=clean_env(directory))
         return base, re.sub(r'(UPSTREAM_AUTH_TOKEN: ).*', r'\1<REDACTED>', resolved)
 
@@ -367,10 +385,12 @@ class Snapshot:
                     cwd=self.root))
 
     def build(self):
-        if self.out.exists():
-            shutil.rmtree(self.out)
-        self.out.mkdir(parents=True)
         try:
+            # Probe once before replacing output or starting parallel renders.
+            _ = self.compose_command
+            if self.out.exists():
+                shutil.rmtree(self.out)
+            self.out.mkdir(parents=True)
             self.fixtures()
             self.prompts()
             if self.legacy:
@@ -408,9 +428,8 @@ def main():
     parser.add_argument('--jobs', type=int, default=os.cpu_count() or 4,
                         help='parallel renders (default: CPU count)')
     args = parser.parse_args()
-    for tool in ('envsubst', 'docker'):
-        if shutil.which(tool) is None:
-            raise SystemExit(f'render_snapshot: {tool} is required')
+    if shutil.which('envsubst') is None:
+        raise SystemExit('render_snapshot: envsubst is required')
     versions = dict(DEFAULT_HARNESS_VERSIONS, **dict(args.harness_version))
     Snapshot(args.root, args.out, args.harness or list(DEFAULT_HARNESS_VERSIONS), versions,
              args.workers, max(1, args.jobs)).build()
