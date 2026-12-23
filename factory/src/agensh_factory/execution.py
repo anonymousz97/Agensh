@@ -55,27 +55,29 @@ def cleanup_group(process):
                 process.wait(timeout=3)
                 return
             except PermissionError:
-                # On some hosts a group can disappear between exit and signalling.
-                # Permission denial alone is never evidence of termination.
-                try:
-                    os.killpg(process.pid, 0)
-                except ProcessLookupError:
-                    process.wait(timeout=3)
-                    return
-                raise
+                # Do not send another destructive signal after a denial.
+                break
             try:
                 process.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 if sig == signal.SIGKILL:
                     raise
+        # macOS can return EPERM briefly as descendants exit. Poll only the
+        # original group and require ESRCH before releasing the assignment.
         deadline = time.monotonic() + 2
         while True:
+            process.poll()  # Reap an exited leader even if signalling it was denied.
             try:
                 os.killpg(process.pid, 0)
             except ProcessLookupError:
+                process.wait(timeout=3)
                 return
-            if time.monotonic() >= deadline:
-                raise TimeoutError("Process group still present")
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+            else:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Process group still present")
             time.sleep(0.05)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CleanupUnconfirmed("Cannot verify process group shutdown. Reconcile before retry") from error

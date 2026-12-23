@@ -3,6 +3,7 @@
 import errno
 import json
 import os
+import signal
 import subprocess
 
 import pytest
@@ -46,6 +47,36 @@ def assert_private_failure(directory, phase, client, project):
         assert CANARY not in response.text and "Traceback (" not in response.text
 
 
+@pytest.mark.parametrize("denied_at", [signal.SIGTERM, signal.SIGKILL, 0])
+def test_cleanup_only_releases_slot_after_group_disappears(worker, client, project, monkeypatch, denied_at):
+    # The check leader exits successfully. Reproduce the transient macOS signal
+    # errors while a descendant exits, then ask the OS to confirm the group is gone.
+    probe = os.killpg
+    signals = []
+    polls = []
+
+    def delayed_exit(pid, sig):
+        if sig:
+            signals.append(sig)
+            if sig == denied_at:
+                raise PermissionError(errno.EPERM, "exiting")
+            return
+        polls.append(pid)
+        if len(polls) == 1:
+            raise PermissionError(errno.EPERM, "exiting")
+        if len(polls) == 2:
+            return  # Still present. This must not release the slot either.
+        probe(pid, 0)
+
+    monkeypatch.setattr(os, "killpg", delayed_exit)
+    directory = run_check(worker, client, project)
+    (attempt,) = client.get(f"/api/projects/{project['id']}/attempts").json()
+    assert attempt["status"] == "review"
+    assert signals == ([signal.SIGTERM] if denied_at == signal.SIGTERM else [signal.SIGTERM, signal.SIGKILL])
+    assert polls == [json.loads((directory / "process.json").read_text())["pid"]] * 3
+    assert not (directory / "failure.json").exists()
+
+
 def test_unconfirmed_group_cleanup_blocks_retry_and_recovery(worker, client, project, monkeypatch):
     def deny_group_signal(pid, sig):
         raise PermissionError(errno.EPERM, f"token={CANARY}")
@@ -64,6 +95,16 @@ def test_unconfirmed_group_cleanup_blocks_retry_and_recovery(worker, client, pro
         recover_attempt(db, worker.settings, attempt["id"], "Cannot inspect the group", True)
     assert client.get(prefix + "/attempts").json()[0]["status"] == "unknown"
     assert_private_failure(directory, "cleanup", client, project)
+
+
+def test_exited_leader_does_not_clear_a_visible_group(worker, client, project, monkeypatch):
+    # The group probe continues to succeed, even after the check process exits.
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: None)
+    directory = run_check(worker, client, project)
+    (attempt,) = client.get(f"/api/projects/{project['id']}/attempts").json()
+    assert attempt["status"] == "unknown"
+    detail = json.loads((directory / "failure.json").read_text())
+    assert detail["phase"] == "cleanup" and "Process group still present" in detail["traceback"]
 
 
 @pytest.mark.parametrize("phase", ["commit", "check-0"])

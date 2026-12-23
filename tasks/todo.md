@@ -1781,6 +1781,14 @@ khác chữ hoa, giữ DISTINCT với reconnect và đo lại thời gian.
 Thêm index cho worker và tab Sessions để bỏ qua lịch sử đã dừng, kiểm
 tra migration và EXPLAIN, sau đó chạy lại benchmark.
 
+#### [ ] F42e5 — Xác nhận tiến trình sau dừng vì ngân sách
+
+Ngày 23 tháng 12, lượt Codex thật `9e1bf4c1` nhận stop theo token.
+Sau SIGTERM và SIGKILL, phép thử `killpg(pid, 0)` trả EPERM, sau đó
+trả ESRCH. Giữ slot khi không có bằng chứng. Thử lại phép quan sát
+trong thời hạn hữu hạn, không gửi lại lệnh chạy hoặc cấp quyền mới.
+Kiểm tra cả EPERM kéo dài, tiến trình còn sống và Codex thật.
+
 ### Checkpoint C14 — Bản vận hành nhóm
 
 - [ ] Toàn bộ tiêu chí nghiệm thu trong plan có kết quả/evidence hoặc limitation được nêu rõ.
