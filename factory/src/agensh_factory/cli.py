@@ -112,9 +112,14 @@ def main():
     from .maintenance import access, writable
 
     settings = Settings.load()
-    exclusive = args.action in ("migrate", "backup", "restore", "reconcile-restore", "retention")
+    exclusive = args.action in ("migrate", "backup", "restore", "reconcile-restore", "retention") or (
+        args.action == "reset-password" and args.username == settings.username
+    )
     try:
         with access(settings, exclusive=exclusive):
+            # An operator password change could have completed while acquiring the shared lock.
+            if args.action == "serve":
+                settings = Settings.load()
             if args.action not in ("migrate", "serve", "worker", "restore", "reconcile-restore", "export"):
                 engine, sessions = connect(settings.database_url)
                 try:
@@ -236,18 +241,21 @@ def perform(parser, args, settings):
     elif args.action in ("add-user", "reset-password"):
         import sys
 
-        from .auth import create_account, reset_password
+        from .auth import create_account, reset_operator, reset_password
 
         password = (
             sys.stdin.readline().rstrip("\r\n") if args.password_stdin else getpass.getpass("New password: ")
         )
         engine, sessions = connect(settings.database_url)
         try:
-            with sessions.begin() as db:
-                if args.action == "add-user":
-                    create_account(db, settings, args.username, password)
-                else:
-                    reset_password(db, args.username, password)
+            if args.action == "reset-password" and args.username == settings.username:
+                reset_operator(sessions, settings, password)
+            else:
+                with sessions.begin() as db:
+                    if args.action == "add-user":
+                        create_account(db, settings, args.username, password)
+                    else:
+                        reset_password(db, args.username, password)
         except ValueError as error:
             parser.error(str(error))
         finally:

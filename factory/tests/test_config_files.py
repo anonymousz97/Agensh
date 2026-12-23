@@ -58,3 +58,53 @@ def test_operator_bootstrap_is_one_time_and_does_not_print_secrets(tmp_path):
     assert password not in account
     assert init().returncode != 0
     assert (data / "operator.json").read_text() == account
+
+
+def test_operator_reset_is_offline_and_revokes_only_owner(settings, monkeypatch):
+    from fastapi.testclient import TestClient
+    from process_host import Host
+    from test_auth import member
+
+    from agensh_factory.api import create_app
+    from agensh_factory.auth import COOKIE
+
+    host = Host(settings)
+    original = (settings.data / "operator.json").read_bytes()
+    password = "private-new-operator-pass"
+
+    def reset(new):
+        result = subprocess.run(
+            [*host.exe, "reset-password", "operator", "--password-stdin"],
+            env=host.env,
+            input=new + "\n",
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert new not in result.stdout + result.stderr
+        return result
+
+    def login(web, secret):
+        return web.post("/api/login", json={"username": "operator", "password": secret}).status_code
+
+    headers = {"x-factory-request": "1"}
+    with TestClient(create_app(settings), headers=headers) as web:
+        assert login(web, "test-password-123") == 200
+        user = member(web)
+        owner_token = web.cookies[COOKIE]
+        member_token = user.cookies[COOKIE]
+        assert "in use" in reset(password).stderr
+    assert reset("tiny").returncode != 0
+    assert (settings.data / "operator.json").read_bytes() == original
+    assert reset(password).returncode == 0
+    assert password.encode() not in (settings.data / "operator.json").read_bytes()
+    for key, value in host.env.items():
+        if key.startswith("FACTORY_"):
+            monkeypatch.setenv(key, value)
+    with TestClient(create_app(Settings.load()), headers=headers) as web:
+        web.cookies.set(COOKIE, member_token)
+        assert web.get("/api/me").json()["username"] == "alice"
+        web.cookies.set(COOKIE, owner_token)
+        assert web.get("/api/me").status_code == 401
+        assert login(web, "test-password-123") == 401
+        assert login(web, password) == 200

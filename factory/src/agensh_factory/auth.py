@@ -35,6 +35,25 @@ def create_account(db, settings, username, password):
     db.flush()
 
 
+def reset_operator(sessions, settings, password):
+    """Maintenance has stopped login requests. Revoke existing sessions
+    before replacing the password so an interrupted update never retains access.
+    """
+    from .domain import audit
+    from .execution import private_json
+    from .models import Project
+
+    new_hash = password_hash(password)
+    with sessions.begin() as db:
+        db.execute(delete(LoginSession).where(LoginSession.username == settings.username))
+        for project_id in db.scalars(select(Project.id)):
+            audit(db, project_id, "operator.sessions_revoked", settings.username)
+    private_json(
+        settings.data / "operator.json",
+        dict(username=settings.username, password_hash=new_hash, signing_key=settings.signing_key),
+    )
+
+
 def reset_password(db, username, password):
     row = db.get(Account, username, with_for_update=True)
     if row is None or row.username != username:

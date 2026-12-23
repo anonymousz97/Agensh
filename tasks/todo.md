@@ -1623,11 +1623,15 @@ recover thành công. Đã chặn đường gọi thông qua admin của API.
 Ghi lệnh thực tế và giới hạn về máy chủ, vận hành nhóm, backup, recovery
 và quyền runtime. Kiểm tra lệnh trên deployment thử nghiệm.
 
-###### [ ] F41d2a — Đổi mật khẩu bootstrap
+###### [x] F41d2a — Đổi mật khẩu bootstrap
 
 Lệnh reset-password đã đổi được mật khẩu thành viên. Hỗ trợ thay đổi
 mật khẩu operator sau bootstrap bằng cửa sổ bảo trì, thu hồi phiên operator
 và giữ phiên của thành viên không đổi. Kiểm tra không ghi đè khi đầu vào sai.
+
+2026-12-23, 20 tests cấu hình, auth và bảo trì SQLite/MySQL qua. Đổi
+mật khẩu operator bị từ chối khi online. Offline thu hồi đúng phiên,
+giữ session thành viên và ngăn đăng nhập bằng mật khẩu cũ.
 
 ### [ ] F42 — Release acceptance và compatibility matrix
 
