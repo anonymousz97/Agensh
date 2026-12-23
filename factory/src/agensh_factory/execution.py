@@ -15,6 +15,10 @@ class Unconfirmed(Exception):
     """Execution may still have side effects. Automatic retry is unsafe."""
 
 
+class CleanupUnconfirmed(Unconfirmed):
+    """The group leader exited but descendant termination could not be confirmed."""
+
+
 def private_json(path: Path, document):
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as stream:
         try:
@@ -74,4 +78,4 @@ def cleanup_group(process):
                 raise TimeoutError("Process group still present")
             time.sleep(0.05)
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise Unconfirmed("Cannot verify process group shutdown. Reconcile before retry") from error
+        raise CleanupUnconfirmed("Cannot verify process group shutdown. Reconcile before retry") from error

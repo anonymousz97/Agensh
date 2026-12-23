@@ -15,12 +15,9 @@ from pathlib import Path
 
 
 def publish(path, value):
-    temp = path.with_suffix(".tmp")
-    with temp.open("w") as stream:
-        json.dump(value, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temp, path)
+    from .execution import private_json
+
+    private_json(path, value)
     sync_directory(path.parent)
 
 
@@ -32,15 +29,19 @@ def sync_directory(directory):
         os.close(descriptor)
 
 
-def receive(config, directory):
+def receive(config, directory, digest=None):
+    from .acp_dispatch import read_grant, verify
+
+    receipt = directory / "receipt.json"
+    if receipt.exists():
+        raise FileExistsError("Receiver already recorded")
+    identity = verify(config, directory)
     root = Path(config["agensh_root"])
     sys.path.insert(0, str(root))
     sys.path.insert(0, str(root / "core/agent"))
     from acp_events import EventTap
     from skills.infra.acp import AcpClient
 
-    receipt = directory / "receipt.json"
-    identity = {key: config[key] for key in ("run_id", "attempt_id", "generation", "task_id")}
     # Refuse reuse of this immutable assignment directory, including completed receipts.
     with os.fdopen(os.open(receipt, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
         json.dump({**identity, "state": "received", "at": time.time()}, stream)
@@ -90,6 +91,8 @@ def receive(config, directory):
         "-u",
         "-m",
         "agensh_factory.acp_worker",
+        "--digest",
+        digest,
         "--adapter",
         str(directory / "assignment.json"),
     ]
@@ -113,6 +116,9 @@ def receive(config, directory):
         publish(
             receipt, {**identity, "state": "running", "native_session": client.session, "at": time.time()}
         )
+        read_grant(sys.stdin, identity, client.session)
+        if stop.is_set():
+            raise RuntimeError("Assignment cancelled before grant")
         thread = threading.Thread(target=prompt, daemon=True)
         thread.start()
         deadline = time.monotonic() + config["timeout"] + 10
@@ -157,15 +163,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("assignment", nargs="?")
     parser.add_argument("--adapter")
+    parser.add_argument("--digest", required=True)
     args = parser.parse_args()
-    path = Path(args.adapter or args.assignment).resolve()
-    config = json.loads(path.read_text())
+    from .acp_dispatch import manifest
+
+    path = Path(args.adapter or args.assignment).absolute()
+    config = manifest(path, args.digest)
     if args.adapter:
         from .acp_runtime import serve
 
         serve(Path(config["agensh_root"]), config)
     else:
-        receive(config, path.parent)
+        receive(config, path.parent, args.digest)
 
 
 if __name__ == "__main__":

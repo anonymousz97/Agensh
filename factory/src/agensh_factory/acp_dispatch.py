@@ -1,11 +1,17 @@
 """Server-owned ACP assignment manifest and receiver receipt validation."""
 
+import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+from pathlib import Path
+
+from .assignment import identity, validate
+from .execution import Unconfirmed
 
 
 def command(settings, run, attempt, prompt):
@@ -22,11 +28,7 @@ def command(settings, run, attempt, prompt):
     if not current or current.group() != version.group():
         raise ValueError("Harness version changed since run preflight; create a new run")
     value = {
-        "project_id": attempt.project_id,
-        "run_id": run.id,
-        "attempt_id": attempt.id,
-        "task_id": attempt.task_id,
-        "generation": attempt.generation,
+        **identity(attempt),
         "timeout": run.timeout,
         "model": run.model,
         "version": version.group(),
@@ -35,23 +37,99 @@ def command(settings, run, attempt, prompt):
         "prompt": prompt,
     }
     path = directory / "assignment.json"
-    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
-        json.dump(value, stream)
+    raw = json.dumps(value).encode()
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
+        stream.write(raw)
         stream.flush()
         os.fsync(stream.fileno())
-    return [sys.executable, "-I", "-m", "agensh_factory.acp_worker", str(path)]
+    return [sys.executable, "-I", "-m", "agensh_factory.acp_worker", "--digest", digest(raw), str(path)]
 
 
-def confirmed(settings, attempt):
-    path = settings.data / "attempts" / attempt.id / "acp" / "receipt.json"
-    if not path.is_file() or path.stat().st_size > 10000:
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def read_file(path, limit=10000):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("Expected a regular assignment file")
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("Oversized assignment file")
+    return raw
+
+
+def manifest(path, expected):
+    raw = read_file(path, 512 * 1024)
+    if path.name != "assignment.json" or digest(raw) != expected:
+        raise ValueError("Assignment changed after dispatch")
+    return json.loads(raw)
+
+
+def verify(config, directory):
+    expected = json.loads(read_file(directory.parent / "execution.receipt"))
+    validate(expected)
+    validate(config)
+    if (
+        not expected.get("run_id")
+        or directory.name != "acp"
+        or directory.parent.name != expected["attempt_id"]
+        or directory.resolve() != directory
+        or Path.cwd() != directory.parent / "work"
+        or any(config.get(k) != v for k, v in expected.items())
+    ):
+        raise ValueError("Receipt does not match the leased assignment and checkout")
+    return expected
+
+
+def read_grant(stream, fields, session):
+    raw = stream.readline(4096)
+    if not raw or json.loads(raw) != {**fields, "native_session": session}:
+        raise ValueError("No current grant for the leased native session")
+
+
+def receipt(directory, row):
+    value = json.loads(read_file(directory / "receipt.json"))
+    validate(value)
+    if any(value.get(k) != v for k, v in identity(row).items()):
+        raise ValueError("Receipt belongs to a different assignment")
+    return value
+
+
+def grant(directory, row, output):
+    """Run under the lease lock, once, over the receiver's private stdin pipe."""
+    if row.cancel_requested or not row.native_session:
         return False
-    receipt = json.loads(path.read_text())
-    return (
-        receipt.get("attempt_id") == attempt.id
-        and receipt.get("generation") == attempt.generation
-        and receipt.get("run_id") == attempt.run_id
-        and receipt.get("task_id") == attempt.task_id
-        and receipt.get("state") == "completed"
-        and receipt.get("telemetry_write_failures") == 0
-    )
+    try:
+        value = receipt(directory, row)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, TypeError) as error:
+        raise Unconfirmed("Invalid receiver identity") from error
+    if value.get("state") != "running":
+        return False
+    if row.native_session != value.get("native_session"):
+        raise Unconfirmed("Native session changed before grant")
+    data = {**identity(row), "native_session": row.native_session}
+    try:
+        output.write(json.dumps(data).encode() + b"\n")
+        output.flush()
+    except OSError as error:
+        raise Unconfirmed("Cannot verify receipt of session grant") from error
+    return True
+
+
+def confirmed(directory, row):
+    try:
+        value = receipt(directory, row)
+    except (OSError, ValueError, TypeError) as error:
+        raise Unconfirmed("Missing or invalid ACP receipt. Reconcile before retry") from error
+    if value.get("state") == "failed":
+        return False
+    if (
+        value.get("state") != "completed"
+        or not row.native_session
+        or value.get("native_session") != row.native_session
+    ):
+        raise Unconfirmed("No final receipt for the observed native session. Reconcile before retry")
+    return value.get("telemetry_write_failures") == 0

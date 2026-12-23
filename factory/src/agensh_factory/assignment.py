@@ -19,6 +19,8 @@ def identity(attempt):
 
 
 def validate(fields):
+    if not isinstance(fields, dict):
+        raise ValueError("Expected an assignment object")
     for key in ("project_id", "run_id", "task_id", "attempt_id", "command_id", "generation"):
         if key == "run_id" and fields.get(key) is None:
             continue

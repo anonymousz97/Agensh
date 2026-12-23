@@ -19,7 +19,7 @@ from .budget import interrupt_if_exhausted
 from .capacity import Processes
 from .db import connect
 from .domain import audit
-from .execution import Unconfirmed, cleanup_group, diagnostic, private_json
+from .execution import CleanupUnconfirmed, Unconfirmed, cleanup_group, diagnostic, private_json
 from .gitops import git, mirror_path, redact, resolve, workspace
 from .leases import Fenced, fence, renew
 from .models import Attempt, Control, Project, Run, Task
@@ -135,7 +135,7 @@ class Runner:
                 cwd=directory,
                 stdout=stream,
                 stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE if name == "agent-acp" else subprocess.DEVNULL,
                 start_new_session=True,
                 env={
                     key: value
@@ -161,6 +161,20 @@ class Runner:
                             from .acp_telemetry import ingest
 
                             ingest(db, self.settings, row)
+                            if process.stdin and not process.stdin.closed and not self.stopping.is_set():
+                                from .acp_dispatch import grant
+
+                                interrupt_if_exhausted(db, row, run)
+                                if grant(logs / "acp", row, process.stdin):
+                                    process.stdin.close()
+                                    audit(
+                                        db,
+                                        row.project_id,
+                                        "attempt.granted",
+                                        "runner",
+                                        {"generation": generation, "slot": row.slot},
+                                        row.id,
+                                    )
                         cancel = row.cancel_requested
                         timeout = run.timeout if run else self.settings.timeout
                     if cancel or self.stopping.is_set():
@@ -176,6 +190,8 @@ class Runner:
                     cleanup_group(process)
                 finally:
                     self.processes.remove(attempt_id, process)
+                    if process.stdin:
+                        process.stdin.close()
 
     def capture_usage(self, db, row, output):
         observed = False
@@ -265,7 +281,7 @@ class Runner:
                     from .acp_telemetry import ingest
 
                     ingest(db, self.settings, active, finished=True)
-                if code != 0 or not confirmed(self.settings, row):
+                if not confirmed(directory / "acp", active) or code != 0:
                     raise ValueError(
                         "Agensh ACP receiver did not confirm successful completion; inspect private adapter.log"
                     )
@@ -338,7 +354,7 @@ class Runner:
         except Fenced:
             return  # A stale receiver cannot publish results or change its successor's task.
         except Exception as error:
-            if isinstance(error, Unconfirmed) and phase != "receipt":
+            if isinstance(error, CleanupUnconfirmed):
                 phase = "cleanup"
             diagnostic(directory, phase, generation, error)
             with self.sessions.begin() as db:

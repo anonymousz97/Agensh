@@ -105,6 +105,10 @@ def test_real_codex_lifecycle(client, project, settings, repository, budget, exp
         assert not (repository / "factory-proof.txt").exists()
         path = settings.data / "attempts" / result["id"]
         assert json.loads((path / "execution.receipt").read_text())["generation"] == result["generation"]
+        granted = json.loads((path / "execution.receipt").read_text())
+        observed = json.loads((path / "acp" / "receipt.json").read_text())
+        assert all(observed[k] == v for k, v in granted.items())
+        assert observed["native_session"] == result["native_session"]
         if expect == "cancelled":
             wait_for(worker, lambda: latest(client, project, run)["state"] == "stopped", deadline)
             assert latest(client, project, run)["reason"] == "tokens"

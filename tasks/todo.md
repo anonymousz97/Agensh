@@ -256,7 +256,7 @@ assignment helper trong `skills/`, prompt/contract fixture, test suite.
 Dùng chung prompt có định danh cho Codex trực tiếp và Agensh ACP. Pack chỉ
 đăng ký token budget và vai trò worker, bỏ các nguồn tự cấp việc.
 
-### [ ] F14 — Dispatch receiver và receipts
+### [x] F14 — Dispatch receiver và receipts
 
 **Mô tả:** Mở rộng đường gửi/nhận lệnh để truyền command/attempt/generation,
 kiểm chứng assignment authority, lưu durable receipt và reconcile trước retry.
@@ -280,10 +280,15 @@ cho 1 và 2 worker. Không khác biệt ở stack cũ. 12 cases qua trên hai DB
 TSC và node --test core/mini-router/tests/external-dispatch.mjs qua,
 bao gồm luồng sự kiện mới và retry.
 
-#### [ ] F14b — Xác nhận từ runner
+#### [x] F14b — Xác nhận từ runner
 
 Đối chiếu lệnh với lease và receipt bất biến trước prompt. Khi không nhận
 đủ xác nhận, phải đối soát thủ công trước khi mở lượt mới.
+
+2026-12-23, 38 cases giao việc/ACP/cleanup qua trên SQLite và MySQL.
+Có grant một lần từ runner qua stdin được kiểm tra dưới khóa lease sau
+khi thấy native session. Hai lượt Codex thật qua, 16.233 token khi bị
+dừng và 49.118 token khi tạo bản bàn giao. Nguồn Git gốc không đổi.
 
 ### [x] F15 — Ingest session events
 
@@ -318,7 +323,7 @@ thúc và event khớp dữ liệu đã lưu. Không lấy command line vào tim
 ### Checkpoint C05 — F13–F15
 
 - [x] Factory mode không tranh owner với backlog sync cũ.
-- [ ] Dispatch receipt/replay và generation identity có behavioral evidence.
+- [x] Dispatch receipt/replay và generation identity có behavioral evidence.
 
 ### [x] F16 — Tab Sessions
 
