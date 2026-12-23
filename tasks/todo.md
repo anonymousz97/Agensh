@@ -55,8 +55,8 @@ project; schema version mismatch có lỗi rõ ràng.
 
 ### Checkpoint C01 — F01–F03
 
-- [ ] API/database smoke qua; đã chốt identity/runtime contracts.
-- [ ] Không thay behavior benchmark; lưu command output kiểm chứng.
+- [x] API/database smoke qua; đã chốt identity/runtime contracts.
+- [x] Không thay behavior benchmark; lưu command output kiểm chứng.
 
 ### [x] F04 — Operator identity và project permissions
 
@@ -583,6 +583,16 @@ partial source không bị hiển thị thành toàn dự án khỏe mạnh.
 **Files dự kiến:** progress queries, API, web Progress view, browser test, query tests.
 **Scope:** M.
 
+#### [ ] F22a — Tổng hợp và truy vấn pipeline
+
+Đếm một hàng mỗi task theo scope và liệt kê task theo cursor có lọc.
+Chỉ tính đã nghiệm thu với bằng chứng tương ứng. Trả blockers và độ phủ.
+
+#### [ ] F22b — Lọc và xem chi tiết trên web
+
+Liên kết từng hàng với lượt chạy và bằng chứng. Giữ timeline và phân trang
+riêng, kiểm tra khi đổi scope và khi còn thiếu dữ liệu.
+
 ### [ ] F23 — Evidence và artifact access
 
 **Mô tả:** Index test reports, diff/PR links và archive metadata; phục vụ log/artifact
@@ -609,10 +619,16 @@ live giữ checkpoint pending, không dùng fixture success thay thế.
 browser E2E, smoke documentation.
 **Scope:** M.
 
+2026-12-23, ba phiên Codex thật và Gitea trên Docker qua `test_live_delivery.py`.
+PR đầu được chấp thuận, PR lệch base và PR trượt CI bị chặn.
+`delivery.spec.ts` qua với cả case trượt CI 0/1 không có nút duyệt và
+case nghiệm thu thành công. [Trace không chứa secret](../docs/factory-smoke.md).
+Kiểm tra tiếp evidence khi tích hợp F22–23.
+
 ### Checkpoint C08 — M3
 
-- [ ] Có một delivery thật và một case bị gate chặn, quan sát được trên web.
-- [ ] Chỉ tăng số lượng worker sau khi E2E và recovery của luồng này qua.
+- [x] Có một delivery thật và một case bị gate chặn, quan sát được trên web.
+- [x] Chỉ tăng số lượng worker sau khi E2E và recovery của luồng này qua.
 
 ## M4 — Git tree và conflicts
 

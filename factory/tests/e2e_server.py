@@ -184,8 +184,9 @@ def history_fixtures(app, settings, repo):
             return {"project": project.id, "old_run": runs[0].id, "old_task": rows[0].id}
 
     @app.post("/__test__/new-source-commit")
-    def advance_source():
-        (repo / "README.md").write_text(f"Additional revision {time.time_ns()}\n")
+    def advance_source(fail: bool = False):
+        prefix = "FAIL-CI " if fail else ""
+        (repo / "README.md").write_text(f"{prefix}Additional revision {time.time_ns()}\n")
         git(repo, "commit", "-qam", "Browser sync revision")
         return {"sha": git(repo, "rev-parse", "HEAD")}
 

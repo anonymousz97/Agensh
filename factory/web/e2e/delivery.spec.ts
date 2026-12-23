@@ -22,7 +22,13 @@ test("Gitea PR requires a distinct owner and reconciles the right revision", asy
       headers,
       data: {
         name: "PR acceptance",
-        checks: [["python3", "-V"]],
+        checks: [
+          [
+            "python3",
+            "-c",
+            "from pathlib import Path; assert not Path('README.md').read_text().startswith('FAIL-CI')",
+          ],
+        ],
         require_pr: true,
         repository: system.repository_root + "/fixture",
       },
@@ -55,10 +61,29 @@ test("Gitea PR requires a distinct owner and reconciles the right revision", asy
   await expect(page.locator(".run-facts .badge")).toHaveText("Đang chạy", {
     timeout: 35000,
   });
+  const panel = page.getByRole("region", { name: "Đồng bộ nguồn" });
+  const failed = await (
+    await page.request.post("/__test__/new-source-commit?fail=true", {
+      headers,
+    })
+  ).json();
+  await expect(panel).toContainText(failed.sha.slice(0, 8), { timeout: 10000 });
+  await panel.getByRole("button", { name: "Đồng bộ và kiểm tra" }).click();
+  await expect(panel).toContainText("Thất bại", { timeout: 30000 });
+  await panel.getByRole("button", { name: "Xem lượt đồng bộ" }).click();
+  await expect(
+    dialog.getByRole("region", { name: "Bàn giao PR" }),
+  ).toContainText("Head 0/1");
+  await expect(
+    dialog.getByRole("button", { name: "Duyệt và xếp hàng" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  expect(
+    (await (await page.request.get(root + "/progress")).json()).accepted,
+  ).toBe(0);
   const { sha } = await (
     await page.request.post("/__test__/new-source-commit", { headers })
   ).json();
-  const panel = page.getByRole("region", { name: "Đồng bộ nguồn" });
   await expect(panel).toContainText(sha.slice(0, 8), { timeout: 10000 });
   await panel.getByRole("button", { name: "Đồng bộ và kiểm tra" }).click();
   await expect(panel).toContainText("Chờ nghiệm thu", { timeout: 30000 });
