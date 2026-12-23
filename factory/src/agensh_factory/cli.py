@@ -1,0 +1,97 @@
+"""Operator entrypoint; API and runner are deliberately separate processes."""
+
+import argparse
+import getpass
+import os
+import signal
+from pathlib import Path
+
+from .config import Settings, initialize
+from .db import connect, migrate
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="factory")
+    sub = parser.add_subparsers(dest="action", required=True)
+    init = sub.add_parser("init")
+    init.add_argument("--username", default="operator")
+    sub.add_parser("migrate")
+    serve = sub.add_parser("serve")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", default=8787, type=int)
+    sub.add_parser("worker")
+    recover = sub.add_parser("recover")
+    recover.add_argument("attempt_id")
+    recover.add_argument("--reason", required=True)
+    recover.add_argument("--confirm-stopped", action="store_true")
+    export = sub.add_parser("export")
+    export.add_argument("project_id")
+    export.add_argument("destination", type=Path)
+    ledger = sub.add_parser("import-usage")
+    ledger.add_argument("project_id")
+    ledger.add_argument("path", type=Path)
+    ledger.add_argument("--source-id", required=True)
+    args = parser.parse_args()
+    if args.action == "init":
+        password = os.environ.get("FACTORY_INIT_PASSWORD") or getpass.getpass(
+            "Operator password (12+ characters): "
+        )
+        initialize(Path(os.environ.get("FACTORY_DATA", "out/factory")).resolve(), args.username, password)
+        print("Operator initialized. Run 'factory migrate', then 'factory serve' and 'factory worker'.")
+        return
+    settings = Settings.load()
+    if args.action == "migrate":
+        migrate(settings.database_url)
+    elif args.action == "serve":
+        import uvicorn
+
+        from .api import create_app
+
+        uvicorn.run(create_app(settings), host=args.host, port=args.port)
+    elif args.action == "worker":
+        from .runner import Runner
+
+        runner = Runner(settings)
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, lambda *_: runner.stopping.set())
+        runner.run()
+    elif args.action == "import-usage":
+        from .domain import get_project
+        from .telemetry import import_ledger
+
+        engine, sessions = connect(settings.database_url)
+        with sessions.begin() as db:
+            get_project(db, args.project_id)
+            print(f"Imported {import_ledger(db, args.project_id, args.path, args.source_id)} new records")
+        engine.dispose()
+    elif args.action in ("recover", "export"):
+        from .domain import get_project
+        from .gitops import git, mirror_path
+        from .recovery import recover_attempt
+
+        engine, sessions = connect(settings.database_url)
+        with sessions.begin() as db:
+            if args.action == "recover":
+                recover_attempt(db, settings, args.attempt_id, args.reason, args.confirm_stopped)
+                print("Attempt reconciled; retry creates a new attempt from current task revision")
+            else:
+                project = get_project(db, args.project_id)
+                destination = args.destination.resolve()
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                git(
+                    destination.parent,
+                    "clone",
+                    "--no-local",
+                    "--branch",
+                    project.base_branch,
+                    "--",
+                    str(mirror_path(settings, project)),
+                    str(destination),
+                    timeout=120,
+                )
+                print(f"Accepted factory branch exported to {destination}; no upstream push performed")
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    main()

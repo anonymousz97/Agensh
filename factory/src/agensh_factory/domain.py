@@ -1,0 +1,114 @@
+"""Task transitions and command outbox use database compare-and-swap, not prompt claims."""
+
+import time
+
+from sqlalchemy import select, update
+
+from .models import Attempt, Control, Event, Project, Task
+
+
+class Rejected(ValueError):
+    pass
+
+
+def audit(db, project_id, kind, actor, detail=None, attempt_id=None):
+    db.add(Event(project_id=project_id, kind=kind, actor=actor, detail=detail or {}, attempt_id=attempt_id))
+
+
+def get_project(db, project_id):
+    project = db.get(Project, project_id)
+    if project is None:
+        raise Rejected("Project not found")
+    return project
+
+
+def get_task(db, project_id, task_id):
+    task = db.get(Task, task_id)
+    if task is None or task.project_id != project_id:
+        raise Rejected("Task not found in this project")
+    return task
+
+
+def dependencies(db, project_id, values, task_id=None):
+    values = list(dict.fromkeys(values))
+    if task_id in values:
+        raise Rejected("A task cannot depend on itself")
+    for value in values:
+        task = get_task(db, project_id, value)
+        pending, seen = list(task.dependencies), set()
+        while pending:
+            item = pending.pop()
+            if item == task_id:
+                raise Rejected("Dependency cycle")
+            if item not in seen:
+                seen.add(item)
+                pending.extend(get_task(db, project_id, item).dependencies)
+    return values
+
+
+def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
+    # Lock the project to serialize assignment/dependency changes on MySQL.
+    db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
+    task = get_task(db, project_id, task_id)
+    previous = db.scalar(select(Attempt).where(Attempt.task_id == task_id, Attempt.idempotency_key == key))
+    if previous:
+        if previous.runtime != runtime or previous.run_id != run_id:
+            raise Rejected("Idempotency key already used for a different runtime")
+        return previous
+    if task.version != version or task.status not in ("backlog", "ready", "failed", "cancelled"):
+        raise Rejected("Task changed or already has an active/delivered attempt; refresh first")
+    if not task.criteria.strip():
+        raise Rejected("Acceptance criteria required")
+    project = get_project(db, project_id)
+    if runtime == "agensh" and run_id is None:
+        raise Rejected("Agensh ACP dispatch requires a Project Run")
+    if run_id:
+        from .runs import scoped_run
+
+        run = scoped_run(db, project_id, run_id, lock=True)
+        if run.runtime != runtime:
+            raise Rejected("Dispatch runtime must match the immutable run configuration")
+        if run.state in ("stopped", "stopping", "failed", "blocked") or run.desired_state == "stopped":
+            raise Rejected("Run is not accepting work")
+    if not project.checks:
+        raise Rejected("Configure acceptance commands before dispatch")
+    for dependency in task.dependencies:
+        if get_task(db, project_id, dependency).status != "done":
+            raise Rejected("Dependency is not accepted yet")
+    changed = db.execute(
+        update(Task)
+        .where(Task.id == task_id, Task.version == version, Task.status == task.status)
+        .values(status="assigned", version=version + 1, updated_at=time.time())
+    )
+    if changed.rowcount != 1:
+        raise Rejected("Concurrent assignment; refresh task")
+    attempt = Attempt(
+        project_id=project_id, run_id=run_id, task_id=task_id, runtime=runtime, idempotency_key=key
+    )
+    db.add(attempt)
+    db.flush()
+    audit(db, project_id, "attempt.queued", actor, {"task_id": task_id, "runtime": runtime}, attempt.id)
+    return attempt
+
+
+def edit_task(db, project_id, task_id, version, values, actor):
+    db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
+    task = get_task(db, project_id, task_id)
+    if task.status not in ("backlog", "ready", "failed", "cancelled"):
+        raise Rejected("Cannot edit criteria while an attempt is active or delivered")
+    if "dependencies" in values:
+        values["dependencies"] = dependencies(db, project_id, values["dependencies"], task_id)
+    values.update(version=version + 1, updated_at=time.time())
+    changed = db.execute(update(Task).where(Task.id == task_id, Task.version == version).values(**values))
+    if changed.rowcount != 1:
+        raise Rejected("Task revision changed; refresh before editing")
+    audit(db, project_id, "task.updated", actor, {"task_id": task_id})
+
+
+def control(db):
+    row = db.get(Control, 1)
+    if row is None:
+        row = Control(id=1, paused=False, token_limit=0)
+        db.add(row)
+        db.flush()
+    return row

@@ -1,0 +1,135 @@
+import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+test("operator creates a project and task, dispatches, reviews and inspects all six views", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await page.getByLabel("Mật khẩu").fill("browser-tests-only-123");
+  await page.getByRole("button", { name: "Vào công xưởng" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Giao việc", exact: true }),
+  ).toBeVisible();
+  const root = await page.request
+    .get("/api/system")
+    .then((response) => response.json())
+    .then((value) => value.repository_root);
+  await page.getByRole("button", { name: "Kết nối dự án" }).first().click();
+  await page.getByLabel("Tên dự án").fill("Browser verification");
+  await page.getByLabel("Đường dẫn repository").fill(root + "/fixture");
+  await page
+    .getByLabel("Acceptance commands")
+    .fill('[["python3","-c","print(123)"]]');
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Kết nối dự án" })
+    .click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByRole("button", { name: "Tạo run", exact: false }).click();
+  await page.getByLabel("Tên run").fill("Browser run");
+  await page
+    .getByRole("combobox", { name: "Runtime", exact: true })
+    .selectOption("checks");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Tạo run", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByRole("button", { name: "Start run", exact: true }).click();
+  await expect(page.locator(".run-facts .badge")).toHaveText("Đang chạy", {
+    timeout: 15000,
+  });
+  await page.getByRole("button", { name: "Tạo công việc" }).click();
+  await page.getByLabel("Tiêu đề").fill("Verify browser baseline");
+  await page
+    .getByLabel("Tiêu chí nghiệm thu")
+    .fill("Configured command returns exit code zero");
+  await page.getByRole("button", { name: "Lưu công việc" }).click();
+  await expect(
+    page.getByRole("button", { name: "Verify browser baseline", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Kiểm tra baseline" }).click();
+  await expect(
+    page.getByRole("row").filter({ hasText: "Verify browser baseline" }),
+  ).toContainText("Chờ nghiệm thu", { timeout: 20000 });
+  await page.getByRole("button", { name: "Xem attempt" }).click();
+  await expect(page.getByRole("dialog")).toContainText("PASS");
+  await page
+    .getByLabel("Lý do nghiệm thu")
+    .fill("Reviewed actual baseline acceptance evidence");
+  await page.getByRole("button", { name: "Nghiệm thu revision" }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "Verify browser baseline" }),
+  ).toContainText("Đã nghiệm thu");
+  for (const name of [
+    "Tiến độ",
+    "Git tree",
+    "Sessions",
+    "Token burn",
+    "Conflicts",
+  ]) {
+    await page
+      .getByRole("navigation")
+      .getByRole("link", { name: new RegExp(name) })
+      .click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }).first(),
+    ).toBeVisible();
+    const accessibility = await new AxeBuilder({ page }).analyze();
+    expect(
+      accessibility.violations.map((v) => ({
+        id: v.id,
+        nodes: v.nodes.map((n) => n.target),
+      })),
+      name,
+    ).toEqual([]);
+  }
+  await page
+    .getByRole("combobox", { name: "Head", exact: true })
+    .selectOption("main");
+  await page.getByRole("button", { name: "Kiểm tra hai revision" }).click();
+  await expect(page.locator(".conflict-list")).toContainText("Merge sạch");
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Conflicts", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await page.getByRole("button", { name: "Pause run", exact: true }).click();
+  await expect(page.locator(".run-facts .badge")).toHaveText("Đã pause", {
+    timeout: 15000,
+  });
+  await page.getByRole("button", { name: "Resume run", exact: true }).click();
+  await expect(page.locator(".run-facts .badge")).toHaveText("Đang chạy", {
+    timeout: 15000,
+  });
+  await page.getByRole("button", { name: "Stop run", exact: true }).click();
+  await expect(page.locator(".run-facts .badge")).toHaveText("Đã dừng", {
+    timeout: 15000,
+  });
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(
+    accessibility.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => n.target),
+    })),
+  ).toEqual([]);
+  for (const width of [1440, 1024, 768, 320]) {
+    await page.setViewportSize({ width, height: 960 });
+    await expect(
+      page.getByRole("heading", { name: "Conflicts", exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    await page.screenshot({
+      path: `test-results/factory-${width}.png`,
+      fullPage: true,
+    });
+  }
+});

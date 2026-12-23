@@ -1,0 +1,137 @@
+"""Fault-boundary tests on Agensh events/receiver. Live Codex evidence is recorded separately."""
+
+import json
+
+import pytest
+from conftest import task
+from sqlalchemy import select
+from test_runs import create_run, dispatch_run
+
+from agensh_factory.acp_runtime import adapter, load_core
+from agensh_factory.acp_telemetry import ingest
+from agensh_factory.acp_worker import receive
+from agensh_factory.db import connect
+from agensh_factory.models import Attempt, Usage
+from agensh_factory.runner import Fenced, Runner
+
+
+def prepare(client, project, settings):
+    run = create_run(client, project, runtime="agensh")
+    item = task(client, project)
+    queued = dispatch_run(client, project, run, item).json()
+    engine, sessions = connect(settings.database_url)
+    with sessions.begin() as db:
+        row = db.get(Attempt, queued["id"])
+        row.generation, row.status = "generation-1", "running"
+    directory = settings.data / "attempts" / queued["id"] / "acp"
+    directory.mkdir(parents=True)
+    return engine, sessions, queued, directory
+
+
+def entry(queued, seq, kind, **values):
+    return {
+        "agent": queued["id"],
+        "session": "generation-1",
+        "seq": seq,
+        "at_ms": 1000000,
+        "event": kind,
+        **values,
+    }
+
+
+def test_event_ingestion_is_fenced_transactional_and_replay_safe(client, project, settings):
+    engine, sessions, queued, directory = prepare(client, project, settings)
+    usage = entry(
+        queued, 2, "model.usage", usage={"input_tokens": 35, "output_tokens": 4, "cached_input_tokens": 25}
+    )
+    (directory / "events.jsonl").write_text(
+        "\n".join(
+            json.dumps(item)
+            for item in [entry(queued, 1, "session.native", native_session="native-session-1"), usage, usage]
+        )
+        + "\n"
+    )
+    with pytest.raises(RuntimeError):
+        with sessions.begin() as db:
+            ingest(db, settings, db.get(Attempt, queued["id"]))
+            raise RuntimeError("Crash before cursor transaction committed")
+    with sessions.begin() as db:
+        row = db.get(Attempt, queued["id"])
+        assert row.telemetry_offset == 0
+        assert ingest(db, settings, row) == 2
+        assert row.native_session == "native-session-1"
+    with sessions.begin() as db:
+        row = db.get(Attempt, queued["id"])
+        row.telemetry_offset = 0  # Simulate cursor replay; event keys still fence duplicates.
+        assert ingest(db, settings, row) == 0
+        records = list(db.scalars(select(Usage)))
+        assert len(records) == 1 and records[0].input_tokens + records[0].output_tokens == 39
+        assert records[0].run_id == queued["run_id"]
+    engine.dispose()
+
+
+def test_wrong_generation_rotation_and_symlink_are_partial_not_healthy(client, project, settings, tmp_path):
+    engine, sessions, queued, directory = prepare(client, project, settings)
+    path = directory / "events.jsonl"
+    path.write_text(json.dumps({**entry(queued, 1, "turn.begin"), "session": "wrong"}) + "\n")
+    with sessions.begin() as db:
+        row = db.get(Attempt, queued["id"])
+        assert ingest(db, settings, row) == 0
+        assert "generation" in row.telemetry_error
+    path.write_text("")
+    with sessions.begin() as db:
+        row = db.get(Attempt, queued["id"])
+        assert ingest(db, settings, row) == 0
+        assert "truncated" in row.telemetry_error
+    path.unlink()
+    target = tmp_path / "outside-events.jsonl"
+    target.write_text(json.dumps(entry(queued, 1, "turn.begin")) + "\n")
+    path.symlink_to(target)
+    with sessions.begin() as db:
+        row = db.get(Attempt, queued["id"])
+        ingest(db, settings, row, finished=True)
+        assert "unavailable" in row.telemetry_error
+    report = client.get(f"/api/projects/{project['id']}/usage?run_id={queued['run_id']}").json()
+    assert report["partial_attempts"] == 1 and not report["available"]
+    engine.dispose()
+
+
+def test_existing_receiver_receipt_never_starts_another_session(settings, tmp_path):
+    config = {
+        "agensh_root": str(settings.agensh_root),
+        "attempt_id": "a",
+        "run_id": "r",
+        "task_id": "t",
+        "generation": "g",
+    }
+    (tmp_path / "receipt.json").write_text(json.dumps({**config, "state": "completed"}))
+    with pytest.raises(FileExistsError):
+        receive(config, tmp_path)
+    assert not (tmp_path / "transcript.jsonl").exists()
+
+
+def test_stale_generation_cannot_publish_or_change_task(client, project, settings):
+    engine, sessions, queued, directory = prepare(client, project, settings)
+    runner = Runner(settings)
+    try:
+        with sessions.begin() as db:
+            with pytest.raises(Fenced):
+                runner.assignment(db, queued["id"], "old-generation")
+        with sessions() as db:
+            assert db.get(Attempt, queued["id"]).status == "running"
+    finally:
+        runner.pool.shutdown()
+        engine.dispose()
+
+
+def test_factory_profile_keeps_core_default_options_and_uses_workspace_sandbox(settings, monkeypatch):
+    monkeypatch.setenv("HARNESS_VERSION", "0.180.0")
+    core = load_core(settings.agensh_root, "codex_default_contract", "core/agent/codex/acp.py")
+    assert core.Adapter().session_options("/work")["modelProvider"] == "agensh"
+    factory = adapter(settings.agensh_root, {"codex_binary": "codex"})
+    assert factory.session_options("/work") == {
+        "cwd": "/work",
+        "approvalPolicy": "never",
+        "sandbox": "workspace-write",
+        "ephemeral": True,
+    }

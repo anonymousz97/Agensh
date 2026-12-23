@@ -1,0 +1,72 @@
+"""Server-owned configuration. No project credentials enter browser responses."""
+
+import json
+import os
+import secrets
+from dataclasses import dataclass
+from pathlib import Path
+
+from pwdlib import PasswordHash
+
+
+@dataclass(frozen=True)
+class Settings:
+    data: Path
+    database_url: str
+    repository_root: Path
+    username: str
+    password_hash: str
+    signing_key: str
+    secure_cookie: bool = False
+    max_workers: int = 2
+    timeout: int = 300
+    codex_binary: str = "codex"
+    agensh_root: Path = Path(__file__).resolve().parents[3]
+
+    def __post_init__(self):
+        if not 1 <= self.max_workers <= 32:
+            raise ValueError("FACTORY_MAX_WORKERS must be between 1 and 32")
+        if not 1 <= self.timeout <= 86400:
+            raise ValueError("FACTORY_TASK_TIMEOUT must be between 1 and 86400 seconds")
+
+    @classmethod
+    def load(cls):
+        data = Path(os.environ.get("FACTORY_DATA", "out/factory")).resolve()
+        data.mkdir(parents=True, exist_ok=True)
+        data.chmod(0o700)
+        path = data / "operator.json"
+        if not path.exists():
+            raise RuntimeError("Run 'factory init' first to configure the operator account")
+        account = json.loads(path.read_text())
+        return cls(
+            data=data,
+            database_url=os.environ.get("FACTORY_DATABASE_URL", f"sqlite:///{data / 'factory.db'}"),
+            repository_root=Path(os.environ.get("FACTORY_REPOSITORY_ROOT", str(Path.cwd().parent))).resolve(),
+            username=account["username"],
+            password_hash=account["password_hash"],
+            signing_key=account["signing_key"],
+            secure_cookie=os.environ.get("FACTORY_SECURE_COOKIE") == "1",
+            max_workers=int(os.environ.get("FACTORY_MAX_WORKERS", "2")),
+            timeout=int(os.environ.get("FACTORY_TASK_TIMEOUT", "300")),
+            codex_binary=os.environ.get("FACTORY_CODEX_BINARY", "codex"),
+            agensh_root=Path(
+                os.environ.get("FACTORY_AGENSH_ROOT", str(Path(__file__).resolve().parents[3]))
+            ).resolve(),
+        )
+
+
+def initialize(data: Path, username: str, password: str):
+    if not username.strip() or len(username) > 120:
+        raise ValueError("Username must contain 1–120 nonblank characters")
+    if len(password) < 12:
+        raise ValueError("Operator password must contain at least 12 characters")
+    data.mkdir(parents=True, exist_ok=True)
+    data.chmod(0o700)
+    path = data / "operator.json"
+    record = dict(
+        username=username,
+        password_hash=PasswordHash.recommended().hash(password),
+        signing_key=secrets.token_urlsafe(48),
+    )
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
+        json.dump(record, stream)

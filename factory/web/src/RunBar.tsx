@@ -1,0 +1,290 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { api } from "./api";
+import { Badge, date, Modal, number, short } from "./components";
+import type { Project, RunRecord, System } from "./types";
+
+type Command = {
+  id: string;
+  action: string;
+  state: string;
+  error: string | null;
+};
+export function RunBar({
+  project,
+  runs,
+  selected,
+  select,
+  refresh,
+  system,
+}: {
+  project: Project;
+  runs: RunRecord[];
+  selected: string;
+  select: (id: string) => void;
+  refresh: () => Promise<void>;
+  system: System | null;
+}) {
+  const [creating, setCreating] = useState(false),
+    [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [command, setCommand] = useState<Command | null>(null);
+  const run = runs.find((r) => r.id === selected);
+  useEffect(() => {
+    let current = true;
+    setCommand(null);
+    if (!selected) return;
+    async function load() {
+      try {
+        const values = await api<Command[]>(
+          `/projects/${project.id}/runs/${selected}/commands`,
+        );
+        if (current) setCommand(values[0] ?? null);
+      } catch (error) {
+        if (current) setError(String(error));
+      }
+    }
+    load();
+    const id = setInterval(load, 2500);
+    return () => {
+      current = false;
+      clearInterval(id);
+    };
+  }, [selected, project.id]);
+  async function control(action: string) {
+    if (!run || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      setCommand(
+        await api<Command>(`/projects/${project.id}/runs/${run.id}/commands`, {
+          action,
+          version: run.version,
+          idempotency_key: crypto.randomUUID(),
+        }),
+      );
+      await refresh();
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="run-bar" aria-label="Project Run">
+      <div className="run-toolbar">
+        <label>
+          Project Run
+          <select
+            aria-label="Project Run"
+            value={selected}
+            onChange={(e) => select(e.target.value)}
+          >
+            <option value="">Tất cả · giao trực tiếp</option>
+            {runs.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button onClick={() => setCreating(true)}>＋ Tạo run</button>
+        {run && (
+          <div className="row-actions">
+            {run.state === "draft" && (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => control("start")}
+              >
+                Start run
+              </button>
+            )}
+            {["running", "starting"].includes(run.state) && (
+              <button disabled={busy} onClick={() => control("pause")}>
+                Pause run
+              </button>
+            )}
+            {run.state === "paused" && (
+              <button disabled={busy} onClick={() => control("resume")}>
+                Resume run
+              </button>
+            )}
+            {!["stopped", "stopping", "failed"].includes(run.state) && (
+              <button disabled={busy} onClick={() => control("stop")}>
+                Stop run
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {run && (
+        <>
+          <div className="run-facts">
+            <Badge status={run.state} />
+            <span>
+              {run.runtime === "agensh" ? "Agensh ACP / Codex" : run.runtime} ·{" "}
+              {run.workers} worker(s)
+            </span>
+            <span>
+              Timeout {run.timeout}s · thời hạn {run.duration}s
+            </span>
+            <span>
+              Budget {number(run.used_tokens)} /{" "}
+              {run.token_limit ? number(run.token_limit) : "∞"}
+            </span>
+            <span>Model: {run.model ?? "native default"}</span>
+          </div>
+          <p className="footnote">
+            Run {short(run.id)} · bắt đầu {date(run.started_at)}
+            {run.reason ? ` · ${run.reason}` : ""}
+            {run.preflight?.harness_version
+              ? ` · ${run.preflight.harness_version}`
+              : ""}
+            . Task/Git theo project; session/usage/progress theo run.
+          </p>
+          {command && (
+            <p className="run-command" role="status">
+              Lệnh {command.action}: <strong>{command.state}</strong>
+              {command.error ? ` · ${command.error}` : ""}
+            </p>
+          )}
+        </>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {creating && (
+        <RunForm
+          project={project}
+          maxWorkers={system?.max_workers ?? 1}
+          close={() => setCreating(false)}
+          saved={async (r) => {
+            await refresh();
+            select(r.id);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function RunForm({
+  project,
+  maxWorkers,
+  close,
+  saved,
+}: {
+  project: Project;
+  maxWorkers: number;
+  close: () => void;
+  saved: (run: RunRecord) => Promise<void>;
+}) {
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const f = new FormData(e.currentTarget);
+    try {
+      const row = await api<RunRecord>(`/projects/${project.id}/runs`, {
+        name: f.get("name"),
+        runtime: f.get("runtime"),
+        model: String(f.get("model")).trim() || null,
+        workers: Number(f.get("workers")),
+        timeout: Number(f.get("timeout")),
+        duration: Number(f.get("duration")),
+        token_limit: Number(f.get("budget")),
+      });
+      await saved(row);
+      close();
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Tạo Project Run" close={close}>
+      <form className="form" onSubmit={submit}>
+        <label>
+          Tên run
+          <input name="name" required autoFocus maxLength={120} />
+        </label>
+        <label>
+          Runtime
+          <select name="runtime" defaultValue="agensh">
+            <option value="agensh">Agensh ACP / Codex</option>
+            <option value="codex">Codex exec trực tiếp</option>
+            <option value="checks">Chỉ acceptance checks</option>
+          </select>
+        </label>
+        <label>
+          Model (để trống dùng native default)
+          <input name="model" maxLength={120} />
+        </label>
+        <div className="form-grid">
+          <label>
+            Số worker
+            <input
+              name="workers"
+              type="number"
+              min={1}
+              max={maxWorkers}
+              defaultValue={1}
+              required
+            />
+          </label>
+          <label>
+            Timeout mỗi process (giây)
+            <input
+              name="timeout"
+              type="number"
+              min={1}
+              max={86400}
+              defaultValue={300}
+              required
+            />
+          </label>
+          <label>
+            Thời hạn run (giây)
+            <input
+              name="duration"
+              type="number"
+              min={1}
+              max={604800}
+              defaultValue={3600}
+              required
+            />
+          </label>
+          <label>
+            Soft token cap
+            <input
+              name="budget"
+              type="number"
+              min={0}
+              max={2000000000}
+              defaultValue={0}
+              required
+            />
+          </label>
+        </div>
+        <p className="muted">
+          Cấu hình và acceptance commands được snapshot khi tạo. Thời hạn tính
+          từ start, kể cả lúc pause. Start cần runner xác nhận preflight; pause
+          chờ attempt đang chạy kết thúc.
+        </p>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="primary" disabled={busy}>
+          {busy ? "Đang tạo…" : "Tạo run"}
+        </button>
+      </form>
+    </Modal>
+  );
+}

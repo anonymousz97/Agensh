@@ -1,0 +1,668 @@
+# SWE-Agent-Factory — implementation backlog
+
+Kế hoạch: [plan.md](plan.md). Một local slice đã triển khai; trạng thái chi tiết:
+[implementation report](../docs/factory-implementation.md). Thứ tự mặc định:
+F01 → F42; dependency cho phép đổi thứ tự khi cần. Không đánh dấu hoàn tất chỉ
+vì đã có màn hình mock. Mỗi ticket là một diff tập trung, mặc định S/M; nếu phạm
+vi thực tế vượt khoảng năm file nghiệp vụ hoặc một phiên làm việc tập trung,
+tách thành subticket trong tài liệu này trước khi code. Scaffold/config sinh tự
+động phải được review nhưng không phải lý do gộp thêm tính năng vào ticket.
+
+Verification commands trong ticket là **mục tiêu sẽ được tạo**, trừ các lệnh
+kiểm tra Agensh hiện có. `UT(name)` nghĩa là suite `factory/tests/test_<name>.py`
+chạy bằng `python3 -m unittest discover -s factory/tests -p 'test_<name>.py'`.
+`WEB` là build + typecheck của `factory/web`; `UI(name)` là browser E2E được
+lọc theo tên kịch bản. Checkpoint là gate kỹ thuật và nơi lưu evidence, không
+tự phát sinh yêu cầu xin phép cho các bước code đã được người dùng giao.
+
+## M0 — Nền quản trị
+
+### [x] F01 — Chốt hợp đồng dữ liệu và capability
+
+**Mô tả:** Ghi ADR về source of truth, auth/deploy mode, task/run transitions,
+dispatch receipts và harness capability; xác định model/image cho smoke đầu tiên.
+**Acceptance:** Contract có scope/version/idempotency; xác định cách bootstrap
+operator; map từng integration vào code nguồn và điều kiện môi trường.
+**Verification:** Review contract với các negative cases trong plan; mọi blocker
+có cách phát hiện preflight và trạng thái fallback rõ ràng.
+**Dependencies:** Không.
+**Files dự kiến:** `docs/factory-contracts.md`, `docs/factory-decisions.md`.
+**Scope:** S.
+
+### [x] F02 — Bootstrap factory API
+
+**Mô tả:** Tạo package/service Python riêng và health/readiness endpoint, dependency
+lock và cấu hình môi trường không chứa bí mật; khởi tạo test command.
+**Acceptance:** API chạy độc lập với benchmark; readiness phân biệt DB chưa sẵn
+sàng; lỗi cấu hình không in secret.
+**Verification:** `UT(api_bootstrap)`; import/start/stop smoke không gọi model.
+**Dependencies:** F01.
+**Files dự kiến:** `factory/pyproject.toml`, lockfile, `factory/__init__.py`,
+`factory/api/app.py`, `factory/tests/test_api_bootstrap.py`.
+**Scope:** M.
+
+### [x] F03 — Factory database và migrations
+
+**Mô tả:** Kết nối MySQL lâu dài, tạo schema project/run/audit ban đầu và migration
+workflow; tách quyền DB với schema của stack run.
+**Acceptance:** Fresh install và upgrade có dữ liệu đều chạy; restart không mất
+project; schema version mismatch có lỗi rõ ràng.
+**Verification:** `UT(storage)` trên MySQL thật; migration từ revision trước với fixture.
+**Dependencies:** F02.
+**Files dự kiến:** `factory/storage/database.py`, migration config + revision,
+`factory/storage/projects.py`, `factory/tests/test_storage.py`.
+**Scope:** M.
+
+### Checkpoint C01 — F01–F03
+
+- [ ] API/database smoke qua; đã chốt identity/runtime contracts.
+- [ ] Không thay behavior benchmark; lưu command output kiểm chứng.
+
+### [ ] F04 — Operator identity và project permissions
+
+**Mô tả:** Dùng thư viện auth được duy trì cho bootstrap/login/session và roles
+owner/operator/viewer; chặn mặc định trước khi có membership.
+**Acceptance:** API mutation bắt buộc identity và quyền; request sai project bị
+chặn; session/logout/CSRF policy có test, không tin header identity từ client.
+**Verification:** `UT(auth)` với impersonation/cross-project/missing-auth cases.
+**Dependencies:** F03.
+**Files dự kiến:** `factory/api/auth.py`, `factory/api/permissions.py`, membership
+migration, `factory/storage/identities.py`, `factory/tests/test_auth.py`.
+**Scope:** M.
+
+### [x] F05 — Web shell với sáu tab
+
+**Mô tả:** Scaffold React/TypeScript, login state, project/run selector và sáu route;
+thiết kế compact dashboard, error boundary và data-mode/freshness indicators.
+**Acceptance:** URL/deep-link hoạt động; keyboard và màn hình hẹp dùng được;
+tab chưa nối hiện unavailable, không sinh số liệu giả.
+**Verification:** `WEB`; `UI(shell)` ở 320/768/1024/1440px; bàn phím/focus review.
+**Dependencies:** F02, F04.
+**Files dự kiến:** `factory/web/` scaffold/config, shell, routes, design tokens,
+`factory/web/e2e/shell.spec.ts` — tách scaffolding khỏi UI nếu diff lớn.
+**Scope:** M.
+
+### [ ] F06 — Đăng ký và chọn project
+
+**Mô tả:** API/UI tạo project với repository/base branch, acceptance policy và
+server-side credential reference; thêm read-only project details.
+**Acceptance:** Refresh/restart còn project; không trả credential cho browser;
+project selector chỉ hiện project được phép xem, validate URL theo host policy.
+**Verification:** `UT(projects)`; `UI(project-registration)` với persistence/auth cases.
+**Dependencies:** F03, F04, F05.
+**Files dự kiến:** `factory/api/projects.py`, `factory/domain/projects.py`,
+`factory/web/src/features/projects.tsx`, API client, `factory/tests/test_projects.py`.
+**Scope:** M.
+
+### Checkpoint C02 — M0
+
+- [ ] Login → create/select project → reload hoạt động; project isolation có test.
+- [ ] Web build/typecheck và API tests qua; chụp trạng thái shell/live-unavailable.
+
+## M1 — Giao việc và run
+
+### [x] F07 — Task CRUD và tab Giao việc
+
+**Mô tả:** Lưu title/description/criteria/priority/status, API list/detail và UI
+tạo/sửa task; optimistic concurrency cho hai operator cùng chỉnh.
+**Acceptance:** Criteria thiếu không được ready; revision cũ không ghi đè;
+list có pagination/filter, mọi mutation có audit.
+**Verification:** `UT(tasks)`; `UI(task-crud)` và dữ liệu còn sau restart.
+**Dependencies:** F06.
+**Files dự kiến:** task migration, `factory/domain/tasks.py`, `factory/api/tasks.py`,
+`factory/web/src/features/tasks.tsx`, `factory/tests/test_tasks.py`.
+**Scope:** M.
+
+### [ ] F08 — Dependencies và assignment lease
+
+**Mô tả:** Thêm dependency DAG, attempts và transaction cấp owner duy nhất;
+lease/version tách khỏi board CLAIM.
+**Acceptance:** Từ chối cycle/cross-project dependency; task chưa sẵn sàng không
+được giao; hai claim đồng thời chỉ có một lease hợp lệ, stale result bị từ chối.
+**Verification:** `UT(assignments)` trên MySQL với cạnh tranh thật và lease expiry.
+**Dependencies:** F07.
+**Files dự kiến:** assignment migration, `factory/domain/assignments.py`,
+`factory/storage/assignments.py`, `factory/api/task_actions.py`, test suite.
+**Scope:** M.
+
+### [ ] F09 — Command outbox và audit trạng thái
+
+**Mô tả:** Lưu command/outbox cùng transaction assignment; worker claim theo lease,
+idempotency key và API xem pending/accepted/running/succeeded/failed/unknown.
+**Acceptance:** Retry HTTP không tạo command thứ hai; crash sau commit vẫn xử lý
+được; audit ghi actor, target, correlation và outcome không chứa secret.
+**Verification:** `UT(commands)` với kill/replay và command bị timeout không rõ kết quả.
+**Dependencies:** F08.
+**Files dự kiến:** command migration, `factory/domain/commands.py`,
+`factory/runner/commands.py`, `factory/api/commands.py`, test suite.
+**Scope:** M.
+
+### Checkpoint C03 — F07–F09
+
+- [ ] Task/dependency/assignment/outbox hoạt động với MySQL thật.
+- [ ] Chứng minh concurrent request và restart không cấp task sai/trùng.
+
+### [ ] F10 — Runtime preflight
+
+**Mô tả:** Kiểm tra Docker host, image/harness/version, resources, repository access,
+secret references và acceptance configuration trước khi launch.
+**Acceptance:** Thiếu image/key/quyền báo lỗi actionable; preflight không sinh model
+request; log che thông tin bí mật và không đọc tùy ý URL/path do client gửi.
+**Verification:** `UT(preflight)` với fake runtime; một preflight trên host dự kiến.
+**Dependencies:** F06, F09.
+**Files dự kiến:** `factory/adapters/runtime.py`, `factory/runner/preflight.py`,
+`factory/api/runtime.py`, web preflight panel, test suite.
+**Scope:** M.
+
+### [ ] F11 — Prepare một run
+
+**Mô tả:** Runner điều khiển prepare/render/provision/seed qua helper Agensh; lưu
+run policy snapshot, directory và Compose project riêng.
+**Acceptance:** Run API chỉ enqueue; runner lease ngăn prepare đồng thời; lỗi giữa
+các bước được reconcile, không xóa output/stack của project khác.
+**Verification:** `UT(run_prepare)`; fake-stack prepare/retry; kiểm tra rendered diff.
+**Dependencies:** F09, F10.
+**Files dự kiến:** run migration, `factory/runner/prepare.py`, project lifecycle
+adapter, `factory/api/runs.py`, test suite.
+**Scope:** M; tách từng adapter nếu cần quá năm file nghiệp vụ.
+
+### [ ] F12 — Điều khiển lifecycle run
+
+**Mô tả:** API/UI start/pause/resume/stop; phân biệt desired/observed state và lưu
+checkpoint, grace deadline, stop reason; UI theo dõi command result.
+**Acceptance:** Start chưa đủ điều kiện bị chặn; pause ngừng dispatch mới; stop
+chỉ succeeded khi đã đối soát runtime, không tự coi HTTP timeout là dừng xong.
+**Verification:** `UT(run_control)` với fake worker và crash giữa lifecycle steps;
+`UI(run-controls)` thể hiện pending/failed/unknown.
+**Dependencies:** F11.
+**Files dự kiến:** `factory/domain/runs.py`, `factory/runner/control.py`, run actions
+API, web run controls, test suite.
+**Scope:** M.
+
+### Checkpoint C04 — M1
+
+- [ ] Prepare/control fake stack có evidence; không bật dispatch thật khi protocol chưa xong.
+- [ ] Run state và commands sống qua restart; failure paths hiển thị đúng trên web.
+
+## M2 — Agent thực thi và sessions
+
+### [ ] F13 — Factory-mode assignment policy
+
+**Mô tả:** Tạo skill pack/profile cho factory, prompt có assignment IDs và delivery
+contract; tắt nhánh sync CLAIM→assignment cho task do factory quản lý.
+**Acceptance:** Worker chỉ nhận task hợp lệ qua factory protocol; board claim không
+đổi owner chính thức; benchmark pack cũ tiếp tục validate/render như trước.
+**Verification:** `UT(factory_policy)`; validate pack mới + ba pack cũ; render-diff.
+**Dependencies:** F08, F11.
+**Files dự kiến:** `tasks/software_factory/skill_pack.py`, `compose_profile.py`,
+assignment helper trong `skills/`, prompt/contract fixture, test suite.
+**Scope:** M.
+
+### [ ] F14 — Dispatch receiver và receipts
+
+**Mô tả:** Mở rộng đường gửi/nhận lệnh để truyền command/attempt/generation,
+kiểm chứng assignment authority, lưu durable receipt và reconcile trước retry.
+**Acceptance:** Lệnh gửi lại được dedup; wrong/stale generation bị từ chối;
+crash sau send/trước ack không tự tạo attempt mới hoặc prompt chạy trùng.
+**Verification:** `UT(dispatch)` và router protocol tests với crash injection;
+router build và worker Python compatibility checks khi đổi code tương ứng.
+**Dependencies:** F09, F12, F13.
+**Files dự kiến:** `factory/runner/dispatch.py`, runtime/assignment adapter,
+`core/mini-router/src/dispatcher.ts`, receipt handler, dispatch test suite.
+**Scope:** M; tách receiver compatibility thành subticket nếu diff vượt ranh giới.
+
+### [ ] F15 — Ingest session events
+
+**Mô tả:** Collector đọc ACP events/activity và archives, index generations/turns,
+cursor transaction với source identity/boot và reconciliation.
+**Acceptance:** Reconnect không tăng generation; replay không nhân event;
+rotate/missing event chuyển partial/unknown, không tạo số 0 giả.
+**Verification:** `UT(session_ingestion)` gồm emitter restart, rotation, truncated
+line, duplicate và container mất kết nối.
+**Dependencies:** F11, F14.
+**Files dự kiến:** event/session migration, `factory/collectors/acp.py`,
+`factory/storage/sessions.py`, session adapter, test suite.
+**Scope:** M.
+
+### Checkpoint C05 — F13–F15
+
+- [ ] Factory mode không tranh owner với backlog sync cũ.
+- [ ] Dispatch receipt/replay và generation identity có behavioral evidence.
+
+### [ ] F16 — Tab Sessions
+
+**Mô tả:** Query/API/UI slot, generation, turn, idle/running/stopped/unknown,
+timeline, stop reason và điều khiển theo capability.
+**Acceptance:** Bộ lọc project/run đúng quyền; stale data hiện rõ; stop/retry trên
+UI hiển thị command state và không coi native reconnect là session mới.
+**Verification:** `UT(session_queries)`; `WEB`; `UI(sessions)` với stale/error cases.
+**Dependencies:** F05, F12, F15.
+**Files dự kiến:** sessions API, query repository, web Sessions view, browser test,
+query test suite.
+**Scope:** M.
+
+### [ ] F17 — Worker health và resource capacity
+
+**Mô tả:** Thu container health/CPU/RAM khi có quyền, hiển thị nguồn resource và
+kiểm soát concurrency slot trên host ở mức ban đầu.
+**Acceptance:** Slot bận không nhận hai assignment; thiếu stats hiển thị unavailable;
+không launch vượt cap cấu hình dù nhiều request đến cùng lúc.
+**Verification:** `UT(capacity)` với concurrent admissions và runtime stats unavailable.
+**Dependencies:** F10, F14, F16.
+**Files dự kiến:** capacity policy, runtime stats adapter, capacity query/API,
+web resource panel, test suite.
+**Scope:** M.
+
+### [ ] F18 — Smoke một attempt thật
+
+**Mô tả:** Dựng fixture repository có task nhỏ; dùng một worker/harness đã cấu hình
+để nhận lệnh, chạy công cụ, tạo thay đổi và kết thúc attempt quan sát được.
+**Acceptance:** Lưu ref/image/harness/model và evidence; interruption/reconnect
+không tạo attempt trùng; task ở review, chưa done khi delivery gate chưa có.
+**Verification:** Fake-stack smoke bắt buộc; opt-in live smoke có time/token cap;
+thiếu credential được ghi blocked, không ghi pass.
+**Dependencies:** F13, F14, F15, F16, F17.
+**Files dự kiến:** stack smoke module, live smoke module, fixture repo generator,
+`docs/factory-smoke.md`.
+**Scope:** M.
+
+### Checkpoint C06 — M2
+
+- [ ] Một attempt thật liên kết đúng task/session và command receipt.
+- [ ] Trước tăng agent, kiểm lại crash/reconnect và CPU/RAM/concurrency cap.
+
+## M3 — Delivery, quality và tiến độ
+
+### [ ] F19 — CI policy nghiêm ngặt cho factory
+
+**Mô tả:** Thêm factory policy unknown/pending theo main SHA, không tự lift gate
+sau một giờ; chặn auto-accept khi acceptance commands rỗng.
+**Acceptance:** Unknown không trả bằng chứng CI success; main lỗi tiếp tục chặn
+theo policy; legacy mode giữ semantics cũ với test riêng.
+**Verification:** `UT(ci_policy)` cho unknown/head change/empty commands/timeouts;
+skill validation và render-diff khi thay workflow/prompt.
+**Dependencies:** F01, F13.
+**Files dự kiến:** `skills/library/ci_gate.py`, factory skill pack, policy adapter,
+gate test suite, acceptance fixture.
+**Scope:** M.
+
+### [ ] F20 — Review theo revision và reviewer authority
+
+**Mô tả:** Ràng buộc review với revision, protected paths và danh tính được phép;
+đối chiếu stale semantics với Gitea thật trước khi bật auto-accept.
+**Acceptance:** Push mới làm approval cũ mất hiệu lực theo policy; self/unauthorized
+review không đủ điều kiện; bootstrap settings tương thích với factory strict mode.
+**Verification:** `UT(review_policy)`; Gitea integration contract test; legacy-mode regression.
+**Dependencies:** F04, F13, F19.
+**Files dự kiến:** `skills/library/peer_review.py`, bootstrap protection config,
+factory review adapter, unit test, Gitea integration test.
+**Scope:** M.
+
+### [ ] F21 — Delivery reconciliation và nghiệm thu
+
+**Mô tả:** Liên kết Attempt→branch/PR→checks/review→Delivery; transition task từ
+review sang done chỉ khi đủ acceptance/integration policy.
+**Acceptance:** Agent summary/issue close không tự done; stale attempt/head không
+được accept; decision ghi actor/policy/evidence/revision và audit.
+**Verification:** `UT(delivery)` với failed/unknown CI, stale approvals, cancellation
+và head thay đổi giữa đọc check và accept.
+**Dependencies:** F08, F14, F19, F20.
+**Files dự kiến:** delivery migration, domain acceptance, Gitea delivery adapter,
+accept API, test suite.
+**Scope:** M.
+
+### Checkpoint C07 — F19–F21
+
+- [ ] Các probe lỗi gate của source-assessment trở thành regression tests.
+- [ ] Không có đường tự done từ agent claim, stale check hoặc approval sai quyền.
+
+### [ ] F22 — Tab Tiến độ
+
+**Mô tả:** Pipeline/task blockers, event timeline và CI/review/delivery drill-down;
+hiển thị completion theo accepted tasks với mẫu số rõ ràng.
+**Acceptance:** Link xuyên task/session/PR/check; filter/pagination có scope;
+partial source không bị hiển thị thành toàn dự án khỏe mạnh.
+**Verification:** `UT(progress)`; `WEB`; `UI(progress)` với mixed succeeded/blocked/stale tasks.
+**Dependencies:** F07, F15, F21.
+**Files dự kiến:** progress queries, API, web Progress view, browser test, query tests.
+**Scope:** M.
+
+### [ ] F23 — Evidence và artifact access
+
+**Mô tả:** Index test reports, diff/PR links và archive metadata; phục vụ log/artifact
+đã che bí mật qua API có quyền thay vì đưa raw trajectory directory ra web.
+**Acceptance:** Agent-reported và verified evidence có nhãn riêng; không path
+traversal/cross-project download; artifact thiếu hoặc hết retention có trạng thái rõ.
+**Verification:** `UT(artifacts)` với unauthorized/path traversal/secret fixtures;
+manual mở evidence từ Progress và Sessions.
+**Dependencies:** F04, F15, F21.
+**Files dự kiến:** artifact migration/repository, artifact API, redaction/access
+adapter, web evidence panel, test suite.
+**Scope:** M.
+
+### [ ] F24 — E2E task tới delivery đạt nghiệm thu
+
+**Mô tả:** Mở rộng smoke thành tạo task→dispatch→PR→CI→review→merge/accept→done
+trên repository fixture, kèm một task cố ý fail acceptance.
+**Acceptance:** Task đạt mới done; fail/stale/unknown không done; lưu đầy đủ trace
+IDs và evidence để lặp lại kịch bản mà không đọc secret.
+**Verification:** Fake-stack CI E2E và live-smoke một harness; thiếu môi trường
+live giữ checkpoint pending, không dùng fixture success thay thế.
+**Dependencies:** F18, F19, F20, F21, F22, F23.
+**Files dự kiến:** live smoke flow, fake stack fixture, acceptance workflow fixture,
+browser E2E, smoke documentation.
+**Scope:** M.
+
+### Checkpoint C08 — M3
+
+- [ ] Có một delivery thật và một case bị gate chặn, quan sát được trên web.
+- [ ] Chỉ tăng số lượng worker sau khi E2E và recovery của luồng này qua.
+
+## M4 — Git tree và conflicts
+
+### [ ] F25 — Git inventory/query API
+
+**Mô tả:** Index refs/commit DAG/PRs, ahead/behind và worktree inventory từ nguồn
+worker; pin SHAs cho diff, giới hạn fetch/query và scope credential server-side.
+**Acceptance:** Branch graph đúng fixture phân nhánh/merge; worktree khác branch;
+repository lớn có pagination và head đổi không trả diff sai revision.
+**Verification:** `UT(git_inventory)` bằng local Git fixtures và Gitea adapter tests.
+**Dependencies:** F11, F21.
+**Files dự kiến:** Git adapter, Git read repository, Git API, worker inventory
+adapter, test suite.
+**Scope:** M.
+
+### [ ] F26 — Tab Git tree
+
+**Mô tả:** Graph + branch list + PR/checks + diff panel, liên kết task/session,
+hiển thị worker worktree và source freshness.
+**Acceptance:** Deep-link revision/diff; lịch sử dài không render vô hạn; keyboard
+navigation và fallback list khi graph không đủ chỗ.
+**Verification:** `WEB`; `UI(git-tree)` với merge commits, empty/unavailable và màn hình hẹp.
+**Dependencies:** F05, F25.
+**Files dự kiến:** Git view, graph component, diff component, API client, browser test.
+**Scope:** M.
+
+### [ ] F27 — Isolated conflict checks
+
+**Mô tả:** Worker job kiểm tra merge trong directory riêng; lưu base/head/result,
+phân biệt overlap, unmerged conflict, stale result và Git execution error.
+**Acceptance:** Không sửa checkout operator/worker; branch đổi làm result stale;
+không gọi hook/mã dự án trong API hay coi mọi nonzero merge là conflict.
+**Verification:** `UT(conflicts)` với intentional conflict/rename/binary/git error/
+head change và snapshot checkout trước-sau.
+**Dependencies:** F09, F25.
+**Files dự kiến:** conflict migration, isolated Git runner, conflict classifier,
+conflict job handler, test suite.
+**Scope:** M.
+
+### Checkpoint C09 — F25–F27
+
+- [ ] Graph và isolated checks dùng SHAs thật, phân trang và classification đúng.
+- [ ] Chứng minh phép kiểm tra không thay đổi checkout đang làm việc.
+
+### [ ] F28 — Tab Conflicts và resolution workflow
+
+**Mô tả:** Queue/filter/owner/evidence, thao tác assign/recheck và theo dõi xử lý
+conflict; hiển thị claim collision tách biệt với Git conflict.
+**Acceptance:** Không mark resolved thủ công khi chưa recheck revision mới;
+overlap chỉ là potential; claim collision dùng assignment evidence, không verdict LLM duy nhất.
+**Verification:** `UT(conflict_actions)`; `UI(conflicts)` tạo conflict→resolve→recheck.
+**Dependencies:** F08, F26, F27.
+**Files dự kiến:** conflict actions API, domain resolution, web Conflicts view,
+browser test, action test suite.
+**Scope:** M.
+
+### [ ] F29 — Upstream sync qua integration policy
+
+**Mô tả:** Factory sync tạo branch/PR thay đường push thẳng main, checkout/job riêng;
+ghi origin mapping và kết quả sync về factory.
+**Acceptance:** Upstream conflict thành item có evidence; sync thành công vẫn
+đòi checks/review; hai sync không dùng chung directory hoặc ghi đè trạng thái nhau.
+**Verification:** `UT(upstream_sync)` với concurrent jobs và push-refused; fake
+Gitea flow + strict-mode rendered diff.
+**Dependencies:** F20, F21, F27.
+**Files dự kiến:** reusable sync helper, factory upstream adapter, sync command,
+factory skill pack config, test suite.
+**Scope:** M.
+
+### [ ] F30 — Serialized integration queue
+
+**Mô tả:** Xếp PR theo project/base branch, kiểm tra lại trước merge khi main/head
+đổi; giữ merge receipt và đối soát timeout với Gitea.
+**Acceptance:** Hai PR cùng base không merge bằng evidence cũ; stale/cancelled
+attempt bị chặn; crash sau merge không merge lại hoặc ghi delivery sai.
+**Verification:** `UT(integration_queue)` với base race, provider timeout và restart;
+E2E hai branch phụ thuộc cùng base.
+**Dependencies:** F09, F21, F27, F29.
+**Files dự kiến:** queue migration/repository, integration worker, merge adapter,
+integration command API, test suite.
+**Scope:** M.
+
+### Checkpoint C10 — M4
+
+- [ ] Git tree và conflict queue dùng được end to end với hai branch thật.
+- [ ] Upstream/task integration cùng policy; race giữa main đổi và merge được test.
+
+## M5 — Token burn và ngân sách
+
+### [ ] F31 — Durable usage ingestion
+
+**Mô tả:** Đọc ledger/snapshot hiện có, lưu raw usage có source position và time
+buckets, xử lý rotation/replay/missing usage/final evaluation.
+**Acceptance:** Replay không nhân token; snapshot/ledger không cộng trùng cùng
+request; cache/reasoning không cộng hai lần, thiếu usage được giữ coverage.
+**Verification:** `UT(usage_ingestion)` với fixtures Responses/Messages/Chat,
+counter reset, partial JSONL và ledger unavailable.
+**Dependencies:** F03, F11, F15.
+**Files dự kiến:** usage migration, usage collector, source adapter, usage repository,
+test suite.
+**Scope:** M.
+
+### [ ] F32 — Usage attribution theo attempt/session
+
+**Mô tả:** Truyền correlation từ assignment qua runtime đến proxy bằng mapping
+server kiểm soát; thêm request identity cho chống duplicate, giữ old row compatibility.
+**Acceptance:** Worker không tự đổi task để né quota; unknown attribution hiện
+unattributed; nhiều session/attempt nối tiếp không bị phân bổ token sai.
+**Verification:** `UT(usage_attribution)` với stale worker, forged metadata,
+late response sau rotate và format ledger cũ; proxy regression smoke.
+**Dependencies:** F14, F31.
+**Files dự kiến:** proxy metering adapter, `core/proxy/usage_meter.py`,
+`core/proxy/model_proxy.py`, runtime correlation mapping, test suite.
+**Scope:** M.
+
+### [ ] F33 — Tab Token burn
+
+**Mô tả:** Usage query/API/UI tổng và burn rate theo time window, input/output/cache,
+budget còn lại, coverage và drill-down có attribution.
+**Acceptance:** Mỗi biểu đồ có time window/updated-at; không vẽ zero khi mất nguồn;
+team budget khác total bao gồm final-evaluation được giải thích ngay trên UI.
+**Verification:** `UT(usage_queries)`; `WEB`; `UI(usage)` với missing/stale/reset data.
+**Dependencies:** F05, F31, F32.
+**Files dự kiến:** usage API, query repository, web Usage view/chart, browser test,
+query test suite.
+**Scope:** M.
+
+### Checkpoint C11 — F31–F33
+
+- [ ] Số token trên UI đối chiếu được raw ledger, không double count.
+- [ ] Attribution/coverage có negative tests; không tuyên bố cost per task khi thiếu dữ liệu.
+
+### [ ] F34 — Budget admission và reservations
+
+**Mô tả:** Quota run/project, warnings, in-flight reservation và concurrency/output
+limits theo provider capability; public API nêu soft/strict semantics.
+**Acceptance:** Concurrent request không vượt reservation đã cấp; usage reconcile
+giải phóng reservation đúng; strict mode bị từ chối nếu không có bound kiểm chứng.
+**Verification:** `UT(budget_admission)` với MySQL/concurrent requests, provider
+failure/no usage, reservation expiry và restart.
+**Dependencies:** F09, F17, F32, F33.
+**Files dự kiến:** budget migration/repository, budget policy, proxy admission
+adapter, budget API, test suite.
+**Scope:** M.
+
+### [ ] F35 — Budget stop/pause/resume reconciliation
+
+**Mô tả:** Nối token-budget request_stop vào run control, ngừng dispatch và đối soát
+request/worker đang chạy; resume có quyết định ngân sách mới rõ ràng.
+**Acceptance:** Exhausted budget không tạo attempt mới; stop giữ work-in-progress
+và evidence; UI phân biệt stop requested với stopped thực tế.
+**Verification:** `UT(budget_control)`; fake-stack exhaustion/restart; live smoke
+cap nhỏ khi có provider báo usage phù hợp.
+**Dependencies:** F12, F18, F34.
+**Files dự kiến:** budget-run bridge, runner stop reconciliation, factory budget
+skill config, web budget action panel, test suite.
+**Scope:** M.
+
+### [ ] F36 — Chi phí tiền theo bảng giá cấu hình
+
+**Mô tả:** Pricing version/provider/model/cache tier/currency, estimate từ usage;
+giữ token report hoạt động độc lập khi chưa có đơn giá.
+**Acceptance:** Không có rate hiện unavailable; rate đổi không sửa lịch sử pricing
+đã gắn report; hiển thị estimate và coverage, không gọi đây là hóa đơn provider.
+**Verification:** `UT(pricing)` với effective dates/cache tiers/unknown model;
+manual đối chiếu một bảng tính fixture.
+**Dependencies:** F31, F32, F33.
+**Files dự kiến:** pricing migration/repository, cost calculator, usage API cost
+extension, web cost panel, test suite.
+**Scope:** M.
+
+### Checkpoint C12 — MVP có đủ sáu tab
+
+- [ ] M0–M5 đều có evidence; sáu tab phản ánh live data hoặc unavailable rõ ràng.
+- [ ] Một task delivery thật, conflict thật và budget-control scenario đã chạy.
+- [ ] Demo/live tách nguồn; không coi số tiền estimate là actual billing.
+
+## M6 — Vận hành nhóm và release
+
+### [ ] F37 — Query performance và cập nhật UI
+
+**Mô tả:** Tối ưu cursor/index/pagination/polling jitter/cache; thêm stream cursor
+nếu polling không đạt mục tiêu đã đo; backpressure cho collectors.
+**Acceptance:** Không full-scan mỗi worker/mỗi tab; refresh không làm mất scope;
+reconnect/cursor hết retention có resnapshot hợp lệ và không lộ project khác.
+**Verification:** `UT(updates)`; UI reconnect test; benchmark có dataset, worker
+count, host spec, p95 và mục tiêu được ghi trước khi chạy.
+**Dependencies:** F22, F26, F28, F33.
+**Files dự kiến:** query indexes migration, update API, collector scheduler,
+web subscription/query layer, performance harness.
+**Scope:** M.
+
+### [ ] F37a — Session history cursor API (local slice)
+
+**Scope:** Bổ sung `GET /api/projects/{project_id}/attempts/page`, giữ nguyên API
+list cũ. Keyset cursor ổn định theo `(created_at DESC, id DESC)`, page size 1–100,
+response `{items, next_cursor}`. Cursor phải validate và bind project/run; không
+lộ attempt ngoài scope hoặc bỏ/trùng row khi timestamp bằng nhau hay có insert
+mới. Thêm composite indexes/migration và regression tests SQLite/MySQL với
+hơn 100 rows, invalid cursor và cross-scope. Chưa tuyên bố hoàn tất toàn F37.
+**Files:** API/query helper, models/index migration, backend tests (tối đa năm
+file nghiệp vụ; test/docs riêng). **Verification:** focused/full backend suite,
+migration roundtrip, Ruff. **Delivery:** real Codex qua Factory, operator review.
+
+### [ ] F37b — Sessions tải thêm trên UI (local slice)
+
+**Dependencies:** F37a đã kiểm chứng và tích hợp vào mirror.
+**Scope:** Sessions dùng cursor API, nút tải thêm có pending/error/retry/end;
+không duplicate/mất các trang đã tải khi polling, refresh hoặc đổi tab. Reset
+đúng khi đổi project/run; bỏ response muộn từ scope cũ. Metrics phải ghi rõ
+phạm vi dữ liệu đã tải. Giữ task/progress behavior hiện có. Browser kiểm hơn
+100 attempts, polling và chuyển run. **Files:** Sessions data hook/component,
+Views/types và browser fixture/test; không đổi runtime ACP.
+**Verification:** TypeScript/build, browser E2E/axe/responsive, review diff.
+**Delivery:** real Codex qua Factory rồi review trước tích hợp.
+
+### [ ] F38 — Capacity scheduling nhiều project
+
+**Mô tả:** Global/project concurrency, admission fairness và isolation namespaces;
+hiển thị lý do queued/capacity-blocked cho operator.
+**Acceptance:** Hai project không vượt host cap; project không chiếm hết slot
+trái policy; cancellation/restart không rò lease hoặc trừ capacity sai.
+**Verification:** `UT(scheduler)` với hai project, cạnh tranh slot và lease recovery;
+cross-project API regression.
+**Dependencies:** F04, F08, F17, F34.
+**Files dự kiến:** scheduler policy, capacity repository, runner scheduler,
+capacity query/UI panel, test suite.
+**Scope:** M.
+
+### [ ] F39 — Restart recovery matrix
+
+**Mô tả:** Fault-injection vào API/runner/collector/receiver và các boundary
+commit/send/receipt/merge; bổ sung reconciliation còn thiếu được phát hiện.
+**Acceptance:** Không duplicate assignment/attempt; unknown side effects được
+đối soát trước retry; interrupted generation được giữ evidence/audit.
+**Verification:** `UT(recovery)` + fake-stack process kills; live run restart có
+ghi rõ runtime/harness đã kiểm chứng.
+**Dependencies:** F14, F15, F24, F30, F35, F38.
+**Files dự kiến:** recovery scenario suite, fault-injection fixture, reconciliation
+helper, `docs/factory-recovery.md`.
+**Scope:** M; bug riêng phát hiện ở đây thành subticket, không gộp refactor lớn.
+
+### Checkpoint C13 — F37–F39
+
+- [ ] Có báo cáo performance và recovery, không dùng con số benchmark upstream thay bằng chứng.
+- [ ] Hai project cạnh tranh tài nguyên vẫn đúng quyền và không thất lạc work.
+
+### [ ] F40 — Backup, restore và retention
+
+**Mô tả:** Backup factory DB cùng artifact/run mappings, retention policy không
+xóa dữ liệu của active run; restore vào deployment mới.
+**Acceptance:** Restore đọc được tasks/audit/evidence; không tự dispatch side effects
+từ backup cũ; backup không vô tình công bố secret/trajectory ra browser.
+**Verification:** `UT(retention)`; diễn tập backup→restore→reconcile với dữ liệu
+có command pending và run đã kết thúc.
+**Dependencies:** F23, F31, F39.
+**Files dự kiến:** backup CLI, restore/reconcile command, retention worker,
+test suite, operations documentation.
+**Scope:** M.
+
+### [ ] F41 — Compose packaging và operator runbook
+
+**Mô tả:** Đóng gói API/web/DB/runner, secret references, upgrade/migrations và
+one-host deployment guide; CI daemon tách khỏi host control plane.
+**Acceptance:** API không có Docker socket; dữ liệu factory giữ khi xóa run;
+clean deployment và upgrade có thể lặp lại từ tài liệu không có secret thật.
+**Verification:** Deployment smoke trên Linux; upgrade fixture; review env/log/
+ports/volumes và trình diễn bootstrap operator.
+**Dependencies:** F10, F37, F38, F40.
+**Files dự kiến:** `factory/deploy/compose.yml`, Docker build config, example env,
+`factory/README.md`, `docs/factory-operations.md`.
+**Scope:** M.
+
+### [ ] F42 — Release acceptance và compatibility matrix
+
+**Mô tả:** Nối suite factory vào CI, chạy toàn bộ acceptance trong plan; ghi phạm
+vi hỗ trợ harness/host và limitations trước khi đánh dấu release usable.
+**Acceptance:** Từng tab có live evidence; security/behavioral/DB/UI suites qua;
+harness chưa live-tested ghi chưa xác minh, baseline Agensh không regression.
+**Verification:** Full focused CI + fake stack; live smoke matrix theo capability;
+ba skill-pack checks, router build và render check liên quan.
+**Dependencies:** F24, F28, F30, F35, F36, F39, F40, F41.
+**Files dự kiến:** `.github/workflows/ci.yml`, release acceptance runner,
+compatibility fixtures, `docs/factory-release.md`, root README factory entry.
+**Scope:** M.
+
+### Checkpoint C14 — Bản vận hành nhóm
+
+- [ ] Toàn bộ tiêu chí nghiệm thu trong plan có kết quả/evidence hoặc limitation được nêu rõ.
+- [ ] Backup/restore/recovery và multi-project isolation được diễn tập.
+- [ ] Tài liệu chỉ rõ setup, start/stop, nâng cấp, xử lý stuck command và budget exhaustion.
+
+## Quy ước cập nhật tiến độ
+
+Evidence local release 0.1 (2026-12-23): F01 dùng contracts thực tế; F02/F03 có
+API/migration/readiness/persistence tests trên SQLite/MySQL; F05 có browser flow,
+deep-link, axe/responsive checks; F07 có CRUD/revision/dependency validation.
+Release 0.2 bổ sung local Project Runs, durable lifecycle commands, runtime
+preflight, assignment receiver receipts và live Agensh ACP events/usage. Đã
+chạy hai Codex thật đồng thời trên clone camera, nghiệm thu, kiểm tra replay và
+pause/resume/stop. Xem report để đối chiếu evidence. F09–F18 và F31–F35 mới
+hoàn thành phần local; các ticket còn lại chưa đủ hợp đồng full stack/RBAC/
+capacity/reservation nên giữ unchecked. Code thực tế dùng Python src-layout
+`factory/src/agensh_factory`, khác vị trí phác thảo ở các mục Files dự kiến.
+
+Khi hoàn thành ticket, đổi checkbox, thêm ngày/ref, command đã chạy và đường dẫn
+evidence. Không commit secrets/logs thô; lưu báo cáo đã loại thông tin nhạy cảm.
+Nếu phát hiện dependency mới, cập nhật backlog trước khi đi tiếp. Chỉ đổi phạm
+vi hoặc thứ tự sau khi giữ nguyên các gate về ownership, chất lượng và recovery.

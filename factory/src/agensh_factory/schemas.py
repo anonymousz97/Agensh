@@ -1,0 +1,79 @@
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from .gitops import safe_check
+
+
+class Login(BaseModel):
+    username: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=1, max_length=1000)
+
+
+class ProjectInput(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    repository: str = Field(min_length=1, max_length=2000)
+    base_branch: str = Field(default="main", min_length=1, max_length=200)
+    checks: list[list[str]] = Field(default_factory=list, max_length=20)
+
+    @field_validator("checks")
+    @classmethod
+    def valid_checks(cls, value):
+        return [safe_check(command) for command in value]
+
+    @field_validator("name", "repository", "base_branch")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("Value cannot be blank")
+        return value.strip()
+
+
+class TaskInput(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=20000)
+    criteria: str = Field(min_length=1, max_length=10000)
+    priority: Literal["low", "normal", "high", "urgent"] = "normal"
+    dependencies: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("title", "criteria")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("Value cannot be blank")
+        return value.strip()
+
+
+class TaskEdit(TaskInput):
+    version: int = Field(ge=1)
+
+
+class Dispatch(BaseModel):
+    version: int = Field(ge=1)
+    runtime: Literal["checks", "codex", "agensh"]
+    run_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+class Review(BaseModel):
+    head_sha: str = Field(pattern=r"^[0-9a-f]{40,64}$")
+    reason: str = Field(min_length=5, max_length=2000)
+
+
+class ConflictInput(BaseModel):
+    base: str = Field(min_length=1, max_length=200)
+    head: str = Field(min_length=1, max_length=200)
+
+
+class ControlInput(BaseModel):
+    paused: bool
+    token_limit: int = Field(default=0, ge=0, le=2_000_000_000)
+
+
+class ProjectChecks(BaseModel):
+    checks: list[list[str]] = Field(min_length=1, max_length=20)
+
+    @field_validator("checks")
+    @classmethod
+    def valid_checks(cls, value):
+        return [safe_check(command) for command in value]

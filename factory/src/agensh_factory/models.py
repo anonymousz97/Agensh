@@ -1,0 +1,165 @@
+"""Versioned control-plane entities; external payloads are bounded at the API."""
+
+import time
+import uuid
+
+from sqlalchemy import JSON, BigInteger, Boolean, Double, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+def identifier():
+    return uuid.uuid4().hex
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Project(Base):
+    __tablename__ = "projects"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    name: Mapped[str] = mapped_column(String(120))
+    repository: Mapped[str] = mapped_column(Text)
+    base_branch: Mapped[str] = mapped_column(String(200), default="main")
+    checks: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    criteria: Mapped[str] = mapped_column(Text)
+    priority: Mapped[str] = mapped_column(String(12), default="normal")
+    status: Mapped[str] = mapped_column(String(20), default="backlog", index=True)
+    dependencies: Mapped[list] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+    updated_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+
+class Run(Base):
+    __tablename__ = "runs"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    runtime: Mapped[str] = mapped_column(String(16))
+    harness: Mapped[str] = mapped_column(String(16), default="codex")
+    model: Mapped[str | None] = mapped_column(String(120))
+    workers: Mapped[int] = mapped_column(Integer, default=1)
+    timeout: Mapped[int] = mapped_column(Integer, default=300)
+    duration: Mapped[int] = mapped_column(Integer, default=3600)
+    token_limit: Mapped[int] = mapped_column(BigInteger, default=0)
+    checks: Mapped[list] = mapped_column(JSON)
+    state: Mapped[str] = mapped_column(String(20), default="draft")
+    desired_state: Mapped[str] = mapped_column(String(20), default="draft")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    started_at: Mapped[float | None] = mapped_column(Double)
+    ended_at: Mapped[float | None] = mapped_column(Double)
+    heartbeat_at: Mapped[float | None] = mapped_column(Double)
+    reason: Mapped[str | None] = mapped_column(Text)
+    preflight: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+
+class RunCommand(Base):
+    __tablename__ = "run_commands"
+    __table_args__ = (UniqueConstraint("run_id", "idempotency_key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    action: Mapped[str] = mapped_column(String(16))
+    idempotency_key: Mapped[str] = mapped_column(String(100))
+    state: Mapped[str] = mapped_column(String(20), default="pending")
+    version: Mapped[int] = mapped_column(Integer)
+    actor: Mapped[str] = mapped_column(String(120))
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+    finished_at: Mapped[float | None] = mapped_column(Double)
+
+
+class Attempt(Base):
+    __tablename__ = "attempts"
+    __table_args__ = (UniqueConstraint("task_id", "idempotency_key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.id"), index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(100))
+    runtime: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    generation: Mapped[str | None] = mapped_column(String(100))
+    native_session: Mapped[str | None] = mapped_column(String(120))
+    telemetry_offset: Mapped[int] = mapped_column(BigInteger, default=0)
+    telemetry_identity: Mapped[str | None] = mapped_column(String(100))
+    telemetry_error: Mapped[str | None] = mapped_column(Text)
+    workspace: Mapped[str | None] = mapped_column(Text)
+    branch: Mapped[str | None] = mapped_column(String(100))
+    base_sha: Mapped[str | None] = mapped_column(String(64))
+    head_sha: Mapped[str | None] = mapped_column(String(64))
+    started_at: Mapped[float | None] = mapped_column(Double)
+    ended_at: Mapped[float | None] = mapped_column(Double)
+    heartbeat_at: Mapped[float | None] = mapped_column(Double)
+    checks: Mapped[list] = mapped_column(JSON, default=list)
+    review: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+
+class Event(Base):
+    __tablename__ = "events"
+    __table_args__ = (UniqueConstraint("project_id", "source_key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    attempt_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    source_key: Mapped[str | None] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(64))
+    actor: Mapped[str] = mapped_column(String(120))
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[float] = mapped_column(Double, default=time.time, index=True)
+
+
+class Conflict(Base):
+    __tablename__ = "conflicts"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    base_ref: Mapped[str] = mapped_column(String(200))
+    head_ref: Mapped[str] = mapped_column(String(200))
+    base_sha: Mapped[str] = mapped_column(String(64))
+    head_sha: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(30))
+    files: Mapped[list] = mapped_column(JSON, default=list)
+    error: Mapped[str | None] = mapped_column(Text)
+    owner: Mapped[str | None] = mapped_column(String(120))
+    checked_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+
+class Usage(Base):
+    __tablename__ = "usage"
+    __table_args__ = (UniqueConstraint("project_id", "source_key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    attempt_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.id"), index=True)
+    source_key: Mapped[str] = mapped_column(String(200))
+    agent: Mapped[str] = mapped_column(String(120))
+    model: Mapped[str] = mapped_column(String(120), default="unknown")
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cached_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    final_evaluation: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+
+class Control(Base):
+    __tablename__ = "control"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    token_limit: Mapped[int] = mapped_column(Integer, default=0)
+    runner_heartbeat: Mapped[float | None] = mapped_column(Double)
+
+
+def serialize(row):
+    return {column.name: getattr(row, column.name) for column in row.__table__.columns}

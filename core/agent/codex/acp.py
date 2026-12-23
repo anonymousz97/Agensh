@@ -15,8 +15,8 @@ from acp_adapter import close_process
 from harness_config import load_config
 
 class CodexProcess:
-    def __init__(self, on_event, on_exit):
-        self.process = subprocess.Popen([os.environ.get('CODEX_BIN', '/usr/local/bin/codex-wrapped'),
+    def __init__(self, on_event, on_exit, command=None):
+        self.process = subprocess.Popen(command or [os.environ.get('CODEX_BIN', '/usr/local/bin/codex-wrapped'),
             'app-server', '--listen', 'stdio://', '--strict-config'],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr)
         self.writer = threading.Lock()
@@ -140,6 +140,13 @@ class Adapter(acp_adapter.Adapter):
         if method == 'turn/completed':
             self.finished.set()
 
+    def create_process(self):
+        return CodexProcess(self.on_event, self.on_exit)
+
+    def session_options(self, cwd):
+        return {'cwd': cwd, 'model': load_config().model, 'modelProvider': 'agensh',
+                'approvalPolicy': 'never', 'sandbox': 'danger-full-access'}
+
     def open_session(self, parameters, load=False):
         cwd = str(Path(parameters['cwd']).resolve())
         if Path(cwd) != Path.cwd().resolve():
@@ -148,11 +155,10 @@ class Adapter(acp_adapter.Adapter):
             raise ValueError('MCP servers are supplied by the worker configuration')
         if self.codex is not None:
             self.codex.close()
-        self.codex = CodexProcess(self.on_event, self.on_exit)
+        self.codex = self.create_process()
         self.codex.request('initialize', {'clientInfo': {'name': 'agensh', 'title': 'Agensh', 'version': '1.0'}})
         self.codex.send({'method': 'initialized', 'params': {}})
-        options = {'cwd': cwd, 'model': load_config().model, 'modelProvider': 'agensh',
-                   'approvalPolicy': 'never', 'sandbox': 'danger-full-access'}
+        options = self.session_options(cwd)
         if load:
             options.update(threadId=parameters['sessionId'], excludeTurns=True)
         try:

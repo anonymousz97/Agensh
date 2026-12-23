@@ -1,0 +1,470 @@
+"""Operator HTTP boundary. Long-running attempts are consumed by the separate runner."""
+
+import os
+import shutil
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, or_, select, update
+
+from .auth import COOKIE, MAX_AGE, Auth
+from .config import Settings
+from .db import connect, ready
+from .domain import Rejected, audit, control, dependencies, edit_task, enqueue, get_project, get_task
+from .gitops import (
+    GitError,
+    conflict_check,
+    create_mirror,
+    diff,
+    integrate,
+    inventory,
+    mirror_path,
+    resolve,
+    safe_check,
+    validate_repository,
+)
+from .models import Attempt, Conflict, Event, Project, Task, serialize
+from .schemas import (
+    ConflictInput,
+    ControlInput,
+    Dispatch,
+    Login,
+    ProjectChecks,
+    ProjectInput,
+    Review,
+    TaskEdit,
+    TaskInput,
+)
+
+
+def create_app(settings: Settings | None = None):
+    settings = settings or Settings.load()
+    engine, sessions = connect(settings.database_url)
+    auth = Auth(settings)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        yield
+        engine.dispose()
+
+    app = FastAPI(title="SWE-Agent-Factory", version="0.2.0", lifespan=lifespan)
+    app.state.sessions, app.state.settings = sessions, settings
+
+    @app.middleware("http")
+    async def request_boundary(request: Request, call_next):
+        if (
+            request.method not in ("GET", "HEAD", "OPTIONS")
+            and request.headers.get("x-factory-request") != "1"
+        ):
+            return JSONResponse({"detail": "Missing same-origin request marker"}, status_code=403)
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(Rejected)
+    async def domain_error(_, error):
+        return JSONResponse({"detail": str(error)}, status_code=409)
+
+    @app.exception_handler(GitError)
+    async def git_error(_, error):
+        return JSONResponse({"detail": str(error)}, status_code=422)
+
+    def database(request: Request):
+        with sessions() as db, db.begin():
+            if engine.dialect.name == "sqlite" and request.method not in ("GET", "HEAD"):
+                db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            yield db
+
+    DB = Depends(database)
+    USER = Depends(auth.require)
+    from .run_api import register_run_routes
+
+    register_run_routes(app, DB, USER, settings)
+
+    @app.get("/healthz")
+    def health():
+        return {"ok": True, "service": "factory-api"}
+
+    @app.get("/readyz")
+    def readiness(response: Response):
+        try:
+            ok = ready(engine)
+        except Exception:
+            ok = False
+        response.status_code = 200 if ok else 503
+        return {"ready": ok}
+
+    @app.post("/api/login")
+    def login(payload: Login, request: Request, response: Response):
+        token = auth.login(request, payload)
+        response.set_cookie(
+            COOKIE, token, max_age=MAX_AGE, httponly=True, secure=settings.secure_cookie, samesite="strict"
+        )
+        return {"username": settings.username, "role": "owner"}
+
+    @app.post("/api/logout")
+    def logout(response: Response):
+        response.delete_cookie(COOKIE)
+        return {"ok": True}
+
+    @app.get("/api/me")
+    def me(user=USER):
+        return {"username": user, "role": "owner", "mode": "local-trusted-repository"}
+
+    @app.get("/api/system")
+    def system(db=DB, user=USER):
+        row = control(db)
+        fresh = row.runner_heartbeat is not None and time.time() - row.runner_heartbeat < 15
+        return {
+            **serialize(row),
+            "runner_online": fresh,
+            "max_workers": settings.max_workers,
+            "unknown_attempts": db.scalar(
+                select(func.count()).select_from(Attempt).where(Attempt.status == "unknown")
+            ),
+            "codex_available": shutil.which(settings.codex_binary) is not None,
+            "repository_root": str(settings.repository_root),
+            "budget_mode": "soft",
+            "mode": "local-trusted-repository",
+            "observed_at": time.time(),
+        }
+
+    @app.put("/api/system")
+    def set_control(payload: ControlInput, db=DB, user=USER):
+        row = control(db)
+        row.paused, row.token_limit = payload.paused, payload.token_limit
+        for project_id in db.scalars(select(Project.id)):
+            audit(db, project_id, "factory.control", user, payload.model_dump())
+        return serialize(row)
+
+    @app.get("/api/projects")
+    def projects(db=DB, user=USER):
+        return [serialize(row) for row in db.scalars(select(Project).order_by(Project.created_at))]
+
+    @app.post("/api/projects", status_code=201)
+    def add_project(payload: ProjectInput, db=DB, user=USER):
+        for check in payload.checks:
+            safe_check(check)
+        repository = validate_repository(payload.repository, settings.repository_root)
+        from .gitops import git
+
+        git(repository, "check-ref-format", f"refs/heads/{payload.base_branch}")
+        resolve(repository, f"refs/heads/{payload.base_branch}")
+        resolve(repository, payload.base_branch)
+        project = Project(**{**payload.model_dump(), "repository": repository})
+        db.add(project)
+        db.flush()
+        create_mirror(settings, project)
+        audit(db, project.id, "project.created", user, {"name": project.name})
+        return serialize(project)
+
+    @app.get("/api/projects/{project_id}/tasks")
+    def tasks(project_id: str, offset: int = 0, db=DB, user=USER):
+        get_project(db, project_id)
+        return [
+            serialize(row)
+            for row in db.scalars(
+                select(Task)
+                .where(Task.project_id == project_id)
+                .order_by(Task.created_at.desc())
+                .offset(max(0, offset))
+                .limit(100)
+            )
+        ]
+
+    @app.put("/api/projects/{project_id}/checks")
+    def project_checks(project_id: str, payload: ProjectChecks, db=DB, user=USER):
+        project = db.execute(
+            select(Project).where(Project.id == project_id).with_for_update()
+        ).scalar_one_or_none()
+        if project is None:
+            raise Rejected("Project not found")
+        if db.scalar(
+            select(Attempt.id)
+            .where(
+                Attempt.project_id == project_id,
+                Attempt.status.in_(["queued", "running", "review", "unknown"]),
+            )
+            .limit(1)
+        ):
+            raise Rejected("Finish or resolve active attempts before changing acceptance policy")
+        project.checks = payload.checks
+        audit(db, project_id, "project.checks_updated", user, {"count": len(payload.checks)})
+        return serialize(project)
+
+    @app.post("/api/projects/{project_id}/tasks", status_code=201)
+    def add_task(project_id: str, payload: TaskInput, db=DB, user=USER):
+        get_project(db, project_id)
+        values = payload.model_dump()
+        values["dependencies"] = dependencies(db, project_id, payload.dependencies)
+        task = Task(project_id=project_id, **values)
+        db.add(task)
+        db.flush()
+        audit(db, project_id, "task.created", user, {"task_id": task.id, "title": task.title})
+        return serialize(task)
+
+    @app.put("/api/projects/{project_id}/tasks/{task_id}")
+    def update_task(project_id: str, task_id: str, payload: TaskEdit, db=DB, user=USER):
+        edit_task(db, project_id, task_id, payload.version, payload.model_dump(exclude={"version"}), user)
+        db.expire_all()
+        return serialize(get_task(db, project_id, task_id))
+
+    @app.post("/api/projects/{project_id}/tasks/{task_id}/dispatch", status_code=202)
+    def dispatch(project_id: str, task_id: str, payload: Dispatch, db=DB, user=USER):
+        get_project(db, project_id)
+        if payload.runtime == "codex" and not shutil.which(settings.codex_binary):
+            raise HTTPException(409, "Codex executable unavailable on API host; configure runner first")
+        return serialize(
+            enqueue(
+                db,
+                project_id,
+                task_id,
+                payload.version,
+                payload.runtime,
+                payload.idempotency_key,
+                user,
+                payload.run_id,
+            )
+        )
+
+    @app.get("/api/projects/{project_id}/attempts")
+    def attempts(project_id: str, run_id: str | None = None, db=DB, user=USER):
+        get_project(db, project_id)
+        if run_id:
+            from .runs import scoped_run
+
+            scoped_run(db, project_id, run_id)
+        return [
+            serialize(row)
+            for row in db.scalars(
+                select(Attempt)
+                .where(Attempt.project_id == project_id, *([Attempt.run_id == run_id] if run_id else []))
+                .order_by(Attempt.created_at.desc())
+                .limit(100)
+            )
+        ]
+
+    def attempt_for(db, project_id, attempt_id):
+        row = db.get(Attempt, attempt_id)
+        if row is None or row.project_id != project_id:
+            raise Rejected("Attempt not found in project")
+        return row
+
+    @app.post("/api/projects/{project_id}/attempts/{attempt_id}/cancel")
+    def cancel(project_id: str, attempt_id: str, db=DB, user=USER):
+        row = attempt_for(db, project_id, attempt_id)
+        if row.status not in ("queued", "running"):
+            raise Rejected("Only queued/running attempts can be cancelled; unknown attempts require recovery")
+        changed = db.execute(
+            update(Attempt)
+            .where(Attempt.id == attempt_id, Attempt.status.in_(["queued", "running"]))
+            .values(cancel_requested=True)
+            .execution_options(synchronize_session=False)
+        )
+        if changed.rowcount != 1:
+            raise Rejected("Attempt finished before cancellation; refresh its state")
+        audit(db, project_id, "attempt.cancel_requested", user, attempt_id=attempt_id)
+        return {"status": "requested"}
+
+    @app.post("/api/projects/{project_id}/attempts/{attempt_id}/accept")
+    def accept(project_id: str, attempt_id: str, payload: Review, db=DB, user=USER):
+        get_project(db, project_id)
+        project = db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
+        row = attempt_for(db, project_id, attempt_id)
+        if row.status != "review" or row.head_sha != payload.head_sha:
+            raise Rejected("Attempt is not reviewable at this revision")
+        if not row.checks or any(
+            check.get("exit_code") != 0 or check.get("head_sha") != row.head_sha for check in row.checks
+        ):
+            raise Rejected("All acceptance checks must pass on the reviewed revision")
+        task = get_task(db, project_id, row.task_id)
+        if task.status != "review":
+            raise Rejected("Task is not awaiting review")
+        changed = db.execute(
+            update(Attempt)
+            .where(Attempt.id == attempt_id, Attempt.status == "review")
+            .values(status="accepting")
+            .execution_options(synchronize_session=False)
+        )
+        if changed.rowcount != 1:
+            raise Rejected("Another review decision already claimed this attempt")
+        integrate(settings, project, row)
+        row.review = {
+            "actor": user,
+            "reason": payload.reason,
+            "head_sha": payload.head_sha,
+            "at": time.time(),
+        }
+        row.status, task.status = "accepted", "done"
+        task.version += 1
+        task.updated_at = time.time()
+        audit(db, project_id, "delivery.accepted", user, row.review, attempt_id)
+        return serialize(row)
+
+    @app.post("/api/projects/{project_id}/attempts/{attempt_id}/reject")
+    def reject(project_id: str, attempt_id: str, payload: Review, db=DB, user=USER):
+        get_project(db, project_id)
+        db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
+        row = attempt_for(db, project_id, attempt_id)
+        if row.status != "review" or row.head_sha != payload.head_sha:
+            raise Rejected("Attempt is not reviewable at this revision")
+        changed = db.execute(
+            update(Attempt)
+            .where(Attempt.id == attempt_id, Attempt.status == "review")
+            .values(status="rejected")
+            .execution_options(synchronize_session=False)
+        )
+        if changed.rowcount != 1:
+            raise Rejected("Another review decision already claimed this attempt")
+        row.status = "rejected"
+        row.review = {
+            "actor": user,
+            "reason": payload.reason,
+            "head_sha": payload.head_sha,
+            "at": time.time(),
+        }
+        task = get_task(db, project_id, row.task_id)
+        task.status, task.version, task.updated_at = "failed", task.version + 1, time.time()
+        audit(db, project_id, "delivery.rejected", user, row.review, attempt_id)
+        return serialize(row)
+
+    @app.get("/api/projects/{project_id}/events")
+    def events(project_id: str, offset: int = 0, run_id: str | None = None, db=DB, user=USER):
+        get_project(db, project_id)
+        scope = []
+        if run_id:
+            from .runs import scoped_run
+
+            scoped_run(db, project_id, run_id)
+            scope = [
+                or_(
+                    Event.detail["run_id"].as_string() == run_id,
+                    Event.attempt_id.in_(select(Attempt.id).where(Attempt.run_id == run_id)),
+                )
+            ]
+        return [
+            serialize(row)
+            for row in db.scalars(
+                select(Event)
+                .where(Event.project_id == project_id, *scope)
+                .order_by(Event.created_at.desc(), Event.id)
+                .offset(max(0, offset))
+                .limit(100)
+            )
+        ]
+
+    @app.get("/api/projects/{project_id}/progress")
+    def progress(project_id: str, run_id: str | None = None, db=DB, user=USER):
+        get_project(db, project_id)
+        if run_id:
+            from collections import Counter
+
+            from .runs import scoped_run
+
+            scoped_run(db, project_id, run_id)
+            latest = {
+                row.task_id: row.status
+                for row in db.scalars(
+                    select(Attempt).where(Attempt.run_id == run_id).order_by(Attempt.created_at, Attempt.id)
+                )
+            }
+            mapping = {"accepted": "done", "rejected": "failed", "queued": "assigned"}
+            counts = dict(Counter(mapping.get(status, status) for status in latest.values()))
+            return {
+                "counts": counts,
+                "total": len(latest),
+                "accepted": counts.get("done", 0),
+                "observed_at": time.time(),
+                "source": "latest-run-attempt-per-task",
+            }
+        counts = dict(
+            db.execute(
+                select(Task.status, func.count()).where(Task.project_id == project_id).group_by(Task.status)
+            ).all()
+        )
+        total = sum(counts.values())
+        return {
+            "counts": counts,
+            "total": total,
+            "accepted": counts.get("done", 0),
+            "observed_at": time.time(),
+            "source": "factory-state",
+        }
+
+    @app.get("/api/projects/{project_id}/git")
+    def git_inventory(project_id: str, db=DB, user=USER):
+        project = get_project(db, project_id)
+        return {**inventory(mirror_path(settings, project), project.base_branch), "observed_at": time.time()}
+
+    @app.get("/api/projects/{project_id}/diff")
+    def git_diff(project_id: str, base: str, head: str, db=DB, user=USER):
+        project = get_project(db, project_id)
+        return diff(mirror_path(settings, project), base, head)
+
+    @app.get("/api/projects/{project_id}/conflicts")
+    def conflicts(project_id: str, db=DB, user=USER):
+        project = get_project(db, project_id)
+        rows = list(
+            db.scalars(
+                select(Conflict)
+                .where(Conflict.project_id == project_id)
+                .order_by(Conflict.checked_at.desc())
+                .limit(100)
+            )
+        )
+        output = []
+        for row in rows:
+            value = serialize(row)
+            try:
+                value["stale"] = (
+                    resolve(mirror_path(settings, project), row.base_ref) != row.base_sha
+                    or resolve(mirror_path(settings, project), row.head_ref) != row.head_sha
+                )
+            except GitError:
+                value["stale"] = True
+            output.append(value)
+        return output
+
+    @app.post("/api/projects/{project_id}/conflicts", status_code=201)
+    def check_conflict(project_id: str, payload: ConflictInput, db=DB, user=USER):
+        project = get_project(db, project_id)
+        result = conflict_check(mirror_path(settings, project), payload.base, payload.head)
+        row = Conflict(
+            project_id=project_id, base_ref=payload.base, head_ref=payload.head, owner=user, **result
+        )
+        db.add(row)
+        db.flush()
+        audit(db, project_id, "conflict.checked", user, {"id": row.id, "status": row.status})
+        return serialize(row)
+
+    @app.get("/api/projects/{project_id}/usage")
+    def usage(project_id: str, run_id: str | None = None, db=DB, user=USER):
+        from .telemetry import usage_report
+
+        get_project(db, project_id)
+        if run_id:
+            from .runs import scoped_run
+
+            scoped_run(db, project_id, run_id)
+        return usage_report(db, project_id, run_id)
+
+    # Serve built assets from the same origin; no credentials stored in localStorage.
+    web = Path(os.environ.get("FACTORY_WEB_DIST", str(Path(__file__).resolve().parents[2] / "web" / "dist")))
+    if (web / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=web / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404, "API endpoint not found")
+        if not (web / "index.html").is_file():
+            raise HTTPException(503, "Build factory/web first or start the Vite development server")
+        return FileResponse(web / "index.html")
+
+    return app

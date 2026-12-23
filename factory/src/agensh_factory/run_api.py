@@ -1,0 +1,86 @@
+"""Project-scoped HTTP run controls; execution belongs to the runner."""
+
+from typing import Literal
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
+
+from .domain import Rejected, audit, get_project
+from .models import Run, RunCommand, serialize
+from .runs import request_action, scoped_run, used_tokens
+
+
+class RunInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    runtime: Literal["checks", "codex", "agensh"] = "agensh"
+    harness: Literal["codex"] = "codex"
+    workers: int = Field(default=1, ge=1, le=32)
+    timeout: int = Field(default=300, ge=1, le=86400)
+    duration: int = Field(default=3600, ge=1, le=604800)
+    token_limit: int = Field(default=0, ge=0, le=2_000_000_000)
+    model: str | None = Field(default=None, max_length=120)
+
+    @field_validator("name", "model")
+    @classmethod
+    def single_line(cls, value):
+        if value is not None and (not value.strip() or any(c in value for c in "\r\n\0")):
+            raise ValueError("Expected a nonempty single-line value")
+        return value.strip() if value is not None else None
+
+
+class RunAction(BaseModel):
+    action: Literal["start", "pause", "resume", "stop"]
+    version: int = Field(ge=1)
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+def register_run_routes(app, DB, USER, settings):
+    router = APIRouter(prefix="/api/projects/{project_id}/runs", tags=["runs"])
+
+    @router.get("")
+    def list_runs(project_id: str, db=DB, user=USER):
+        get_project(db, project_id)
+        return [
+            {**serialize(row), "used_tokens": used_tokens(db, row.id)}
+            for row in db.scalars(
+                select(Run).where(Run.project_id == project_id).order_by(Run.created_at.desc()).limit(100)
+            )
+        ]
+
+    @router.post("", status_code=201)
+    def create_run(project_id: str, payload: RunInput, db=DB, user=USER):
+        project = get_project(db, project_id)
+        if payload.workers > settings.max_workers:
+            raise Rejected("Run workers exceed configured host capacity")
+        if not project.checks:
+            raise Rejected("Configure acceptance commands before creating a run")
+        row = Run(project_id=project_id, checks=list(project.checks), **payload.model_dump())
+        db.add(row)
+        db.flush()
+        audit(db, project_id, "run.created", user, {"run_id": row.id, "runtime": row.runtime})
+        return serialize(row)
+
+    @router.post("/{run_id}/commands", status_code=202)
+    def command(project_id: str, run_id: str, payload: RunAction, db=DB, user=USER):
+        return serialize(
+            request_action(
+                db, project_id, run_id, payload.action, payload.version, payload.idempotency_key, user
+            )
+        )
+
+    @router.get("/{run_id}/commands")
+    def commands(project_id: str, run_id: str, db=DB, user=USER):
+        scoped_run(db, project_id, run_id)
+        return [
+            serialize(row)
+            for row in db.scalars(
+                select(RunCommand)
+                .where(RunCommand.run_id == run_id)
+                .order_by(RunCommand.created_at.desc())
+                .limit(100)
+            )
+        ]
+
+    app.include_router(router)

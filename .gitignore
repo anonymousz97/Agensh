@@ -33,6 +33,12 @@ __pycache__/
 venv/
 node_modules/
 core/mini-router/dist/
+factory/web/dist/
+factory/web/test-results/
+factory/web/playwright-report/
+factory/.pytest_cache/
+factory/.ruff_cache/
+.pytest_cache/
 
 # Editor and operating-system state.
 .DS_Store

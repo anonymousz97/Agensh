@@ -1,0 +1,30 @@
+[project]
+name = "agensh-factory"
+version = "0.2.0"
+description = "Local software engineering factory control plane for Agensh"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115,<1", "uvicorn>=0.32,<1", "sqlalchemy>=2.0,<2.1",
+  "alembic>=1.14,<2", "pymysql>=1.1,<2", "itsdangerous>=2.2,<3",
+  "pwdlib[argon2]>=0.2,<1",
+]
+
+[dependency-groups]
+dev = ["httpx>=0.28,<1", "pytest>=8,<10", "ruff>=0.11,<1"]
+
+[project.scripts]
+factory = "agensh_factory.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]

@@ -1,0 +1,87 @@
+import { useState, type FormEvent } from "react";
+import { api } from "./api";
+import { Modal } from "./components";
+import type { Project, System } from "./types";
+
+export function SettingsForm({
+  project,
+  system,
+  close,
+  saved,
+}: {
+  project?: Project;
+  system: System;
+  close: () => void;
+  saved: () => void;
+}) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const f = new FormData(e.currentTarget);
+    try {
+      // Validate JSON before either mutation; API independently enforces the policy boundary.
+      const checks = project ? JSON.parse(String(f.get("checks"))) : null;
+      if (project)
+        await api(`/projects/${project.id}/checks`, { checks }, "PUT");
+      await api(
+        "/system",
+        { paused: system.paused, token_limit: Number(f.get("limit")) },
+        "PUT",
+      );
+      saved();
+      close();
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Cấu hình vận hành" close={close}>
+      <form className="form" onSubmit={submit}>
+        <label>
+          Soft token cap toàn factory
+          <input
+            name="limit"
+            type="number"
+            min={0}
+            max={2000000000}
+            defaultValue={system.token_limit}
+            required
+          />
+          <small>
+            0 = không giới hạn. Chặn cấp attempt mới theo usage đã ghi; request
+            đang chạy có thể vượt ngưỡng.
+          </small>
+        </label>
+        {project && (
+          <label>
+            Acceptance commands: {project.name}
+            <textarea
+              name="checks"
+              rows={5}
+              defaultValue={JSON.stringify(project.checks, null, 2)}
+              required
+            />
+            <small>
+              Mảng JSON argv. Chỉ đổi khi không còn attempt
+              queued/running/review/unknown. Commands chạy cục bộ trong clone
+              riêng của repository tin cậy.
+            </small>
+          </label>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <button className="primary" disabled={busy}>
+          {busy ? "Đang lưu…" : "Lưu cấu hình"}
+        </button>
+      </form>
+    </Modal>
+  );
+}

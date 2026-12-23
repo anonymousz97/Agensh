@@ -78,6 +78,16 @@ We support [Copilot](https://github.com/github/copilot-cli), [Codex](https://git
 
 ## Repository structure
 
+### SWE-Agent-Factory control plane
+
+The local factory in [`factory/`](factory/README.md) adds an operator dashboard
+for tasks, progress, Git history, sessions, token usage and merge conflicts.
+It manages Project Runs, executes real Codex through Agensh ACP (or direct
+Codex/acceptance commands) in isolated clones, records live session/token events,
+and integrates operator-approved revisions into a private mirror. See the
+[setup guide](factory/README.md), [implementation status](docs/factory-implementation.md)
+and [remaining plan](tasks/plan.md). The existing benchmark runtime is unchanged.
+
 The codebase is organized into three levels.
 
 | Directory | Contains | Guide |

@@ -1,0 +1,144 @@
+export type Project = {
+  id: string;
+  name: string;
+  repository: string;
+  base_branch: string;
+  checks: string[][];
+};
+export type Task = {
+  id: string;
+  title: string;
+  description: string;
+  criteria: string;
+  status: string;
+  version: number;
+  priority: string;
+  dependencies: string[];
+  created_at: number;
+};
+export type Attempt = {
+  id: string;
+  task_id: string;
+  status: string;
+  runtime: string;
+  generation: string | null;
+  run_id: string | null;
+  native_session: string | null;
+  telemetry_error: string | null;
+  branch: string | null;
+  base_sha: string | null;
+  head_sha: string | null;
+  started_at: number | null;
+  ended_at: number | null;
+  heartbeat_at: number | null;
+  error: string | null;
+  cancel_requested: boolean;
+  checks: {
+    command: string[];
+    exit_code: number;
+    head_sha: string;
+    output: string;
+  }[];
+  review: { actor: string; reason: string } | null;
+};
+export type RunRecord = {
+  id: string;
+  project_id: string;
+  name: string;
+  runtime: "checks" | "codex" | "agensh";
+  harness: string;
+  model: string | null;
+  workers: number;
+  timeout: number;
+  duration: number;
+  token_limit: number;
+  used_tokens: number;
+  version: number;
+  state: string;
+  desired_state: string;
+  started_at: number | null;
+  heartbeat_at: number | null;
+  reason: string | null;
+  preflight: { transport: string; harness_version?: string } | null;
+};
+export type System = {
+  runner_online: boolean;
+  paused: boolean;
+  token_limit: number;
+  max_workers: number;
+  unknown_attempts: number;
+  codex_available: boolean;
+  mode: string;
+  repository_root: string;
+  observed_at: number;
+};
+export type Event = {
+  id: string;
+  attempt_id: string | null;
+  kind: string;
+  actor: string;
+  detail: Record<string, unknown>;
+  created_at: number;
+};
+export type Conflict = {
+  id: string;
+  status: string;
+  base_ref: string;
+  head_ref: string;
+  base_sha: string;
+  head_sha: string;
+  files: string[];
+  error: string | null;
+  owner: string | null;
+  checked_at: number;
+  stale: boolean;
+};
+export type GitData = {
+  base_sha: string;
+  branches: { name: string; sha: string; ahead: number; behind: number }[];
+  commits: {
+    sha: string;
+    parents: string[];
+    timestamp: number;
+    subject: string;
+  }[];
+  worktrees: string;
+  observed_at: number;
+};
+export type Usage = {
+  available: boolean;
+  requests: number;
+  measured_requests: number;
+  missing_usage: number;
+  partial_attempts: number;
+  unattributed_requests: number;
+  input_tokens: number;
+  output_tokens: number;
+  cached_tokens: number;
+  budget_tokens: number;
+  burn_per_minute: number;
+  last_record_at: number | null;
+  groups: {
+    agent: string;
+    model: string;
+    input: number;
+    output: number;
+    cached: number;
+  }[];
+  buckets: { at: number; input: number; output: number; requests: number }[];
+  cost_reason: string;
+};
+export type Progress = {
+  counts: Record<string, number>;
+  total: number;
+  accepted: number;
+};
+export type Data = {
+  tasks: Task[];
+  attempts: Attempt[];
+  events: Event[];
+  conflicts: Conflict[];
+  git: GitData | null;
+  usage: Usage | null;
+  progress: Progress | null;
+};
