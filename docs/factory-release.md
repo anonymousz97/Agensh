@@ -25,9 +25,20 @@ và thu hồi quyền. Kết quả axe chỉ áp dụng cho các trạng thái �
 | Giao việc | Trên Agensh, F37b chỉ được giao sau khi F37a đã nghiệm thu. F42b trượt định dạng ở lần đầu, giữ nguyên lần lỗi và giao lại trong clone mới. [Lịch sử](factory-self-development.md) |
 | Tiến độ | [Ca trình duyệt với Codex](factory-smoke.md) tạo PR #2. Khi CI qua, số task nghiệm thu vẫn là 0. Sau khi owner khác kiểm tra diff, duyệt và merge, số này tăng lên 1. |
 | Git tree | Kiểm tra DAG, liên kết diff theo SHA, ahead/behind, PR, checkout worker và yêu cầu đồng bộ. Đã đồng bộ `758c3db` qua sáu bước kiểm tra trước F42b. Nguồn camera giữ nguyên `e2154365`. |
-| Sessions | Trước F42e9, Agensh có 13 attempt, 12 generation và 8 thread Codex đã xác minh. Camera có 4 thread và 1 generation cũ thiếu ID. Không có thread đang mở ở thời điểm đó. |
-| Token burn | Đối chiếu tổng 4.410.006 token của hai project khi [khôi phục](factory-backup.md). Camera có 15 dòng báo cache read. Không hiển thị số đo giả cho cache write hay reasoning còn thiếu. |
+| Sessions | Sau F42e9, Agensh có 9 thread Codex đã xác minh. Camera có 4 thread và 1 generation cũ thiếu ID. Không có thread đang mở ở thời điểm đối chiếu. |
+| Token burn | Đối chiếu API và SQLite trên 109 bản ghi. Agensh dùng 4.518.690 token, camera dùng 372.743. Camera có 15 dòng báo cache read. Không hiển thị số đo giả cho cache write hay reasoning còn thiếu. |
 | Conflicts | [Kịch bản Git thật](../factory/web/e2e/conflicts.spec.ts) tái hiện tranh chấp nhận việc và merge conflict, gán người xử lý, sửa và recheck. Bộ kiểm tra riêng phân biệt chạm cùng file với conflict đã xác nhận. |
+
+Trong project tự phát triển, lần đồng bộ `3b4cb296` ở SHA
+`ddfb2a5` vẫn có trạng thái failed. Lần đó `source.spec.ts` trượt
+vì tác vụ đồng bộ nằm trong hàng đợi quá 15 giây. Bản `5457f77`
+sửa dữ liệu thử của Sessions để cấp và trả slot sau mỗi ca. Lần
+đồng bộ `bf0eeba6` ở `2a12dc7` bao gồm SHA cũ và bản sửa, qua đủ
+tám ca trình duyệt lúc đó và được nghiệm thu. Trên `ae29a2a`, chạy
+liền `sessions.spec.ts` và `source.spec.ts` ba lần, mỗi lần dùng
+server mới. Cả ba lượt qua 4/4 ca. Tab Tiến độ giữ lần lỗi cũ để
+truy vết. Tổng task bao gồm từng yêu cầu đồng bộ và khác số ticket
+F01–F42.
 
 ## Tám tình huống nghiệm thu
 
@@ -49,7 +60,7 @@ Các tệp `test_*.py` nằm trong [factory/tests](../factory/tests/).
 
 | Thành phần | Phạm vi đã chạy | Giới hạn cần tính đến |
 | --- | --- | --- |
-| Máy chủ trực tiếp | macOS 26.5.2 ARM64, Git 2.50.1, Python 3.13.11 và 3.11, uv 0.11.7. Khởi động mới, dừng bằng Ctrl+C và khởi động lại bằng `bash factory/dev.sh` | Lệnh kiểm tra local chạy với quyền tài khoản worker. Chỉ nhận mã và cấu hình tin cậy. |
+| Máy chủ trực tiếp | macOS 26.5.2 ARM64, Git 2.50.1, Python 3.11, 3.13.11 và 3.14.3, uv 0.11.7. Khởi động mới, dừng bằng Ctrl+C và khởi động lại bằng `bash factory/dev.sh` | Lệnh kiểm tra local chạy với quyền tài khoản worker. Chỉ nhận mã và cấu hình tin cậy. |
 | Linux | Python 3.13 trên Debian Bookworm ARM64, người dùng thường, SQLite, chạy test khi đã tắt mạng | Việc build image và cài dependency thực hiện trước. Chưa chạy trên máy Linux x86-64 riêng, Windows hay cụm nhiều host. |
 | Compose | Docker Desktop, engine Linux ARM64 29.7.2, Compose v5.5.1. Năm dịch vụ, MySQL 8.4, nâng từ schema 0003, kiểm tra lại sau restart | Hai Docker daemon lồng nhau cần đặc quyền. Cần host dành riêng, xem [ranh giới quyền](factory-operations.md#các-ranh-giới-quyền). |
 | Git và PR | Mirror riêng, đồng bộ local, Gitea 1.22.6 riêng từng run. Đăng ký repo riêng qua alias. Kiểm tra base và head trong Python 3.13 offline, UID 65534 | Không lấy dependency qua mạng hoặc khởi tạo submodule trong CI này. Chưa chứng nhận PR qua GitHub hay GitLab. |
@@ -68,31 +79,49 @@ Ví dụ [F42e9](factory-self-development.md#f42e9-và-bản-xuất-git) có ng�
 260.000, thời gian chờ 60 giây và tổng cuối 481.427 token. Lượt bị hủy
 vẫn tính usage.
 
+Hai project trên máy đang dùng ghi nhận tổng cộng 4.891.433 token.
+Con số này gồm 4.410.006 token ở lần [khôi phục](factory-backup.md)
+trước đó và 481.427 token của F42e9. Nó bao gồm cả các lượt cũ, không
+tính các bộ thử trên database tạm. Cache read đã nằm trong input.
+Không quy đổi thành tiền khi thiếu dữ liệu giá.
+
 [Bài đo trên 20.000 attempt](factory-performance.md) dùng bốn tài khoản
 và 100 mẫu mỗi API. Khi đo riêng trên MySQL, p95 báo cáo Sessions đạt
 183,64 ms và báo cáo token đạt 469,37 ms. Một lần chạy chung với build
 image và render đã vượt ngưỡng 250 ms ở Sessions và tổng tiến độ.
 Cần đo lại nếu tăng tải hoặc dùng chung Docker host với tác vụ nặng.
+Đã kiểm tra thêm [144 request trên hai project đang dùng](factory-performance.md#kiểm-tra-thêm-trên-instance-đang-dùng).
 
 ## Kiểm tra bản phát hành
 
-Mã ứng dụng tại `aa962b9` trên nhánh `factory/self-development`. Lần
-sửa cuối trong Python runtime là `9e7c2ae`. Hai commit tiếp theo giới
-hạn nội dung của gói phát hành, thêm bước kiểm tra gói và sửa hướng
-dẫn về thời gian chờ trên web. Schema là `0021`. Các lệnh chạy tại máy
-phát triển. [Workflow CI](../.github/workflows/ci.yml) đã được kiểm tra
+Mã ứng dụng chốt tại `ae29a2a` trên nhánh `factory/self-development`.
+Schema là `0021`. Lần sửa cuối trong Python runtime là `9e7c2ae`.
+Bản `aa962b9` thêm kiểm tra gói và hướng dẫn về thời gian chờ. Thay
+đổi mã duy nhất sau đó là CSS tách nhãn trong bảng và test Playwright
+đo khoảng cách giữa các dòng. Các lệnh chạy tại máy phát triển. [Workflow CI](../.github/workflows/ci.yml) đã được kiểm tra
 bằng actionlint, chưa chạy trên GitHub Actions.
 
 ### Bộ kiểm tra theo môi trường
 
 | Phép kiểm tra | Kết quả |
 | --- | --- |
+| `make -C factory setup` rồi `make -C factory acceptance`, `aa962b9` | Clone sạch, Python 3.13.11, Node 22.24.0, SQLite, MySQL 8.4 và Gitea 1.22.6. 502 test và 4 subtest qua trong 26 phút 21 giây, 14 bỏ qua. Chromium qua 21 ca trong 2,8 phút, bỏ qua một ca. Xác nhận 230 mục trong gói nguồn Python và 88 tệp runtime trong wheel. |
+| `make -C factory acceptance`, `9e7c2ae` | Archive sạch. Trên SQLite và MySQL 8.4, 502 test và 4 subtest qua trong 32 phút 10 giây, 14 bỏ qua. Chromium qua 21 ca trong 3 phút, bỏ qua một ca gọi model. |
+| `make -C factory setup check e2e package-check`, `ae29a2a` | Clone sạch, Gitea thật, 21 ca Chromium qua trong 3,2 phút, bỏ qua một ca gọi model đã chạy riêng. Kiểm tra định dạng 162 tệp và nội dung gói sau E2E đều qua. |
 | Python 3.11 trên macOS, `9e7c2ae` | 261 test và 4 subtest qua, 20 bỏ qua. SQLite, cảnh báo DeprecationWarning được coi là lỗi. Đã kiểm tra đăng nhập Codex, không gọi model trong bộ này. |
+| Python 3.14.3 trên macOS, `ae29a2a` | 261 test và 4 subtest qua trong 263,59 giây, 20 bỏ qua. SQLite, môi trường Python tách biệt, dependency từ lockfile. |
+| Khởi động bằng `bash factory/dev.sh`, `ae29a2a` | Node 26.7.0, `uv` tự chọn Python 3.13.11. Cả hai lần đều đăng nhập được, worker thấy Codex và Ctrl+C dừng sạch nhóm tiến trình. |
 | Python 3.13 trong Linux container, `9e7c2ae` | 260 test và 4 subtest qua, 21 bỏ qua. SQLite, UID 1000, không mở kết nối ra mạng khi chạy pytest. |
 | `make -C factory compose-smoke`, `aa962b9` | Qua trong 208,56 giây. Giữ task và review cũ sau nâng cấp. Lượt `27dd6ed2` tích hợp PR #2 tại `03c1f836422546787b728133ab44643772c9f677` và kiểm tra lại sau restart. |
 | `make -C factory live` sau `bedb1b3` | Cả năm ca qua bằng Codex thật, gồm hủy vì token, gián đoạn receiver và kiểm tra các PR bị chặn. Tổng 334.435 token cho lượt chạy lại thành công. |
 | `make -C factory live-browser`, `f931f48` | Từ giao việc tới kiểm tra và duyệt bằng hai tài khoản. Một lần gọi thật, 66.114 token. [Chi tiết từng ca](factory-smoke.md). |
 | `make -C factory package-check` | Sau khi build UI và chạy Playwright, sdist loại kết quả trình duyệt. Wheel chứa đúng 88 tệp runtime, gồm 21 migration. Đã thử thêm 17 tệp giả lập, cả hai gói và wheel build trực tiếp đều không chứa tệp này. |
+
+Trong `acceptance`, 10 ca bỏ qua là năm ca Codex có tính quota được
+thu thập cho hai loại DB. Lệnh `live` chạy riêng năm ca này trên SQLite.
+Một ca Compose chạy riêng. Ba lượt bỏ qua còn lại kiểm tra chiều
+khôi phục và hành vi khóa tùy DB. Mỗi lượt chạy ở DB phù hợp. Ca
+trình duyệt cần quota được tách thành `live-browser`.
 
 Không cộng số test giữa môi trường vì có ca lặp lại. Các lượt `live`
 và `live-browser` nêu trên cộng lại là 400.549 token. Đây chỉ là hai
@@ -107,6 +136,13 @@ lần, kiểm tra đăng nhập và trạng thái worker. Dùng `FACTORY_AGENSH_
 trỏ tới repo này, `FACTORY_WEB_DIST` trỏ tới web đã build. Wheel chỉ
 cung cấp gói Python. Cài từ repo theo [hướng dẫn](../factory/README.md)
 để có đủ profile, adapter và giao diện.
+
+Thử lại trên `ae29a2a` bằng các tệp bàn giao riêng. Kiểm tra SHA-256
+của bốn gói, đối chiếu 483 tệp và quyền thực thi với Git. Giải nén
+source và giao diện vào thư mục mới không có `.git`. Đặt hai biến trên
+trỏ tới nội dung vừa giải nén. Cài wheel với `UV_OFFLINE=1` và cache
+đã có sẵn trên máy. Xác nhận API báo 0.3.0 và ba tệp HTML, CSS,
+JavaScript nhận qua HTTP giống từng byte trong gói giao diện.
 
 Trên bản cài thử đó, tạo hai repository và ba tài khoản. Project A có
 hai task phụ thuộc. Xác nhận operator chỉ được truy cập A, bị chặn khi
@@ -125,6 +161,9 @@ remote. Hai checkout nguồn sạch.
 - Đã biên dịch mọi module Python được Git theo dõi bằng Python 3.11 và
   nhóm module worker, skills, tester bằng Python 3.10. Kiểm tra cú pháp
   các tệp shell theo interpreter.
-- `bash core/scripts/render_check.sh 1d454dc` trả mã 3 trên macOS và
-  Linux. Đã xem diff, chỉ thêm `stacks/software_factory`. Xem
+- `bash core/scripts/render_check.sh main` trả mã 3 trên macOS. So với
+  Agensh 1.5 `b1b4a11`, 336 tệp sinh ra giữ nguyên, chỉ thêm hai tệp
+  trong `stacks/software_factory`. So sánh độc lập trong container Linux
+  ARM64 không nối mạng cũng chỉ thêm stack này. Kết quả nhất quán với
+  lần so sánh mốc phát triển `1d454dc`. Xem
   [bằng chứng F42b](factory-self-development.md#f42b-với-codex-trực-tiếp).

@@ -106,3 +106,26 @@ kết quả sau khi tách việc build và render khỏi phép đo. Giới hạn
 cho chín API, 1 giây cho báo cáo token là tiêu chí cho tập thử này.
 Cần đo trên máy vận hành khi tăng đồng thời số worker, thời lượng CI,
 kích thước patch hoặc lịch sử.
+
+## Kiểm tra thêm trên instance đang dùng
+
+Ngày 23 tháng 12, bản `ae29a2a` trên macOS ARM64 và SQLite. Bốn phiên
+đăng nhập riêng của cùng tài khoản quản trị, hai phiên mỗi project Agensh
+và camera. Mỗi phiên thực hiện sáu vòng đọc qua HTTP loopback, đổi thứ
+tự API sau mỗi vòng. Hai bộ nghiệm thu trên DB thử chạy đồng thời.
+Không có model đang chạy trong hai project này.
+
+| API | Số mẫu | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| `/tasks/page` | 24 | 13,2 | 22,3 |
+| `/progress` | 24 | 14,2 | 20,6 |
+| `/git` | 24 | 60,3 | 74,5 |
+| `/capacity` | 24 | 20,4 | 71,9 |
+| `/usage` | 24 | 21,9 | 45,6 |
+| `/conflicts/page` | 24 | 8,8 | 18,4 |
+
+Cả 144 request thành công. Đã kiểm tra project của các task, tiến độ,
+SHA, số phiên và token theo từng project. Số đo bao gồm đọc JSON, dùng
+p95 theo thứ tự mẫu, không bao gồm thời gian vẽ trang. Mục tiêu là phát
+hiện nhầm dữ liệu khi mở nhiều phiên. Đây là hai project nhỏ, không thể
+suy ra thông lượng tối đa hoặc độ trễ khi chạy nhiều agent từ bảng này.

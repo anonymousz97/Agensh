@@ -1,19 +1,16 @@
 # SWE-Agent-Factory — implementation backlog
 
-Kế hoạch: [plan.md](plan.md). Một local slice đã triển khai; trạng thái chi tiết:
-[implementation report](../docs/factory-implementation.md). Thứ tự mặc định:
-F01 → F42; dependency cho phép đổi thứ tự khi cần. Không đánh dấu hoàn tất chỉ
-vì đã có màn hình mock. Mỗi ticket là một diff tập trung, mặc định S/M; nếu phạm
-vi thực tế vượt khoảng năm file nghiệp vụ hoặc một phiên làm việc tập trung,
-tách thành subticket trong tài liệu này trước khi code. Scaffold/config sinh tự
-động phải được review nhưng không phải lý do gộp thêm tính năng vào ticket.
+Các mục F01–F42 theo [kế hoạch](plan.md) mô tả yêu cầu ban đầu và bằng
+chứng triển khai. Xem [trạng thái sản phẩm](../docs/factory-implementation.md)
+và [nghiệm thu 0.3](../docs/factory-release.md) để biết phạm vi hỗ trợ
+hôm nay. Đường dẫn trong mục **Files dự kiến** và tên test ở các ticket
+ban đầu là phác thảo. Mã Python nằm trong `factory/src/agensh_factory`.
 
-Verification commands trong ticket là **mục tiêu sẽ được tạo**, trừ các lệnh
-kiểm tra Agensh hiện có. `UT(name)` nghĩa là suite `factory/tests/test_<name>.py`
-chạy bằng `python3 -m unittest discover -s factory/tests -p 'test_<name>.py'`.
-`WEB` là build + typecheck của `factory/web`; `UI(name)` là browser E2E được
-lọc theo tên kịch bản. Checkpoint là gate kỹ thuật và nơi lưu evidence, không
-tự phát sinh yêu cầu xin phép cho các bước code đã được người dùng giao.
+`UT(name)` chỉ nhóm pytest tương ứng trong `factory/tests`. Chạy theo
+file thực tế, ví dụ `uv run --project factory --locked pytest -c factory/pyproject.toml factory/tests/test_control_plane.py`.
+`WEB` tương ứng `make -C factory web`, `UI(name)` là kịch bản Playwright
+trong `factory/web/e2e`. Xem [các lệnh kiểm tra](../factory/README.md#kiểm-tra)
+để chọn DB, Docker và các bài thử cần tài khoản Codex.
 
 ## M0 — Nền quản trị
 
@@ -26,7 +23,7 @@ operator; map từng integration vào code nguồn và điều kiện môi trư�
 **Verification:** Review contract với các negative cases trong plan; mọi blocker
 có cách phát hiện preflight và trạng thái fallback rõ ràng.
 **Dependencies:** Không.
-**Files dự kiến:** `docs/factory-contracts.md`, `docs/factory-decisions.md`.
+**Tài liệu:** [Hợp đồng và quyết định thiết kế](../docs/factory-contracts.md).
 **Scope:** S.
 
 ### [x] F02 — Bootstrap factory API
@@ -1644,14 +1641,14 @@ qua giữa hai instance dùng MySQL độc lập. Đối chiếu 6 project, 5 PR
 10 trích đoạn. Worker mới giữ pause, mật khẩu cũ bị từ chối. Đã dọn
 hai cụm và volume thử. [Hướng dẫn](../docs/factory-operations.md).
 
-### [ ] F42 — Release acceptance và compatibility matrix
+### [x] F42 — Release acceptance và compatibility matrix
 
 **Mô tả:** Nối suite factory vào CI, chạy toàn bộ acceptance trong plan; ghi phạm
 vi hỗ trợ harness/host và limitations trước khi đánh dấu release usable.
 **Acceptance:** Từng tab có live evidence; security/behavioral/DB/UI suites qua;
 harness chưa live-tested ghi chưa xác minh, baseline Agensh không regression.
-**Verification:** Full focused CI + fake stack; live smoke matrix theo capability;
-ba skill-pack checks, router build và render check liên quan.
+**Verification:** Bộ CI, môi trường Gitea tạm, Codex thật theo capability,
+bốn skill pack, router build và render check liên quan.
 **Dependencies:** F24, F28, F30, F35, F36, F39, F40, F41.
 **Files dự kiến:** `.github/workflows/ci.yml`, release acceptance runner,
 compatibility fixtures, `docs/factory-release.md`, root README factory entry.
@@ -1710,35 +1707,60 @@ Ngày 23 tháng 12, chính Factory giao Codex trực tiếp và nghiệm thu
 `3ec729b`. Kiểm tra so với `1d454dc` trên macOS và Linux chỉ thêm
 `stacks/software_factory`. Xem [hai lần giao](../docs/factory-self-development.md).
 
-#### [ ] F42c — Lệnh nghiệm thu và CI
+#### [x] F42c — Lệnh nghiệm thu và CI
 
 Nối Gitea, kiểm tra policy, router, web, MySQL và các lệnh opt-in vào quy
 trình kiểm tra. Giữ riêng ca dùng quota Codex và ca cần Docker đặc quyền.
 
-#### [ ] F42c1 — Thư viện TestClient
+Ngày 23 tháng 12, `8942f6f` và `6d5bfbe`. [Workflow CI](../.github/workflows/ci.yml)
+dùng `make -C factory acceptance` với MySQL thử nghiệm, Gitea và Chromium.
+Đã chạy tại máy phát triển, kiểm tra workflow bằng actionlint. Không
+gọi model hay chạy daemon đặc quyền trong lệnh này. Xem [các bộ kiểm tra
+theo môi trường](../docs/factory-release.md#bộ-kiểm-tra-theo-môi-trường).
+
+#### [x] F42c1 — Thư viện TestClient
 
 Tách dependency dành riêng cho TestClient vào nhóm dev và xử lý cảnh
 báo khi chạy phiên bản Starlette đang khóa.
 
-#### [ ] F42d — Phiên bản và hướng dẫn
+`7b37448` dùng httpx2 cho TestClient. Ngày 23 tháng 12, 46 ca
+và bốn subtest trọng tâm qua trên Python 3.11 khi coi cảnh báo
+DeprecationWarning là lỗi. Bản cài wheel riêng chỉ dùng dependency runtime.
+
+#### [x] F42d — Phiên bản và hướng dẫn
 
 Đồng bộ phiên bản API, web và lockfile. Cập nhật hướng dẫn khởi động,
 hợp đồng và sơ đồ hệ thống theo bản đã chạy.
 
-#### [ ] F42d1 — Metadata bản 0.3
+#### [x] F42d1 — Metadata bản 0.3
 
 Lấy phiên bản giao diện và API từ metadata gói. Cập nhật hai lockfile
 và xác nhận version khi build, cài đặt và khởi động.
 
-#### [ ] F42d2 — Tài liệu sử dụng và vận hành
+Ngày 23 tháng 12, `55800be`. `uv build` tạo sdist và wheel có
+21 migration. Cài wheel với dependency khóa và kiểm tra hash, chạy
+`uv pip check`, `migrate` hai lần trên DB mới. API báo 0.3.0, web
+đăng nhập được và worker nhận Codex CLI 0.180.0.
+
+#### [x] F42d2 — Tài liệu sử dụng và vận hành
 
 Cập nhật README, contracts, hướng dẫn cho agent và trạng thái triển khai.
 Đối chiếu lệnh và liên kết với mã nguồn phát hành.
 
-#### [ ] F42e — Nghiệm thu và ma trận hỗ trợ
+Ngày 23 tháng 12, cập nhật [cách chạy](../factory/README.md) và
+[hợp đồng](../docs/factory-contracts.md). Đã thử `bash factory/dev.sh`
+hai lần trên bản sạch `aa962b9`, dừng cả hai bằng Ctrl+C. Đã kiểm tra
+link, endpoint OpenAPI, tên test, đăng nhập và cài từ wheel.
+
+#### [x] F42e — Nghiệm thu và ma trận hỗ trợ
 
 Đối chiếu tám tình huống trong plan, bằng chứng theo tab và giới hạn hỗ trợ.
 Đưa bản đã kiểm tra lên instance local và đồng bộ project Agensh qua Factory.
+
+Ngày 23 tháng 12, instance `ae29a2a` dùng schema 0021 trên hai project.
+Lượt đồng bộ `250e529f` nghiệm thu `9e7c2ae` qua sáu lệnh kiểm tra.
+[Báo cáo phát hành](../docs/factory-release.md) ghi kết quả tám tình huống,
+sáu tab, các lần gọi Codex thật và những môi trường chưa kiểm chứng.
 
 #### [x] F42e1 — Tương phản và trạng thái tải trên Giao việc
 
@@ -1758,12 +1780,17 @@ bao gồm tình huống baseline, thiếu ID, reconnect, mất heartbeat và tha
 Ngày 23 tháng 12, 16 ca capacity, scheduler và concurrent slots qua trên
 SQLite và MySQL. Mất heartbeat trả null cho số phiên đang mở.
 
-#### [ ] F42e3 — Hiển thị số phiên
+#### [x] F42e3 — Hiển thị số phiên
 
 Cập nhật thẻ thống kê Sessions, kiểm tra thao tác theo scope, axe, layout
 và dữ liệu thực từ phiên phát triển F42b.
 
-#### [ ] F42e4 — Kiểm tra tải thống kê phiên
+Ngày 23 tháng 12, `e5eee51`. Khi chạy bản `f931f48`, Agensh có 8
+thread, 12 generation, 13 attempt và 0 phiên đang mở. Đã đối chiếu
+project camera và Agensh, cả 48 tổ hợp project, tab và kích thước màn
+hình không tràn ngang và axe không báo vi phạm.
+
+#### [x] F42e4 — Kiểm tra tải thống kê phiên
 
 Thêm API capacity vào phép đo hiện có với 20.000 attempts, bốn tài khoản,
 100 mẫu trên mỗi DB, giới hạn p95 dưới 250 ms. Ghi kết quả và giới hạn đo.
@@ -1771,15 +1798,25 @@ Thêm API capacity vào phép đo hiện có với 20.000 attempts, bốn tài k
 Lần đầu đo MySQL p95 373,90 ms. Truy vấn DISTINCT tốn 215–225 ms,
 tra container đang chạy tốn 73–75 ms khi lịch sử có 20.000 lần dừng.
 
-##### [ ] F42e4a — Đếm ID theo byte
+Ngày 23 tháng 12 sau hai thay đổi dưới đây, p95 đạt 76,80 ms trên
+SQLite và 183,64 ms trên MySQL khi đo riêng. Xem [kết quả và ảnh hưởng
+tải đồng thời](../docs/factory-performance.md).
+
+##### [x] F42e4a — Đếm ID theo byte
 
 Dùng cùng quy tắc phân biệt ID trên MySQL và SQLite. Kiểm tra ID chỉ
 khác chữ hoa, giữ DISTINCT với reconnect và đo lại thời gian.
 
-##### [ ] F42e4b — Index trạng thái Gitea
+Ngày 23 tháng 12, `test_capacity.py` xác nhận hai ID khác chữ hoa
+được đếm riêng khi một ID xuất hiện nhiều lần trên cùng project.
+
+##### [x] F42e4b — Index trạng thái Gitea
 
 Thêm index cho worker và tab Sessions để bỏ qua lịch sử đã dừng, kiểm
 tra migration và EXPLAIN, sau đó chạy lại benchmark.
+
+Ngày 23 tháng 12, `00d9ee8`, migration 0021. Đã kiểm tra EXPLAIN
+và chạy `benchmark_workspace.py` đủ 100 mẫu cho từng API và DB.
 
 #### [x] F42e5 — Xác nhận tiến trình sau dừng vì ngân sách
 
@@ -1805,34 +1842,103 @@ bị gián đoạn phải báo chưa rõ.
 Ngày 23 tháng 12, tái hiện trên hai DB. 40 ca capacity, ingestion ACP
 và Codex trực tiếp qua sau sửa.
 
+#### [x] F42e7 — Phân biệt số đo 0 với thành phần thiếu
+
+##### [x] F42e7a — Dữ liệu và chi phí
+
+Đối chiếu số lần có từng thành phần cache, reasoning và số lượt có đủ
+điều kiện tính giá. Thiếu thành phần làm thay đổi giá thì không dự toán
+lượt đó. Giữ tổng ngân sách input cộng output và số liệu cũ. Kiểm tra
+trên hai DB và đo lại với 20.000 dòng.
+
+Ngày 23 tháng 12, `1fc5d2c`. Đối chiếu `test_pricing.py`,
+`test_usage_queries.py` và [bài đo](../docs/factory-performance.md).
+p95 báo cáo token toàn kỳ đạt 147,92 ms trên SQLite, 469,37 ms trên MySQL.
+
+##### [x] F42e7b — Hiển thị số đo trên Token burn
+
+Hiển thị độ phủ theo thành phần khi thiếu, số đo 0 thật và đỉnh biểu
+đồ 0. Kiểm tra trình duyệt với dữ liệu đầy đủ, một phần và thiếu.
+
+Ngày 23 tháng 12, `628b7f9`. Hai ca `usage.spec.ts` qua trên
+Chromium. Camera có 15 dòng báo cache read, thiếu toàn bộ số đo
+cache write và reasoning. Hai thành phần thiếu hiển thị dấu gạch.
+
+#### [x] F42e8 — Trình duyệt với Codex thật và PR độc lập
+
+Tách lệnh opt-in cho một lượt gọi Codex từ web trên project tạm,
+mở PR và kiểm tra diff bằng tài khoản owner thứ hai. Đối chiếu slot,
+session, usage, tiến độ, Git và SHA tích hợp. Không dùng quota trong CI.
+
+Ngày 23 tháng 12, `f931f48`. `make -C factory live-browser` qua
+với Codex thật. Lượt `7f350f80` có một thread, 66.114 token,
+[PR #2 được duyệt đúng SHA](../docs/factory-smoke.md).
+
+#### [x] F42e9 — Chỉ bàn giao lịch sử đã tích hợp
+
+Ngày 23 tháng 12, chạy `factory export` tại mirror Agensh `3ec729b`.
+HEAD đúng nhưng mang theo 21 ref và remote trỏ về mirror, trong đó có
+commit `3fa8d14` từng trượt kiểm tra. Cần chỉ xuất nhánh đã tích hợp
+và lịch sử của nhánh đó, không giữ tag khác, nhánh riêng hay remote.
+Kiểm tra trên Git thật, giữ nguyên nguồn và mirror, chặn ghi đè đích
+có sẵn. Đối chiếu lại bằng bản xuất của Agensh.
+
+Ngày 23 tháng 12, `9e7c2ae`. Mười ca `test_export.py` qua trên
+SQLite và MySQL sau khi tái hiện đủ mười lỗi trên mã cũ. Factory đã
+đồng bộ, kiểm tra lại và nghiệm thu qua lượt `574ecc2f`. Xem
+[quá trình từ hủy đến bàn giao](../docs/factory-self-development.md#f42e9-và-bản-xuất-git).
+
+#### [x] F42e10 — Nội dung gói phát hành
+
+Ngày 23 tháng 12, kiểm tra tar sau khi chạy web phát hiện sdist đi kèm
+bảy ảnh chụp Playwright và thư mục build. Giới hạn tệp đầu vào theo
+loại gói. Kiểm tra lại tar và wheel sau khi chạy trình duyệt, gồm nguồn
+giao diện, các migration và metadata. Không đóng gói dữ liệu vận hành.
+
+Ngày 23 tháng 12, `6d5bfbe`. `make -C factory package-check` phát hiện
+lỗi trước sửa, qua sau sửa. Thử riêng 17 tệp phụ, bao gồm trace, ảnh,
+config, log và DB. Cả sdist, wheel đóng trực tiếp và wheel từ sdist
+đều loại đủ 17 tệp. Wheel có đúng 88 tệp runtime. CI kiểm tra sau E2E.
+
+#### [x] F42e11 — Làm rõ khi nào lượt bị hủy vì hạn mức
+
+Sau F42e9, đối chiếu lựa chọn pause với thời hạn thực tế. Hiển thị rằng
+lượt đang chạy có thể bị hủy khi hết thời gian chờ. Phân biệt với stop
+và nêu khả năng phát sinh token trong thời gian chờ. Kiểm tra bằng
+Playwright khi tạo run và đặt hạn mức project.
+
+Ngày 23 tháng 12, `aa962b9`. `budget.spec.ts` báo nhãn cũ trước
+sửa. Sau sửa, hai ca budget và factory qua. Kiểm tra riêng trên dữ liệu
+F42e9, UI hiện số đã dùng 481.427 và vượt 221.427 tại cả bốn độ rộng.
+Sáu lượt quét axe ở màn hình ngân sách và chi tiết phiên bị hủy đều qua.
+
+#### [x] F42e12 — Tách nhãn phụ trong bảng dữ liệu
+
+Ngày 23 tháng 12, ảnh chụp Tiến độ của Agensh cho thấy số lượt dính
+liền tiêu đề task, SHA dính tên người duyệt. Tách nhãn trong các ô
+dữ liệu và kiểm tra vị trí thực trên trình duyệt, bao gồm bảng có
+mã lượt và người duyệt thật.
+
+Ngày 23 tháng 12, `ae29a2a`. `progress.spec.ts` phát hiện khoảng
+cách âm 15 px. Sau khi tách dòng, chín ca trình duyệt liên quan qua.
+Đã xem lại ảnh Agensh và kiểm tra cả 48 tổ hợp dữ liệu trên bản mới.
+
 ### Checkpoint C14 — Bản vận hành nhóm
 
-- [ ] Toàn bộ tiêu chí nghiệm thu trong plan có kết quả/evidence hoặc limitation được nêu rõ.
-- [ ] Backup/restore/recovery và multi-project isolation được diễn tập.
-- [ ] Tài liệu chỉ rõ setup, start/stop, nâng cấp, xử lý stuck command và budget exhaustion.
+- [x] [Tám kịch bản trong kế hoạch](../docs/factory-release.md#tám-tình-huống-nghiệm-thu) đều có kết quả, bằng chứng và phạm vi đã kiểm chứng.
+- [x] [Sao lưu, khôi phục](../docs/factory-backup.md), [xử lý gián đoạn](../docs/factory-recovery.md) và cách ly nhiều project đã được diễn tập.
+- [x] [Hướng dẫn cài đặt và ngân sách](../factory/README.md) cùng [runbook](../docs/factory-operations.md) có quy trình khởi động, dừng, nâng cấp và xử lý lệnh bị kẹt.
 
 ## Quy ước cập nhật tiến độ
 
-Evidence local release 0.1 (2026-12-23): F01 dùng contracts thực tế; F02/F03 có
-API/migration/readiness/persistence tests trên SQLite/MySQL; F05 có browser flow,
-deep-link, axe/responsive checks; F07 có CRUD/revision/dependency validation.
-Release 0.2 bổ sung local Project Runs, durable lifecycle commands, runtime
-preflight, assignment receiver receipts và live Agensh ACP events/usage. Đã
-chạy hai Codex thật đồng thời trên clone camera, nghiệm thu, kiểm tra replay và
-pause/resume/stop. Xem report để đối chiếu evidence. F09–F18 và F31–F35 mới
-hoàn thành phần local; các ticket còn lại chưa đủ hợp đồng full stack/RBAC/
-capacity/reservation nên giữ unchecked. Code thực tế dùng Python src-layout
-`factory/src/agensh_factory`, khác vị trí phác thảo ở các mục Files dự kiến.
+Với thay đổi mới, tách ticket khi cần, ghi phụ thuộc và tiêu chí kiểm
+tra trước khi code. Gắn ngày, ref, lệnh hoặc liên kết bằng chứng sau khi
+đã kiểm tra trên đúng môi trường. Giữ bí mật và log thô ngoài Git.
 
-Khi hoàn thành ticket, đổi checkbox, thêm ngày/ref, command đã chạy và đường dẫn
-evidence. Không commit secrets/logs thô; lưu báo cáo đã loại thông tin nhạy cảm.
-Nếu phát hiện dependency mới, cập nhật backlog trước khi đi tiếp. Chỉ đổi phạm
-vi hoặc thứ tự sau khi giữ nguyên các gate về ownership, chất lượng và recovery.
-
-Evidence F37a/F37b (2026-12-23): Factory giao Codex thật trên clone chính repo
-này; review rồi nghiệm thu hai task phụ thuộc nối tiếp. Backend commit `6f8142d`,
-UI commit `319bd8f`; 87 backend tests SQLite/MySQL, ba browser E2E và axe/responsive.
-Benchmark 20k rows: p95 5,47 ms project / 5,84 ms run (SQLite local, serial).
-Chi tiết, retries và giới hạn: [self-development report](../docs/factory-self-development.md).
-Đã bổ sung pagination tasks/events/runs, load test nhiều operator, đồng bộ cục bộ
-F29a/b và chẩn đoán F39a bên trên.
+Bản 0.1 có quản lý project, task và baseline. Bản 0.2 bổ sung Project Run
+và các lượt Codex trên [camera-ai-application](../docs/factory-implementation.md).
+Bản 0.3 mở rộng tới vận hành nhóm trên một máy. Các thay đổi do chính
+Factory thực hiện, gồm cả lần phải giao lại, được ghi trong
+[nhật ký tự phát triển](../docs/factory-self-development.md). Các giới
+hạn về runtime, hiệu năng, deployment và ngân sách có trong
+[báo cáo nghiệm thu](../docs/factory-release.md).
