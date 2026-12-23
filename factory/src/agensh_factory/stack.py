@@ -191,6 +191,9 @@ def provision(settings, run, project, directory, report, progress):
         if version != "1.22.6":
             raise Rejected("Unexpected Gitea release. Verify the pinned run image")
         repository_id = repo.seed(mirror_path(settings, project), project.base_branch, report["mirror_sha"])
+        from .forge_policy import protect
+
+        protect(repo, project.base_branch)
     report["gitea"] = dict(version=version, repository_id=repository_id, compose_project=name(run))
 
 

@@ -512,10 +512,14 @@ stale/dismissed và protected paths. Giữ hành vi mặc định cho pack cũ.
 source assessment và tương thích legacy. Bốn pack hợp lệ, render so với
 1d454dc chỉ thêm stacks/software_factory, exit 3 đã kiểm tra diff.
 
-#### [ ] F20b — Gitea branch protection
+#### [x] F20b — Gitea branch protection
 
 Cấu hình PR, check contexts và tài khoản reviewer. Đo stale khi push mới,
 kiểm tra head_commit_id và fast-forward-only trên Gitea hiện có.
+
+2026-12-23, sáu cases Gitea/stack trên hai DB. Xác minh trực tiếp hai
+cách Gitea trả stale trong lúc cập nhật. Cùng một helper chặn SHA cũ
+trong cả hai trường hợp. [Thí nghiệm](../docs/factory-delivery.md).
 
 ### [ ] F21 — Delivery reconciliation và nghiệm thu
 
