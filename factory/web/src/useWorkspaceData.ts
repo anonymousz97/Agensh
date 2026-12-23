@@ -7,6 +7,7 @@ import type {
   Progress,
   GitData,
   Usage,
+  Budget,
   Conflict,
 } from "./types";
 
@@ -21,6 +22,7 @@ const blank: Data = {
   conflicts: [],
   git: null,
   usage: null,
+  budget: null,
   progress: null,
 };
 
@@ -77,7 +79,10 @@ async function load(
       });
       if (run) query.set("run_id", run);
       if (usage.attempt) query.set("attempt_id", usage.attempt);
-      data.usage = await api<Usage>(root + "usage?" + query);
+      [data.usage, data.budget] = await Promise.all([
+        api<Usage>(root + "usage?" + query),
+        api<Budget>(root + "budget" + scoped),
+      ]);
       break;
     }
   }

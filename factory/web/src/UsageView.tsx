@@ -1,3 +1,4 @@
+import { BudgetPanel } from "./BudgetPanel";
 import { api } from "./api";
 import { date, Empty, Metric, Panel, short, number } from "./components";
 import type { Attempt, Usage } from "./types";
@@ -164,6 +165,7 @@ type Props = ViewProps & {
   selection: UsageFilter;
   select: (next: UsageFilter) => void;
   error: string;
+  refresh: () => Promise<void>;
 };
 export function UsageView({
   data,
@@ -173,6 +175,7 @@ export function UsageView({
   action,
   inspect,
   selection,
+  refresh,
   select,
   error,
 }: Props) {
@@ -271,6 +274,15 @@ export function UsageView({
               }
             />
           </div>
+          {data.budget && (
+            <BudgetPanel
+              data={data.budget}
+              project={project}
+              run={run}
+              system={system}
+              refresh={refresh}
+            />
+          )}
           {u.available ? (
             <>
               <div className="usage-summary">

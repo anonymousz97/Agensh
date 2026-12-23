@@ -306,6 +306,18 @@ không launch vượt cap cấu hình dù nhiều request đến cùng lúc.
 web resource panel, test suite.
 **Scope:** M.
 
+#### F17a — Quan sát tiến trình theo process group
+
+Adapter read-only lấy CPU/RSS của từng process group từ ps cho macOS và Linux.
+Kiểm tra group con, pid đã kết thúc, output lỗi và máy thiếu quyền. Không thu
+command line hoặc biến môi trường. Chỉ thống kê group được runner cấp phát.
+
+#### F17b — Snapshot và hàng đợi
+
+Worker ghi snapshot, API kiểm tra generation và heartbeat. Tab Sessions hiển
+thị slot, lý do xếp hàng, CPU/RAM có ghi nguồn, tách unavailable khỏi zero.
+Gồm F38b về quan sát capacity. Container bổ sung cùng runtime stack.
+
 ### [ ] F18 — Smoke một attempt thật
 
 **Mô tả:** Dựng fixture repository có task nhỏ; dùng một worker/harness đã cấu hình
@@ -655,10 +667,13 @@ giữ file và failure record. 38+14 cases sau khi tách quyền và thêm advis
 lock tránh hai tiến trình test reset schema MySQL cùng lúc. Pause cần quyết định
 với version mới và resume riêng, stop không mở lại run.
 
-#### F35b — UI budget và capacity
+#### [x] F35b — UI budget và capacity
 
 Điều chỉnh quota trên giao diện cho owner, hiển thị phần giữ chỗ, mức dùng,
 tình trạng thiếu dữ liệu, cảnh báo và nguyên nhân chờ slot.
+
+2026-12-23, build và 3 browser specs qua. Form đóng băng phiên bản lúc mở,
+từ chối ghi đè thay đổi của phiên khác. Duyệt thêm token không tự chạy lại.
 
 ### [x] F36 — Chi phí tiền theo bảng giá cấu hình
 

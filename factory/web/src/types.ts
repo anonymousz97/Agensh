@@ -86,6 +86,8 @@ export type RunRecord = {
   duration: number;
   token_limit: number;
   used_tokens: number;
+  reservation_tokens: number;
+  on_exhaustion: "pause" | "stop";
   version: number;
   state: string;
   desired_state: string;
@@ -136,6 +138,28 @@ export type GitData = {
     subject: string;
   }[];
   worktrees: string;
+  observed_at: number;
+};
+export type Balance = {
+  limit: number;
+  used: number;
+  reserved: number;
+  missing: number;
+  available: number | null;
+  overage: number;
+  warning: "exhausted" | "near_limit" | "reserved" | null;
+};
+export type Budget = {
+  policy: {
+    token_limit: number;
+    reservation_tokens: number;
+    on_exhaustion: "pause" | "stop";
+    version: number;
+    max_workers: number;
+  };
+  project: Balance;
+  factory: Balance | Pick<Balance, "limit" | "warning">;
+  run?: Balance;
   observed_at: number;
 };
 export type Usage = {
@@ -217,5 +241,6 @@ export type Data = {
   conflicts: Conflict[];
   git: GitData | null;
   usage: Usage | null;
+  budget: Budget | null;
   progress: Progress | null;
 };

@@ -38,6 +38,17 @@ def history_fixtures(app, settings, repo):
             db.add(p)
             db.flush()
             create_mirror(settings, p)
+            run = Run(
+                project_id=p.id,
+                name="Budget test",
+                runtime="agensh",
+                checks=[["python3", "-V"]],
+                state="paused",
+                desired_state="paused",
+                token_limit=1000000,
+                reason="tokens",
+            )
+            db.add(run)
             t = Task(project_id=p.id, title="Measured task", criteria="usage")
             db.add(t)
             db.flush()
@@ -45,6 +56,7 @@ def history_fixtures(app, settings, repo):
                 project_id=p.id,
                 task_id=t.id,
                 generation="generation-1",
+                run_id=run.id,
                 runtime="agensh",
                 status="failed",
                 idempotency_key="sample-key",
@@ -94,7 +106,7 @@ def history_fixtures(app, settings, repo):
             db.add(
                 UsageFeed(project_id=p.id, source_id="legacy", state="rotated", snapshot={"state": "reset"})
             )
-            return {"project": p.id, "attempt": row.id}
+            return {"project": p.id, "attempt": row.id, "run": run.id}
 
     @app.post("/__test__/paged-project")
     def paged_project():

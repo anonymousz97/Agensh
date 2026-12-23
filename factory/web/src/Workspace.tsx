@@ -120,6 +120,7 @@ function Content({
       ) : tab === "usage" ? (
         <UsageView
           {...props}
+          refresh={refresh}
           selection={usageFilter}
           select={setUsageFilter}
           error={readError}

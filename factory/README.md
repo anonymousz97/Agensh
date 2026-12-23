@@ -174,6 +174,26 @@ ghi giữ nguyên phiên bản giá ban đầu. UI tách từng loại tiền, h
 phủ và để trống phần chưa xác định. Đây là ước tính theo cấu hình nội bộ.
 Giới hạn mềm có thể bị vượt trong khi request đang chạy.
 
+## Hạn mức và số lượt đồng thời
+
+Trong **Token burn**, owner mở **Hạn mức dự án** để đặt token, số slot, mức
+giữ chỗ và cách xử lý khi hết ngân sách. Cấu hình toàn xưởng thuộc tài khoản
+quản trị. Giới hạn 0 không đặt trần riêng. Khi tạo run, đặt thêm mức giữ chỗ
+hoặc hạn mức thấp hơn. Một lượt gọi model giữ mức lớn hơn của run và dự án.
+Checks và đồng bộ Git không giữ chỗ. Worker tính phần đã đo cộng phần giữ chỗ
+còn lại tại cả ba cấp trước khi giao việc. Trạng thái unknown giữ nguyên slot
+đến khi đối soát. Phần chưa đo được hiển thị riêng.
+
+**Tạm dừng** đợi lượt đang chạy kết thúc. **Dừng** gửi lệnh hủy và giữ clone
+cùng log để kiểm tra. Run chỉ chuyển sang stopped khi đã đối soát. Để tiếp tục
+một run paused đã hết hạn mức, owner dùng **Tăng ngân sách run**, nhập lý do,
+rồi người vận hành bấm **Resume run**. Cần còn hạn mức ở mọi cấp. API
+`GET /api/projects/{id}/budget` nhận `run_id` tùy chọn. Cập nhật dự án bằng
+`PUT /api/projects/{id}/budget`, cấp thêm cho run bằng
+`PUT /api/projects/{id}/runs/{run_id}/budget`. Cả hai yêu cầu version hiện tại.
+Runtime chưa bảo đảm được trần input sẽ từ chối strict. Xem thêm
+[chính sách proxy riêng](../core/proxy/README.md#dedicated-factory-proxy).
+
 ## Kiểm tra
 
 ```bash

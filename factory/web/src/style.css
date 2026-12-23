@@ -1724,3 +1724,6 @@ th {
     font-size: 12px;
   }
 }
+.budget-alert {
+  color: var(--danger);
+}

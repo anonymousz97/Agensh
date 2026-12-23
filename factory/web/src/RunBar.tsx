@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
+import { BudgetDecision, ReservationFields } from "./BudgetPanel";
 import { Badge, date, Modal, number, short } from "./components";
 import type { Project, RunRecord, System } from "./types";
 
@@ -31,11 +32,13 @@ export function RunBar({
   const [creating, setCreating] = useState(false),
     [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [grant, setGrant] = useState<RunRecord | null>(null);
   const [command, setCommand] = useState<Command | null>(null);
   const run = runs.find((r) => r.id === selected);
   useEffect(() => {
     let current = true;
     setCommand(null);
+    setGrant(null);
     if (!selected) return;
     async function load() {
       try {
@@ -115,6 +118,13 @@ export function RunBar({
                 Pause run
               </button>
             )}
+            {project.role === "owner" &&
+              run.state === "paused" &&
+              run.token_limit > 0 && (
+                <button onClick={() => setGrant(run)}>
+                  Tăng ngân sách run
+                </button>
+              )}
             {run.state === "paused" && (
               <button disabled={busy} onClick={() => control("resume")}>
                 Resume run
@@ -166,6 +176,14 @@ export function RunBar({
           {error}
         </p>
       )}
+      {grant && (
+        <BudgetDecision
+          project={project}
+          run={grant}
+          close={() => setGrant(null)}
+          saved={refresh}
+        />
+      )}
       {creating && (
         <RunForm
           project={project}
@@ -208,6 +226,8 @@ function RunForm({
         timeout: Number(f.get("timeout")),
         duration: Number(f.get("duration")),
         token_limit: Number(f.get("budget")),
+        on_exhaustion: f.get("on_exhaustion"),
+        reservation_tokens: Number(f.get("reservation_tokens")),
       });
       await saved(row);
       close();
@@ -281,11 +301,12 @@ function RunForm({
               required
             />
           </label>
+          <ReservationFields />
         </div>
         <p className="muted">
-          Cấu hình và acceptance commands được snapshot khi tạo. Thời hạn tính
-          từ start, kể cả lúc pause. Start cần runner xác nhận preflight; pause
-          chờ attempt đang chạy kết thúc.
+          Run giữ bộ lệnh nghiệm thu tại lúc tạo. Thời hạn tính cả lúc tạm dừng.
+          Mức giữ chỗ lấy số lớn hơn giữa dự án và run. Lượt checks không giữ
+          token. Giới hạn mềm có thể bị vượt do request đang xử lý.
         </p>
         {error && (
           <p className="error" role="alert">
