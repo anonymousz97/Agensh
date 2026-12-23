@@ -27,6 +27,7 @@ PROJECT_READ = {
     "events",
     "progress",
     "pipeline",
+    "evidence_manifest",
     "list_runs",
     "commands",
     "source",

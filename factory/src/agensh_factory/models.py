@@ -235,6 +235,23 @@ class Delivery(Base):
     updated_at: Mapped[float] = mapped_column(Double, default=time.time, onupdate=time.time)
 
 
+class Artifact(Base):
+    """A bounded redacted excerpt, never a client-controlled filesystem path."""
+
+    __tablename__ = "artifacts"
+    __table_args__ = (UniqueConstraint("attempt_id", "kind", "position", name="uq_attempt_artifact"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"))
+    kind: Mapped[str] = mapped_column(String(16))
+    position: Mapped[int] = mapped_column(Integer)
+    head_sha: Mapped[str | None] = mapped_column(String(64))
+    text: Mapped[str | None] = mapped_column(Text)
+    digest: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    captured_at: Mapped[float] = mapped_column(Double, default=time.time)
+    expired_at: Mapped[float | None] = mapped_column(Double)
+
+
 class Event(Base):
     __tablename__ = "events"
     __table_args__ = (
@@ -348,8 +365,8 @@ class Control(Base):
 
 
 def serialize(row):
-    if isinstance(row, (Account, LoginSession)):
-        raise TypeError("Identities cannot be serialized")
+    if isinstance(row, (Account, LoginSession, Artifact)):
+        raise TypeError("Private records cannot be serialized")
     return {column.name: getattr(row, column.name) for column in row.__table__.columns}
 
 
@@ -361,6 +378,8 @@ def present(db, row):
         result.pop("prepare_until")
     if isinstance(row, Attempt):
         result.update(workspace=None, telemetry_identity=None)
+        # Only the scoped evidence route can disclose check log content.
+        result["checks"] = [{**c, "output": ""} for c in row.checks]
     if db.info.get("role") == "owner":
         return result
     for key in ("sync_key", "idempotency_key", "source_key"):

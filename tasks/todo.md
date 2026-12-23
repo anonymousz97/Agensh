@@ -614,11 +614,15 @@ manual mở evidence từ Progress và Sessions.
 adapter, web evidence panel, test suite.
 **Scope:** M.
 
-#### [ ] F23a — Kho bằng chứng và phân quyền
+#### [x] F23a — Kho bằng chứng và phân quyền
 
 Chỉ mục trích đoạn log đã lọc trong DB cho owner, thời điểm và digest.
 Không dùng đường dẫn file từ trình duyệt. Thiếu, hỏng hoặc hết hạn đều
 không cho đọc nội dung. API có metadata cho thành viên theo quyền.
+
+2026-12-23, 22 cases auth, progress, artifacts qua cả hai DB. Kiểm tra
+truy cập chéo, thay đường dẫn, thiếu dữ liệu, digest sai và hết hạn.
+Không đọc transcript, log thô hoặc tên đường dẫn client cung cấp.
 
 #### [ ] F23b — Thu thập và nâng cấp
 

@@ -101,6 +101,7 @@ def create_app(settings: Settings | None = None):
     USER = Depends(authenticated)
     from .budget_api import register_budget_routes
     from .capacity import register_capacity
+    from .evidence import register_evidence
     from .history import register_history_routes
     from .progress import register_progress
     from .run_api import register_run_routes
@@ -111,6 +112,7 @@ def create_app(settings: Settings | None = None):
     register_capacity(app, DB, USER, settings)
     register_sessions(app, DB, USER)
     register_history_routes(app, DB, USER, settings)
+    register_evidence(app, DB, USER)
     register_progress(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)
