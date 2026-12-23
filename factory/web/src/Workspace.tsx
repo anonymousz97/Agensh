@@ -4,11 +4,12 @@ import { date } from "./components";
 import { TaskForm } from "./forms";
 import { RunBar } from "./RunBar";
 import { ConflictsView, GitView } from "./GitViews";
+import { SessionsView } from "./SessionsView";
+import { useSessionHistory } from "./useSessionHistory";
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
 import {
   AttemptDetail,
   ProgressView,
-  SessionsView,
   TasksView,
   UsageView,
   type ViewProps,
@@ -42,6 +43,7 @@ function Content({
   const mounted = useRef(true);
   const [form, setForm] = useState<Task | true | null>(null);
   const [detail, setDetail] = useState<Attempt | null>(null);
+  const history = useSessionHistory(project.id, run?.id, tab === "sessions");
   const loading = useRef(false);
   const refresh = useCallback(async () => {
     if (loading.current) return;
@@ -95,6 +97,7 @@ function Content({
     try {
       await work();
       await refresh();
+      if (tab === "sessions") await history.refresh();
     } catch (error) {
       setError(String(error));
     } finally {
@@ -114,7 +117,6 @@ function Content({
     tasks: TasksView,
     progress: ProgressView,
     git: GitView,
-    sessions: SessionsView,
     usage: UsageView,
     conflicts: ConflictsView,
   };
@@ -129,8 +131,11 @@ function Content({
         <div>
           {busy && <span role="status">Đang xử lý…</span>}
           <button
-            onClick={refresh}
-            disabled={busy}
+            onClick={() => {
+              void refresh();
+              if (tab === "sessions") void history.refresh();
+            }}
+            disabled={busy || (tab === "sessions" && !!history.pending)}
             aria-label="Làm mới dữ liệu"
           >
             ↻ Làm mới
@@ -147,7 +152,9 @@ function Content({
           {error}
         </div>
       )}
-      {!loaded ? (
+      {tab === "sessions" ? (
+        <SessionsView {...props} history={history} />
+      ) : !loaded ? (
         <div
           className="skeleton"
           role="status"
@@ -167,7 +174,11 @@ function Content({
       )}
       {detail && (
         <AttemptDetail
-          item={data.attempts.find((a) => a.id === detail.id) ?? detail}
+          item={
+            (tab === "sessions" ? history.items : data.attempts).find(
+              (a) => a.id === detail.id,
+            ) ?? detail
+          }
           project={project}
           close={() => setDetail(null)}
           action={action}

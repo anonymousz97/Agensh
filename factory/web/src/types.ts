@@ -18,6 +18,7 @@ export type Task = {
 };
 export type Attempt = {
   id: string;
+  created_at: number;
   task_id: string;
   status: string;
   runtime: string;
@@ -40,6 +41,10 @@ export type Attempt = {
     output: string;
   }[];
   review: { actor: string; reason: string } | null;
+};
+export type AttemptPage = {
+  items: Attempt[];
+  next_cursor: string | null;
 };
 export type RunRecord = {
   id: string;

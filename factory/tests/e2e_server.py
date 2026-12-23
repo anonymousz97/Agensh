@@ -2,16 +2,104 @@
 
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import uvicorn
+from fastapi import HTTPException
 from pwdlib import PasswordHash
 
 from agensh_factory.api import create_app
 from agensh_factory.config import Settings
 from agensh_factory.db import migrate
-from agensh_factory.gitops import git
+from agensh_factory.gitops import create_mirror, git
+from agensh_factory.models import Attempt, Project, Run, Task
 from agensh_factory.runner import Runner
+
+
+def history_fixtures(app, settings, repo):
+    """Fixture-only writes: never registered by the production application."""
+    histories = {}
+
+    @app.post("/__test__/session-history")
+    def seed_history():
+        with app.state.sessions.begin() as db:
+            projects = [
+                Project(name=name, repository=str(repo), checks=[])
+                for name in ("Sessions history A", "Sessions history B")
+            ]
+            db.add_all(projects)
+            db.flush()
+            for project in projects:
+                create_mirror(settings, project)
+            runs = [
+                Run(project_id=projects[0].id, name=name, runtime="checks", checks=[])
+                for name in ("History run A", "History run B", "Empty history run")
+            ]
+            tasks = [
+                Task(project_id=project.id, title=f"History task {index}", criteria="Fixture only")
+                for index, project in enumerate(projects)
+            ]
+            db.add_all([*runs, *tasks])
+            db.flush()
+            old_active = None
+            for project, task, run_id, count in (
+                (projects[0], tasks[0], runs[0].id, 125),
+                (projects[0], tasks[0], runs[1].id, 3),
+                (projects[0], tasks[0], None, 2),
+                (projects[1], tasks[1], None, 4),
+            ):
+                for index in range(count):
+                    row = Attempt(
+                        project_id=project.id,
+                        task_id=task.id,
+                        run_id=run_id,
+                        idempotency_key=f"history-{run_id}-{index}",
+                        runtime="checks",
+                        status="running" if run_id == runs[0].id and index == 0 else "failed",
+                        # Ties exercise the API's id ordering as well as timestamps.
+                        created_at=1700000000 + index // 10,
+                        started_at=1700000000,
+                        heartbeat_at=time.time(),
+                    )
+                    db.add(row)
+                    if row.status == "running":
+                        old_active = row
+            db.flush()
+            value = {
+                "project_id": projects[0].id,
+                "other_project_id": projects[1].id,
+                "run_id": runs[0].id,
+                "other_run_id": runs[1].id,
+                "empty_run_id": runs[2].id,
+                "old_active_id": old_active.id,
+            }
+            histories[projects[0].id] = (tasks[0].id, runs[0].id, old_active.id)
+            return value
+
+    @app.post("/__test__/session-history/{project_id}/advance")
+    def advance_history(project_id: str):
+        if project_id not in histories:
+            raise HTTPException(404, "No browser fixture")
+        task_id, run_id, old_active_id = histories[project_id]
+        with app.state.sessions.begin() as db:
+            row = db.get(Attempt, old_active_id)
+            row.status, row.ended_at = "failed", time.time()
+            # More than one new page must not displace the previously loaded tail.
+            db.add_all(
+                Attempt(
+                    project_id=project_id,
+                    task_id=task_id,
+                    run_id=run_id,
+                    idempotency_key=f"new-history-{index}",
+                    runtime="checks",
+                    status="failed",
+                    created_at=1800000000 + index // 10,
+                )
+                for index in range(60)
+            )
+        return {"ok": True}
+
 
 with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory:
     root = Path(directory)
@@ -39,7 +127,9 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory:
     thread = threading.Thread(target=runner.run, daemon=True)
     thread.start()
     try:
-        uvicorn.run(create_app(settings), host="127.0.0.1", port=8790, log_level="warning")
+        app = create_app(settings)
+        history_fixtures(app, settings, repo)
+        uvicorn.run(app, host="127.0.0.1", port=8790, log_level="warning")
     finally:
         runner.stopping.set()
         thread.join(timeout=15)
