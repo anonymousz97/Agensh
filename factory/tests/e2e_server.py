@@ -17,7 +17,7 @@ from agensh_factory.auth import create_account
 from agensh_factory.config import Settings
 from agensh_factory.db import migrate
 from agensh_factory.gitops import create_mirror, git
-from agensh_factory.models import Attempt, Project, Run, Task
+from agensh_factory.models import Attempt, Event, Project, Run, Task
 from agensh_factory.runner import Runner
 
 
@@ -26,6 +26,50 @@ def history_fixtures(app, settings, repo):
     histories = {}
     with app.state.sessions.begin() as db:
         create_account(db, settings, "alice", "browser-member-only-123")
+
+    @app.post("/__test__/paged-project")
+    def paged_project():
+        with app.state.sessions.begin() as db:
+            project = Project(name="Paged project", repository=str(repo), checks=[["python3", "-V"]])
+            db.add(project)
+            db.flush()
+            create_mirror(settings, project)
+            rows = []
+            runs = []
+            for n in range(112):
+                row = Task(
+                    project_id=project.id,
+                    title=f"Task number {n}",
+                    criteria="Test out-of-page dependencies",
+                    status="done" if n == 0 else "backlog",
+                    created_at=1700000000 + n,
+                )
+                run = Run(
+                    project_id=project.id,
+                    name=f"Run number {n}",
+                    runtime="checks",
+                    checks=[],
+                    state="stopped",
+                    desired_state="stopped",
+                    created_at=1700000000 + n,
+                )
+                db.add_all(
+                    [
+                        row,
+                        run,
+                        Event(
+                            project_id=project.id,
+                            kind=f"activity.{n}",
+                            actor="fixture",
+                            created_at=1700000000 + n,
+                        ),
+                    ]
+                )
+                rows.append(row)
+                runs.append(run)
+            db.flush()
+            rows[-1].dependencies = [rows[0].id]
+            return {"project": project.id, "old_run": runs[0].id, "old_task": rows[0].id}
 
     @app.post("/__test__/new-source-commit")
     def advance_source():

@@ -652,7 +652,7 @@ ngoài quyền. Đo lại sau khi thêm index cho các truy vấn này.
 2026-12-23, Codex thật giao `f6829a4`, merge `62bbd9a`, `test_history.py` 20/20.
 Xem [bằng chứng và mức vượt hạn mềm](../docs/factory-self-development.md).
 
-### [ ] F37d — Tải dữ liệu theo tab và phân trang UI
+### [x] F37d — Tải dữ liệu theo tab và phân trang UI
 
 Chỉ gọi các truy vấn liên quan, tránh quét lại toàn bộ lịch sử mỗi lần làm mới.
 Đo độ trễ với nhiều operator và xác nhận khi đổi project, run hoặc tab.
@@ -664,16 +664,21 @@ dependencies theo trang task, query theo ID cho lượt còn sống và run đư
 2026-12-23, 42 cases SQLite/MySQL qua gồm `test_updates`, `test_history`,
 `test_attempt_pages` và migration ngược tới 0001 rồi trở lại head.
 
-#### F37d2 — Polling và phân trang trình duyệt
+#### [x] F37d2 — Polling và phân trang trình duyệt
 
 Chỉ đọc dữ liệu tab hiện tại. Cập nhật đầu danh sách và những lượt còn thay đổi.
 Cho phép lùi trang, lọc theo trạng thái, chọn dependency và run ngoài trang đầu.
 
-#### F37d3 — Tải đồng thời
+#### [x] F37d3 — Tải đồng thời
 
 Đo 4 operator và 20.000 bản ghi mỗi loại, warmup riêng, tối thiểu 100 mẫu mỗi
 truy vấn. Mục tiêu p95 local dưới 250 ms cho một trang 50 hàng của tasks, runs,
 attempts và events. Ghi máy, DB, kích thước mẫu và giới hạn đo vào release report.
+
+2026-12-23, `factory.spec.ts`, `pagination.spec.ts` và hai `sessions.spec.ts`
+qua sau build. `benchmark_workspace.py` qua cả hai DB với p95 cao nhất 43,76 ms,
+[phương pháp và giới hạn](../docs/factory-performance.md). Tiếp tục rà F37 sau
+khi tích hợp các nguồn Git, usage và evidence.
 
 ### [ ] F38 — Capacity scheduling nhiều project
 
@@ -789,5 +794,5 @@ này; review rồi nghiệm thu hai task phụ thuộc nối tiếp. Backend com
 UI commit `319bd8f`; 87 backend tests SQLite/MySQL, ba browser E2E và axe/responsive.
 Benchmark 20k rows: p95 5,47 ms project / 5,84 ms run (SQLite local, serial).
 Chi tiết, retries và giới hạn: [self-development report](../docs/factory-self-development.md).
-F37 tổng vẫn unchecked: pagination tasks/events/runs và load test nhiều operator
-chưa triển khai. Đã bổ sung đồng bộ cục bộ F29a/b và chẩn đoán F39a bên trên.
+Đã bổ sung pagination tasks/events/runs, load test nhiều operator, đồng bộ cục bộ
+F29a/b và chẩn đoán F39a bên trên.

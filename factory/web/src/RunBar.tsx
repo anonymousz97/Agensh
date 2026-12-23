@@ -12,6 +12,8 @@ type Command = {
 export function RunBar({
   project,
   runs,
+  loadMore,
+  loadingMore,
   selected,
   select,
   refresh,
@@ -19,6 +21,8 @@ export function RunBar({
 }: {
   project: Project;
   runs: RunRecord[];
+  loadMore: (() => void) | null;
+  loadingMore: boolean;
   selected: string;
   select: (id: string) => void;
   refresh: () => Promise<void>;
@@ -87,6 +91,11 @@ export function RunBar({
             ))}
           </select>
         </label>
+        {loadMore && (
+          <button disabled={loadingMore} onClick={loadMore}>
+            {loadingMore ? "Đang tải run…" : "Tải thêm run"}
+          </button>
+        )}
         {project.role !== "viewer" && (
           <button onClick={() => setCreating(true)}>＋ Tạo run</button>
         )}

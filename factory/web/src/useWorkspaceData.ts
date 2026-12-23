@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "./api";
+import type {
+  Data,
+  Task,
+  Event,
+  Progress,
+  GitData,
+  Usage,
+  Conflict,
+} from "./types";
+
+export type Page<T> = { items: T[]; next_cursor: string | null };
+type Snapshot = { scope: string; data: Data; at: number; next: string | null };
+const blank: Data = {
+  tasks: [],
+  attempts: [],
+  events: [],
+  conflicts: [],
+  git: null,
+  usage: null,
+  progress: null,
+};
+
+async function load(
+  project: string,
+  run: string | undefined,
+  tab: string,
+  cursor: string,
+  filter: string,
+) {
+  const root = "/projects/" + project + "/";
+  const data = { ...blank };
+  let next: string | null = null;
+  const params = new URLSearchParams({ limit: "50" });
+  if (cursor) params.set("cursor", cursor);
+  const scoped = run ? "?run_id=" + run : "";
+  switch (tab) {
+    case "tasks": {
+      params.set("with_delivery", "true");
+      if (filter !== "all") params.set("status", filter);
+      const [page, progress] = await Promise.all([
+        api<Page<Task>>(root + "tasks/page?" + params),
+        api<Progress>(root + "progress"),
+      ]);
+      data.tasks = page.items;
+      data.progress = progress;
+      next = page.next_cursor;
+      break;
+    }
+    case "progress": {
+      if (run) params.set("run_id", run);
+      const [page, progress] = await Promise.all([
+        api<Page<Event>>(root + "events/page?" + params),
+        api<Progress>(root + "progress" + scoped),
+      ]);
+      data.events = page.items;
+      data.progress = progress;
+      next = page.next_cursor;
+      break;
+    }
+    case "git":
+      data.git = await api<GitData>(root + "git");
+      break;
+    case "conflicts":
+      [data.git, data.conflicts] = await Promise.all([
+        api<GitData>(root + "git"),
+        api<Conflict[]>(root + "conflicts"),
+      ]);
+      break;
+    case "usage":
+      data.usage = await api<Usage>(root + "usage" + scoped);
+      break;
+  }
+  return { data, next };
+}
+
+export function useWorkspaceData(
+  project: string,
+  run: string | undefined,
+  tab: string,
+) {
+  const [selection, setSelection] = useState({
+    tab,
+    filter: "all",
+    trail: [] as string[],
+  });
+  const { trail, filter } =
+    selection.tab === tab
+      ? selection
+      : { filter: "all", trail: [] as string[] };
+  const cursor = trail.at(-1) ?? "";
+  const scope = JSON.stringify([project, run, tab, cursor, filter]);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [failure, setFailure] = useState({ scope: "", message: "" });
+  const request = useRef(async () => {});
+  const [pending, setPending] = useState(false);
+  const current = snapshot?.scope === scope ? snapshot : null;
+  useEffect(() => {
+    let active = true,
+      busy = false,
+      again = false;
+    async function refresh(poll = false) {
+      if (!active || tab === "sessions" || (poll && document.hidden)) return;
+      if (busy) {
+        if (!poll) again = true;
+        return;
+      }
+      busy = true;
+      setPending(true);
+      try {
+        const result = await load(project, run, tab, cursor, filter);
+        if (active) {
+          setSnapshot({ ...result, scope, at: Date.now() / 1000 });
+          setFailure({ scope, message: "" });
+        }
+      } catch (error) {
+        if (active) setFailure({ scope, message: String(error) });
+      } finally {
+        busy = false;
+        if (active) setPending(false);
+        if (active && again) {
+          again = false;
+          await refresh();
+        }
+      }
+    }
+    request.current = refresh;
+    void refresh();
+    const timer = setInterval(
+      () => void refresh(true),
+      3900 + Math.random() * 400,
+    );
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [project, run, tab, cursor, filter, scope]);
+  const refresh = useCallback(() => request.current(), []);
+  const next = current?.next;
+  return {
+    data: current?.data ?? blank,
+    at: current?.at,
+    loaded: !!current,
+    error: failure.scope === scope ? failure.message : "",
+    refresh,
+    filter,
+    filterBy: (filter: string) => setSelection({ tab, filter, trail: [] }),
+    pager: {
+      page: trail.length + 1,
+      pending,
+      next: next
+        ? () => setSelection({ tab, filter, trail: [...trail, next] })
+        : undefined,
+      previous: trail.length
+        ? () => setSelection({ tab, filter, trail: trail.slice(0, -1) })
+        : undefined,
+      first: () => setSelection({ tab, filter, trail: [] }),
+    },
+  };
+}

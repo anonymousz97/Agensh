@@ -22,6 +22,8 @@ export type ViewProps = {
   action: (work: () => Promise<unknown>) => void;
   inspect: (item: Attempt) => void;
   edit: (item: Task) => void;
+  filter: string;
+  filterBy: (value: string) => void;
 };
 
 export function TasksView({
@@ -32,11 +34,10 @@ export function TasksView({
   inspect,
   edit,
   run,
+  filter,
+  filterBy,
 }: ViewProps) {
-  const [filter, setFilter] = useState("all");
-  const tasks = data.tasks.filter(
-    (t) => filter === "all" || t.status === filter,
-  );
+  const tasks = data.tasks;
   const groups = ["backlog", "assigned", "running", "review", "done"];
   return (
     <>
@@ -45,9 +46,7 @@ export function TasksView({
           <div key={status}>
             <span className="step-index">0{i + 1}</span>
             <Badge status={status} />
-            <strong>
-              {data.tasks.filter((t) => t.status === status).length}
-            </strong>
+            <strong>{data.progress?.counts[status] ?? 0}</strong>
           </div>
         ))}
       </div>
@@ -58,7 +57,7 @@ export function TasksView({
           <select
             aria-label="Lọc trạng thái task"
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => filterBy(e.target.value)}
           >
             <option value="all">Tất cả trạng thái</option>
             {[...groups, "failed", "cancelled", "blocked"].map((s) => (
@@ -84,19 +83,14 @@ export function TasksView({
               </thead>
               <tbody>
                 {tasks.map((task) => {
-                  const attempt = data.attempts.find(
-                    (a) => a.task_id === task.id,
-                  );
+                  const attempt = task.delivery;
                   const ready =
                     project.role !== "viewer" &&
                     attempt?.runtime !== "sync" &&
                     ["backlog", "ready", "failed", "cancelled"].includes(
                       task.status,
                     );
-                  const blocked = task.dependencies.some(
-                    (id) =>
-                      data.tasks.find((t) => t.id === id)?.status !== "done",
-                  );
+                  const blocked = !!task.blocked_by?.length;
                   return (
                     <tr key={task.id}>
                       <td>
@@ -221,7 +215,13 @@ export function TasksView({
   );
 }
 
-export function ProgressView({ data, run }: ViewProps) {
+export function ProgressView({
+  data,
+  run,
+  project,
+  inspect,
+  action,
+}: ViewProps) {
   const p = data.progress;
   return (
     <>
@@ -229,39 +229,35 @@ export function ProgressView({ data, run }: ViewProps) {
         <Metric
           label="Đã nghiệm thu"
           value={`${p?.accepted ?? 0} / ${p?.total ?? 0}`}
-          note="Theo task được operator chấp nhận"
+          note={
+            run
+              ? "Theo lượt mới nhất của mỗi task trong run"
+              : "Trong toàn bộ backlog dự án"
+          }
         />
         <Metric
           label="Cần chú ý"
           value={
-            run
-              ? (p?.counts.blocked ?? 0) +
-                (p?.counts.failed ?? 0) +
-                (p?.counts.unknown ?? 0)
-              : data.tasks.filter((t) =>
-                  ["blocked", "failed"].includes(t.status),
-                ).length
+            (p?.counts.blocked ?? 0) +
+            (p?.counts.failed ?? 0) +
+            (p?.counts.unknown ?? 0)
           }
           note="Task bị chặn hoặc acceptance thất bại"
         />
         <Metric
           label="Chờ review"
-          value={
-            run
-              ? (p?.counts.review ?? 0)
-              : data.tasks.filter((t) => t.status === "review").length
-          }
+          value={p?.counts.review ?? 0}
           note="Đã chạy checks, chưa được chấp nhận"
         />
         <Metric
           label="Đang thực thi"
-          value={data.attempts.filter((t) => t.status === "running").length}
-          note="Số attempt, không phải số kết nối"
+          value={p?.counts.running ?? 0}
+          note="Task đang có worker xử lý"
         />
       </div>
       <Panel
         title="Dòng thời gian sản xuất"
-        note="Sự kiện và quyết định có lưu vết • 100 sự kiện gần nhất"
+        note="Sự kiện và quyết định có lưu vết • 50 sự kiện mỗi trang"
       >
         {!data.events.length ? (
           <Empty title="Chưa có hoạt động">
@@ -277,7 +273,20 @@ export function ProgressView({ data, run }: ViewProps) {
                   <p>
                     {event.actor}{" "}
                     {event.attempt_id && (
-                      <span className="mono">· {short(event.attempt_id)}</span>
+                      <button
+                        className="text-button mono"
+                        onClick={() =>
+                          action(async () =>
+                            inspect(
+                              await api<Attempt>(
+                                `/projects/${project.id}/attempts/${event.attempt_id}`,
+                              ),
+                            ),
+                          )
+                        }
+                      >
+                        · Xem lượt {short(event.attempt_id)}
+                      </button>
                     )}
                   </p>
                   <small>

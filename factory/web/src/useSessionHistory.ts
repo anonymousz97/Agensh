@@ -4,6 +4,7 @@ import type { Attempt, AttemptPage } from "./types";
 
 type Operation = "refresh" | "more";
 type History = {
+  at: number | null;
   items: Attempt[];
   nextCursor: string | null;
   loaded: boolean;
@@ -11,6 +12,7 @@ type History = {
   error: { message: string; operation: Operation } | null;
 };
 const empty: History = {
+  at: null,
   items: [],
   nextCursor: null,
   loaded: false,
@@ -55,10 +57,16 @@ export function useSessionHistory(
       publish({ ...current, pending: operation, error: null });
       try {
         let cursor = operation === "more" ? previous.nextCursor : null;
-        const boundary = previous.items[previous.items.length - 1];
+        const incremental =
+          poll &&
+          operation === "refresh" &&
+          previous.loaded &&
+          previous.items.length > 0;
+        const boundary =
+          previous.items[incremental ? 0 : previous.items.length - 1];
         const fresh: Attempt[] = [];
-        // Rewalk from the head to the oldest loaded key, rather than refreshing
-        // a fixed page count: new inserts must not evict older active attempts.
+        // Poll only to the previous head, even for bursts larger than a page.
+        // Manual refresh revalidates the whole loaded horizon atomically.
         do {
           const params = new URLSearchParams({ limit: "50" });
           if (runId) params.set("run_id", runId);
@@ -76,9 +84,41 @@ export function useSessionHistory(
           )
             break;
         } while (cursor);
-        const byId = new Map(previous.items.map((item) => [item.id, item]));
+        const byId = new Map<string, Attempt>();
+        if (incremental || operation === "more")
+          previous.items.forEach((item) => byId.set(item.id, item));
         fresh.forEach((item) => byId.set(item.id, item));
+        if (incremental) {
+          const refreshed = new Set(fresh.map((row) => row.id));
+          const ids = previous.items
+            .filter(
+              (row) =>
+                !refreshed.has(row.id) &&
+                [
+                  "queued",
+                  "running",
+                  "review",
+                  "accepting",
+                  "unknown",
+                ].includes(row.status),
+            )
+            .map((row) => row.id);
+          for (let i = 0; i < ids.length; i += 100) {
+            const group = ids.slice(i, i + 100);
+            const params = new URLSearchParams();
+            if (runId) params.set("run_id", runId);
+            for (const id of group) params.append("ids", id);
+            const updated = await api<Attempt[]>(
+              `/projects/${projectId}/attempts/live?${params}`,
+            );
+            if (!alive) return;
+            group.forEach((id) => byId.delete(id));
+            updated.forEach((row) => byId.set(row.id, row));
+          }
+          cursor = previous.nextCursor;
+        }
         publish({
+          at: Date.now() / 1000,
           items: [...byId.values()].sort((a, b) => compare(b, a)),
           nextCursor: cursor,
           loaded: true,
@@ -112,8 +152,10 @@ export function useSessionHistory(
     if (!visible) return;
     void request.current("refresh", true);
     const timer = setInterval(
-      () => void request.current("refresh", true),
-      4000,
+      () => {
+        if (!document.hidden) void request.current("refresh", true);
+      },
+      3850 + Math.random() * 300,
     );
     return () => clearInterval(timer);
   }, [projectId, runId, visible]);

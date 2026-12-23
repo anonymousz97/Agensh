@@ -131,6 +131,32 @@ export function TaskForm({
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState("");
+  const [options, setOptions] = useState(tasks);
+  const [selected, setSelected] = useState(item?.dependencies ?? []);
+  const [optionError, setOptionError] = useState("");
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const query = new URLSearchParams({ limit: "100" });
+        if (search.trim()) query.set("search", search.trim());
+        const page = await api<{ items: Task[] }>(
+          `/projects/${project.id}/tasks/page?${query}`,
+        );
+        if (active) {
+          setOptions(page.items);
+          setOptionError("");
+        }
+      } catch (error) {
+        if (active) setOptionError(String(error));
+      }
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [project.id, search]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -144,7 +170,7 @@ export function TaskForm({
           description: form.get("description"),
           criteria: form.get("criteria"),
           priority: form.get("priority"),
-          dependencies: form.getAll("dependencies"),
+          dependencies: selected,
           ...(item ? { version: item.version } : {}),
         },
         item ? "PUT" : "POST",
@@ -199,22 +225,46 @@ export function TaskForm({
               <option value="urgent">Khẩn cấp</option>
             </select>
           </label>
-          <label>
-            Phụ thuộc
-            <select
-              name="dependencies"
-              multiple
-              defaultValue={item?.dependencies ?? []}
-            >
-              {tasks
-                .filter((t) => t.id !== item?.id)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
-                  </option>
-                ))}
-            </select>
-          </label>
+          <div>
+            <label>
+              Tìm công việc phụ thuộc
+              <input
+                value={search}
+                maxLength={200}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tên hoặc ID task"
+              />
+            </label>
+            <label>
+              Phụ thuộc
+              <select
+                name="dependencies"
+                multiple
+                value={selected}
+                onChange={(e) =>
+                  setSelected(
+                    Array.from(e.target.selectedOptions, (o) => o.value),
+                  )
+                }
+              >
+                {selected
+                  .filter((id) => !options.some((t) => t.id === id))
+                  .map((id) => (
+                    <option key={id} value={id}>
+                      {tasks.find((t) => t.id === id)?.title ?? id}
+                    </option>
+                  ))}
+                {options
+                  .filter((t) => t.id !== item?.id)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {optionError && <small role="alert">{optionError}</small>}
+          </div>
         </div>
         {error && (
           <p role="alert" className="error">

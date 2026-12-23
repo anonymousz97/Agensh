@@ -18,6 +18,8 @@ export type Task = {
   version: number;
   priority: string;
   dependencies: string[];
+  blocked_by?: string[];
+  delivery?: Attempt | null;
   created_at: number;
 };
 export type Attempt = {
