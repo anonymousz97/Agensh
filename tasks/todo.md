@@ -1492,7 +1492,7 @@ ports/volumes và trình diễn bootstrap operator.
 `factory/README.md`, `docs/factory-operations.md`.
 **Scope:** M.
 
-#### [ ] F41a — Phân biệt API và worker
+#### [x] F41a — Phân biệt API và worker
 
 Worker báo khả năng Codex theo heartbeat. API không yêu cầu có sẵn CLI.
 Đọc kết nối DB và bootstrap từ tệp được chỉ định. Kiểm tra cấu hình sai,
@@ -1514,16 +1514,29 @@ Hỗ trợ password MySQL, bootstrap bằng secret file và từ chối cấu h�
 2026-12-23, 10 cases config, auth, maintenance qua, gồm mật khẩu có ký tự
 đặc biệt, file sai, nhiều nguồn và init lần hai.
 
-##### [ ] F41a3 — Hiển thị khả năng trên màn hình giao việc
+##### [x] F41a3 — Hiển thị khả năng trên màn hình giao việc
 
 Chỉ báo Codex theo worker, trạng thái chưa biết, thiếu CLI hoặc chưa đăng
 nhập. Đối chiếu trên browser với dữ liệu API.
+
+2026-12-23, build và 4 Playwright qua, gồm đối chiếu trạng thái Codex
+trên giao việc với API, nghiệm thu, 6 tab, axe và lịch sử Sessions.
 
 #### [ ] F41b — Tách daemon CI
 
 Định tuyến cùng một daemon riêng cho preflight, chạy, kiểm tra và thu hồi
 CI của một run. Từ chối khi mất daemon, nhầm với control hoặc thay thế
 sau preflight. Giữ cấu hình local cho host đang sử dụng.
+
+##### [ ] F41b1 — Xác nhận và lưu daemon
+
+Chỉ chấp nhận endpoint nội bộ qua Unix socket. Kiểm tra hai ID và ảnh tại
+đúng daemon, lưu kết quả cùng policy.
+
+##### [ ] F41b2 — Ràng buộc thực thi và thu hồi
+
+Kiểm tra lại daemon gắn với run cho mỗi lượt CI, cleanup và recovery,
+ngăn dọn nhầm container hoặc báo sạch khi endpoint bị thay đổi.
 
 #### [ ] F41c — Ảnh Linux và dịch vụ Compose
 

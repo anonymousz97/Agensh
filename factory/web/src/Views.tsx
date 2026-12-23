@@ -33,6 +33,12 @@ export function TasksView({
   filterBy,
 }: ViewProps) {
   const tasks = data.tasks;
+  const codex =
+    system?.codex_available == null
+      ? "Chưa xác nhận Codex trên worker"
+      : system.codex_available
+        ? `Codex sẵn sàng · ${system.codex_version}`
+        : "Codex chưa sẵn sàng · Kiểm tra cài đặt và đăng nhập trên worker";
   const groups = ["backlog", "assigned", "running", "review", "done"];
   return (
     <>
@@ -47,7 +53,7 @@ export function TasksView({
       </div>
       <Panel
         title="Danh sách công việc"
-        note="Assignment có revision • kết quả phải qua nghiệm thu"
+        note={run ? "Mỗi lần giao gắn với một phiên bản công việc" : codex}
         action={
           <select
             aria-label="Lọc trạng thái task"

@@ -27,6 +27,21 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
     .getByRole("button", { name: "Kết nối dự án" })
     .click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect
+    .poll(async () => {
+      const { codex_available: available, codex_version: version } =
+        await page.request
+          .get("/api/system")
+          .then((response) => response.json());
+      const label =
+        available == null
+          ? "Chưa xác nhận Codex trên worker"
+          : available
+            ? `Codex sẵn sàng · ${version}`
+            : "Codex chưa sẵn sàng";
+      return page.getByText(label, { exact: false }).isVisible();
+    })
+    .toBe(true);
   await page.getByRole("button", { name: "Tạo run", exact: false }).click();
   await page.getByLabel("Tên run").fill("Browser run");
   await page

@@ -140,7 +140,8 @@ export type System = {
   token_limit: number;
   max_workers: number;
   unknown_attempts: number;
-  codex_available: boolean;
+  codex_available: boolean | null;
+  codex_version: string | null;
   mode: string;
   repository_root: string | null;
   observed_at: number;
