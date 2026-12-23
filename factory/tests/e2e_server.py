@@ -148,7 +148,9 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitSta
         history_fixtures(app, settings, repo)
         # Uvicorn replays SIGTERM after serving. Let the outer ExitStack remove disposable resources.
         signal.signal(signal.SIGTERM, lambda *_: None)
-        uvicorn.run(app, host="127.0.0.1", port=8790, log_level="warning")
+        uvicorn.run(
+            app, host="127.0.0.1", port=int(os.environ.get("FACTORY_E2E_PORT", "8790")), log_level="warning"
+        )
     finally:
         runner.stopping.set()
         thread.join(timeout=15)

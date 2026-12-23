@@ -16,6 +16,7 @@ PROJECT_READ = {
     "project_detail",
     "tasks",
     "attempts",
+    "attempt_detail",
     "paginated_attempts",
     "events",
     "progress",

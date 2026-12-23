@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { DispatchStatus } from "./DispatchStatus";
+import type { DispatchCommand } from "./types";
 import { api } from "./api";
 import {
   Badge,
@@ -405,7 +407,7 @@ export function UsageView({ data, system }: ViewProps) {
 }
 
 export function AttemptDetail({
-  item,
+  item: initial,
   project,
   close,
   action,
@@ -422,18 +424,47 @@ export function AttemptDetail({
   const [reason, setReason] = useState("");
   const [patch, setPatch] = useState("");
   const [diffError, setDiffError] = useState("");
+  const [live, setLive] = useState<
+    (Attempt & { command: DispatchCommand }) | null
+  >(null);
+  const [detailError, setDetailError] = useState("");
+  useEffect(() => {
+    let active = true;
+    let timer: number;
+    async function read() {
+      try {
+        const next = await api<Attempt & { command: DispatchCommand }>(
+          `/projects/${project.id}/attempts/${initial.id}`,
+        );
+        if (active) {
+          setLive(next);
+          setDetailError("");
+        }
+      } catch (error) {
+        if (active) setDetailError(String(error));
+      }
+      if (active) timer = window.setTimeout(read, 3000);
+    }
+    void read();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [project.id, initial.id]);
+  const item = live ?? initial;
   return (
     <Modal title={`Attempt ${short(item.id)}`} close={close}>
       <div className="detail">
-        {(error || diffError) && (
+        {(error || diffError || detailError) && (
           <p className="error" role="alert">
-            {error || diffError}
+            {error || diffError || detailError}
           </p>
         )}
         <div className="detail-heading">
           <Badge status={item.status} />
           <span>{item.runtime}</span>
         </div>
+        {live && <DispatchStatus command={live.command} />}
         <dl>
           <dt>Generation</dt>
           <dd className="mono">{item.generation ?? "Chưa bắt đầu"}</dd>
@@ -532,12 +563,12 @@ export function AttemptDetail({
               Chấp nhận sẽ cập nhật base branch của mirror riêng. Không push về
               repository nguồn.
             </p>
-            <button className="primary" disabled={busy}>
+            <button className="primary" disabled={busy || !!detailError}>
               Nghiệm thu revision {short(item.head_sha)}
             </button>
             <button
               type="button"
-              disabled={busy || reason.trim().length < 5}
+              disabled={busy || !!detailError || reason.trim().length < 5}
               onClick={() =>
                 action(async () => {
                   await api(

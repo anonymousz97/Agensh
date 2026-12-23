@@ -56,6 +56,10 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
   ).toContainText("Chờ nghiệm thu", { timeout: 20000 });
   await page.getByRole("button", { name: "Xem attempt" }).click();
   await expect(page.getByRole("dialog")).toContainText("PASS");
+  const receipt = page.getByRole("region", { name: "Lệnh giao việc" });
+  await expect(receipt).toContainText("Đã chạy xong");
+  await expect(receipt).toContainText("operator");
+  await expect(receipt).toContainText("Slot 1");
   await page
     .getByLabel("Lý do nghiệm thu")
     .fill("Reviewed actual baseline acceptance evidence");

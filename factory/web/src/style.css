@@ -1653,3 +1653,25 @@ th {
     overflow-wrap: anywhere;
   }
 }
+
+.dispatch-status {
+  border: 1px solid var(--line);
+  padding: 14px 16px;
+  border-radius: 6px;
+  background: #f7faf8;
+  color: #394f48;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.dispatch-status header {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.dispatch-status p {
+  margin: 4px 0;
+}
+.dispatch-status small {
+  color: var(--muted);
+}

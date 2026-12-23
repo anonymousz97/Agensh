@@ -48,6 +48,26 @@ export type Attempt = {
   }[];
   review: { actor: string; reason: string } | null;
 };
+export type DispatchCommand = {
+  id: string;
+  state:
+    | "pending"
+    | "accepted"
+    | "running"
+    | "succeeded"
+    | "failed"
+    | "unknown"
+    | "cancelled";
+  actor: string | null;
+  version: number | null;
+  slot: number | null;
+  lease_until: number | null;
+  cancel_requested: boolean;
+  requested_at: number;
+  received_at: number | null;
+  ended_at: number | null;
+  observed_at: number;
+};
 export type AttemptPage = {
   items: Attempt[];
   next_cursor: string | null;

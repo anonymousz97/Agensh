@@ -174,6 +174,7 @@ function Content({
       )}
       {detail && (
         <AttemptDetail
+          key={detail.id}
           busy={busy}
           error={error}
           item={

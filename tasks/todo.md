@@ -145,7 +145,7 @@ list có pagination/filter, mọi mutation có audit.
 `factory/web/src/features/tasks.tsx`, `factory/tests/test_tasks.py`.
 **Scope:** M.
 
-### [ ] F08 — Dependencies và assignment lease
+### [x] F08 — Dependencies và assignment lease
 
 **Mô tả:** Thêm dependency DAG, attempts và transaction cấp owner duy nhất;
 lease/version tách khỏi board CLAIM.
@@ -166,12 +166,12 @@ Kiểm thử tranh chấp thật, expiry trước khi chạy và trong lúc ki�
 `test_runner_failures.py`, `test_lifecycle.py`, `test_attempt_pages.py` qua trên
 SQLite/MySQL. Cả ba trường hợp lệch lease, version và generation không tạo ref bàn giao.
 
-#### F08b — Bằng chứng lệnh và trạng thái sở hữu
+#### [x] F08b — Bằng chứng lệnh và trạng thái sở hữu
 
 Dùng chung truy vấn với F09. Hiển thị owner, slot và hạn lease ở chi tiết attempt,
 phân biệt yêu cầu hủy với xác nhận kết thúc.
 
-### [ ] F09 — Command outbox và audit trạng thái
+### [x] F09 — Command outbox và audit trạng thái
 
 **Mô tả:** Lưu command/outbox cùng transaction assignment; worker claim theo lease,
 idempotency key và API xem pending/accepted/running/succeeded/failed/unknown.
@@ -183,10 +183,17 @@ idempotency key và API xem pending/accepted/running/succeeded/failed/unknown.
 `factory/runner/commands.py`, `factory/api/commands.py`, test suite.
 **Scope:** M.
 
+2026-12-23, F08b/F09. Lệnh giao việc dùng ID của attempt, trạng thái dispatch
+riêng với nghiệm thu và slot lịch sử từ session.begin. Trên `a051f7d` và phần
+API/UI kế tiếp, 42 cases SQLite/MySQL qua (`test_commands`, `test_assignments`,
+`test_auth`, `test_control_plane`), build và hai Playwright factory/source qua.
+Hai lệnh hủy đồng thời có một audit. Lệnh ở hàng đợi tiếp tục sau restart.
+Lease quá hạn giữ slot để đối soát, chưa tự chạy lại.
+
 ### Checkpoint C03 — F07–F09
 
-- [ ] Task/dependency/assignment/outbox hoạt động với MySQL thật.
-- [ ] Chứng minh concurrent request và restart không cấp task sai/trùng.
+- [x] Task/dependency/assignment/outbox hoạt động với MySQL thật.
+- [x] Chứng minh concurrent request và restart không cấp task sai/trùng.
 
 ### [ ] F10 — Runtime preflight
 

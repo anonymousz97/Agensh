@@ -297,20 +297,35 @@ def create_app(settings: Settings | None = None):
             raise Rejected("Attempt not found in project")
         return row
 
+    @app.get("/api/projects/{project_id}/attempts/{attempt_id}")
+    def attempt_detail(project_id: str, attempt_id: str, db=DB, user=USER):
+        from .leases import command_status
+
+        row = attempt_for(db, project_id, attempt_id)
+        return {**present(db, row), "command": command_status(db, row)}
+
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/cancel")
     def cancel(project_id: str, attempt_id: str, db=DB, user=USER):
-        row = attempt_for(db, project_id, attempt_id)
+        row = db.scalar(
+            select(Attempt)
+            .where(Attempt.project_id == project_id, Attempt.id == attempt_id)
+            .with_for_update()
+        )
+        if not row or row.project_id != project_id:
+            raise Rejected("Attempt not found in project")
+        if row.cancel_requested or row.status == "cancelled":
+            return {"status": "cancelled" if row.status == "cancelled" else "requested"}
         if row.status not in ("queued", "running"):
             raise Rejected("Only queued/running attempts can be cancelled; unknown attempts require recovery")
-        changed = db.execute(
-            update(Attempt)
-            .where(Attempt.id == attempt_id, Attempt.status.in_(["queued", "running"]))
-            .values(cancel_requested=True)
-            .execution_options(synchronize_session=False)
+        row.cancel_requested = True
+        audit(
+            db,
+            project_id,
+            "attempt.cancel_requested",
+            user,
+            {"command_id": row.id, "run_id": row.run_id},
+            attempt_id,
         )
-        if changed.rowcount != 1:
-            raise Rejected("Attempt finished before cancellation; refresh its state")
-        audit(db, project_id, "attempt.cancel_requested", user, attempt_id=attempt_id)
         return {"status": "requested"}
 
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/accept")

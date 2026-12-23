@@ -5,7 +5,7 @@ import time
 from sqlalchemy import select
 
 from .domain import audit
-from .models import Attempt, Task, identifier
+from .models import Attempt, Event, Task, identifier
 
 # Leave room for a bounded clone/fetch plus scheduling delay. Running subprocesses
 # renew while being supervised. Expiry never silently recycles a worker slot.
@@ -14,6 +14,48 @@ LEASE_SECONDS = 180
 
 class Fenced(Exception):
     pass
+
+
+def command_status(db, row):
+    """The attempt doubles as a dispatch outbox. Success here is not task acceptance."""
+    state = {
+        "queued": "pending",
+        "running": "running" if row.received_at else "accepted",
+        "review": "succeeded",
+        "accepting": "succeeded",
+        "accepted": "succeeded",
+        "rejected": "succeeded",
+        "failed": "failed",
+        "cancelled": "cancelled",
+    }.get(row.status, "unknown")
+    slot = row.slot
+    if slot is None and row.generation:
+        begin = db.scalar(
+            select(Event)
+            .where(
+                Event.project_id == row.project_id, Event.attempt_id == row.id, Event.kind == "session.begin"
+            )
+            .order_by(Event.created_at.desc())
+            .limit(1)
+        )
+        if begin and begin.detail.get("generation") == row.generation:
+            slot = begin.detail.get("slot")
+    return dict(
+        id=row.id,
+        state=state,
+        actor=row.requested_by,
+        task_id=row.task_id,
+        version=row.request_version,
+        run_id=row.run_id,
+        slot=slot,
+        generation=row.generation,
+        lease_until=row.lease_until,
+        cancel_requested=row.cancel_requested,
+        requested_at=row.created_at,
+        received_at=row.received_at,
+        ended_at=row.ended_at,
+        observed_at=time.time(),
+    )
 
 
 def free_slot(db, capacity):
