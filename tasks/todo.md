@@ -299,7 +299,7 @@ thúc và event khớp dữ liệu đã lưu. Không lấy command line vào tim
 - [ ] Factory mode không tranh owner với backlog sync cũ.
 - [ ] Dispatch receipt/replay và generation identity có behavioral evidence.
 
-### [ ] F16 — Tab Sessions
+### [x] F16 — Tab Sessions
 
 **Mô tả:** Query/API/UI slot, generation, turn, idle/running/stopped/unknown,
 timeline, stop reason và điều khiển theo capability.
@@ -311,11 +311,16 @@ UI hiển thị command state và không coi native reconnect là session mới.
 query test suite.
 **Scope:** M.
 
-#### F16a — Chi tiết phiên và retry có kiểm soát
+#### [x] F16a — Chi tiết phiên và retry có kiểm soát
 
 Lấy timeline theo attempt và điều khiển hủy hoặc retry đúng phiên bản task.
 Retry tạo lượt mới trên runtime/run cũ, bắt buộc qua kiểm soát quyền, ngân
 sách và trạng thái. Không khởi động lại receiver cũ.
+
+2026-12-23, 26 cases lệnh/lease/retry/phân quyền SQLite/MySQL và 4 browser
+specs. Thử lại lượt checks thất bại, hủy lượt mới, generation thay đổi và
+lượt cũ giữ trạng thái failed. Chi tiết có timeline sự kiện và trạng thái
+receipt độc lập với kết quả nghiệm thu.
 
 ### [ ] F17 — Worker health và resource capacity
 

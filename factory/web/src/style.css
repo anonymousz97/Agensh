@@ -1753,3 +1753,24 @@ th {
 .queue-reasons {
   border-top: 1px solid var(--line);
 }
+.session-trace {
+  margin: 18px 0;
+  padding: 0 18px 14px;
+  background: #f6f8f3;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--green);
+}
+.session-trace summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.session-trace ol {
+  max-height: 230px;
+  overflow: auto;
+  padding-left: 0;
+  list-style: none;
+  font-size: 11px;
+  line-height: 2;
+}

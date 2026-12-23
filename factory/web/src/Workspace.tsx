@@ -177,6 +177,7 @@ function Content({
           busy={busy}
           error={error}
           item={detail}
+          inspect={setDetail}
           project={project}
           close={() => setDetail(null)}
           action={action}

@@ -62,6 +62,7 @@ export type DispatchCommand = {
     | "cancelled";
   actor: string | null;
   version: number | null;
+  retry_version: number | null;
   slot: number | null;
   lease_until: number | null;
   cancel_requested: boolean;

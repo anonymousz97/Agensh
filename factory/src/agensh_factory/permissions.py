@@ -42,6 +42,7 @@ PROJECT_OPERATE = {
     "update_task",
     "dispatch",
     "cancel",
+    "retry_attempt",
     "command",
     "create_run",
     "check_conflict",

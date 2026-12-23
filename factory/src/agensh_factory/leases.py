@@ -5,7 +5,7 @@ import time
 from sqlalchemy import select
 
 from .domain import audit
-from .models import Attempt, Event, Task, identifier
+from .models import Attempt, Event, Run, Task, identifier
 
 # Leave room for a bounded clone/fetch plus scheduling delay. Running subprocesses
 # renew while being supervised. Expiry never silently recycles a worker slot.
@@ -14,6 +14,29 @@ LEASE_SECONDS = 180
 
 class Fenced(Exception):
     pass
+
+
+def retry_version(db, row):
+    if (
+        db.info.get("role") not in ("owner", "operator")
+        or row.runtime == "sync"
+        or row.status not in ("failed", "cancelled", "rejected")
+    ):
+        return None
+    task = db.get(Task, row.task_id)
+    if not task or task.project_id != row.project_id or task.status not in ("failed", "cancelled"):
+        return None
+    if row.run_id:
+        run = db.get(Run, row.run_id)
+        if not run or run.state != "running" or run.desired_state != "running":
+            return None
+    latest = db.scalar(
+        select(Attempt.id)
+        .where(Attempt.task_id == task.id)
+        .order_by(Attempt.created_at.desc(), Attempt.id.desc())
+        .limit(1)
+    )
+    return task.version if latest == row.id else None
 
 
 def command_status(db, row):
@@ -46,6 +69,7 @@ def command_status(db, row):
         actor=row.requested_by,
         task_id=row.task_id,
         version=row.request_version,
+        retry_version=retry_version(db, row),
         run_id=row.run_id,
         slot=slot,
         generation=row.generation,

@@ -2,11 +2,13 @@
 
 import time
 
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from .capacity import fresh
-from .domain import Rejected
-from .models import Attempt, Event, SessionTrace, SessionTurn, serialize
+from .domain import Rejected, audit, enqueue
+from .leases import retry_version
+from .models import Attempt, Event, Project, SessionTrace, SessionTurn, present, serialize
 
 
 def report(db, row):
@@ -60,7 +62,37 @@ def report(db, row):
     )
 
 
+class Retry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=1)
+    idempotency_key: str = Field(min_length=8, max_length=60)
+
+
 def register_sessions(app, DB, USER):
+    @app.post("/api/projects/{project_id}/attempts/{attempt_id}/retry", status_code=202)
+    def retry_attempt(project_id: str, attempt_id: str, payload: Retry, db=DB, user=USER):
+        db.scalar(select(Project).where(Project.id == project_id).with_for_update())
+        row = db.get(Attempt, attempt_id)
+        if not row or row.project_id != project_id:
+            raise Rejected("Unknown attempt")
+        key = f"retry:{row.id}:{payload.idempotency_key}"
+        previous = db.scalar(
+            select(Attempt.id).where(Attempt.task_id == row.task_id, Attempt.idempotency_key == key)
+        )
+        if not previous and retry_version(db, row) != payload.version:
+            raise Rejected("Retry requires the latest failed or cancelled work on an active run")
+        created = enqueue(db, project_id, row.task_id, payload.version, row.runtime, key, user, row.run_id)
+        if not previous:
+            audit(
+                db,
+                project_id,
+                "attempt.retried",
+                user,
+                {"previous_id": row.id, "task_id": row.task_id, "run_id": row.run_id},
+                created.id,
+            )
+        return present(db, created)
+
     @app.get("/api/projects/{project_id}/attempts/{attempt_id}/session")
     def session_detail(project_id: str, attempt_id: str, db=DB, user=USER):
         row = db.get(Attempt, attempt_id)

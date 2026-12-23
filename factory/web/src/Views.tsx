@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SessionTrace } from "./SessionTrace";
 import { DispatchStatus } from "./DispatchStatus";
 import type { DispatchCommand } from "./types";
 import { api } from "./api";
@@ -299,6 +300,7 @@ export function ProgressView({
 export function AttemptDetail({
   item: initial,
   project,
+  inspect,
   close,
   action,
   busy,
@@ -307,11 +309,13 @@ export function AttemptDetail({
   busy: boolean;
   error: string;
   item: Attempt;
+  inspect: (item: Attempt) => void;
   project: Project;
   close: () => void;
   action: (work: () => Promise<unknown>) => void;
 }) {
   const [reason, setReason] = useState("");
+  const [retryKey] = useState(() => crypto.randomUUID());
   const [patch, setPatch] = useState("");
   const [diffError, setDiffError] = useState("");
   const [live, setLive] = useState<
@@ -355,6 +359,53 @@ export function AttemptDetail({
           <span>{item.runtime}</span>
         </div>
         {live && <DispatchStatus command={live.command} />}
+        {project.role !== "viewer" && live && (
+          <div className="row-actions">
+            {live.command.retry_version != null && (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  action(async () => {
+                    const next = await api<Attempt>(
+                      "/projects/" +
+                        project.id +
+                        "/attempts/" +
+                        item.id +
+                        "/retry",
+                      {
+                        version: live.command.retry_version,
+                        idempotency_key: retryKey,
+                      },
+                    );
+                    inspect(next);
+                  })
+                }
+              >
+                Thử lại trong lượt mới
+              </button>
+            )}
+            {["queued", "running"].includes(item.status) && (
+              <button
+                disabled={item.cancel_requested || busy}
+                onClick={() =>
+                  action(async () => {
+                    await api(
+                      "/projects/" +
+                        project.id +
+                        "/attempts/" +
+                        item.id +
+                        "/cancel",
+                      {},
+                    );
+                  })
+                }
+              >
+                {item.cancel_requested ? "Đang yêu cầu hủy…" : "Hủy lượt này"}
+              </button>
+            )}
+          </div>
+        )}
         <dl>
           <dt>Generation</dt>
           <dd className="mono">{item.generation ?? "Chưa bắt đầu"}</dd>
@@ -383,6 +434,9 @@ export function AttemptDetail({
           <p role="alert" className="error">
             {item.error}
           </p>
+        )}
+        {item.runtime === "agensh" && item.generation && (
+          <SessionTrace project={project.id} attempt={item.id} />
         )}
         <h3>Bằng chứng acceptance</h3>
         {item.telemetry_error && (
