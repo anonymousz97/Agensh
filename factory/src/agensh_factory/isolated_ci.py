@@ -124,7 +124,7 @@ def execute(supervise, run, attempt, repository, sha, check, phase):
 
 
 def run_suite(runner, run, attempt, path, sha, *, base=False):
-    from .gitops import redact
+    from .evidence import check_excerpt
 
     results = []
     for index, check in enumerate(run.checks):
@@ -139,7 +139,7 @@ def run_suite(runner, run, attempt, path, sha, *, base=False):
                 command=check,
                 exit_code=code,
                 head_sha=sha,
-                output=redact(output.read_text(errors="replace")[-4000:]),
+                output=check_excerpt(output),
                 source="docker",
                 image_id=run.preflight["docker"]["ci_image_id"],
             )

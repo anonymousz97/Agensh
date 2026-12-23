@@ -17,6 +17,7 @@ def main():
     init = sub.add_parser("init")
     init.add_argument("--username", default="operator")
     sub.add_parser("migrate")
+    sub.add_parser("index-evidence", help="Index redacted check excerpts for completed historical attempts")
     archived = sub.add_parser(
         "index-session", help="Rebuild the turn index for a verified terminal ACP archive"
     )
@@ -69,6 +70,14 @@ def main():
     settings = Settings.load()
     if args.action == "migrate":
         migrate(settings.database_url)
+    elif args.action == "index-evidence":
+        from .evidence import backfill
+
+        engine, sessions = connect(settings.database_url)
+        try:
+            print("Indexed check excerpts", backfill(sessions))
+        finally:
+            engine.dispose()
     elif args.action == "index-session":
         from .acp_telemetry import index_archive
 

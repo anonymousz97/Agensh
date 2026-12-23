@@ -630,6 +630,18 @@ Tách báo cáo cuối của agent khỏi transcript, đánh dấu tự báo cá
 log kiểm thử ở runner, hỗ trợ lập chỉ mục lại từ DB cũ mà không phục hồi
 nội dung đã hết hạn.
 
+##### [x] F23b1 — Runner và CLI
+
+Chuyển output khỏi dữ liệu vận hành và chỉ xử lý các lượt đã kết thúc.
+
+2026-12-23, 40 cases hai DB với Docker, cả run local và PR, gồm
+bản ghi hết hạn, replay và CI thực. `factory index-evidence` cho dữ liệu cũ.
+
+##### [ ] F23b2 — Báo cáo agent
+
+Chỉ lấy câu trả lời cuối trong receipt ACP hoặc sự kiện agent_message
+của Codex. Không dùng nội dung này làm kết quả nghiệm thu.
+
 #### [ ] F23c — Đọc trong UI
 
 Mở báo cáo và log theo SHA tại Progress và Sessions, kiểm tra quyền,

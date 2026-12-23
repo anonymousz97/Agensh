@@ -71,11 +71,52 @@ def index(db, row, agent_text=None):
     for kind, _, checks in _sets(db, row):
         for i, check in enumerate(checks):
             capture(kind, i, check.get("head_sha"), check.get("output"))
+        # Avoid a second readable copy that could outlive evidence retention.
+        if any("output" in c for c in checks):
+            stripped = [{k: v for k, v in c.items() if k != "output"} for c in checks]
+            if kind == "head":
+                row.checks = stripped
+            else:
+                db.get(Delivery, row.id).base_checks = stripped
     if agent_text:
         capture("agent", 0, None, agent_text)
     db.add_all(additions)
     db.flush()
     return len(additions)
+
+
+def check_excerpt(path):
+    from .acp_dispatch import read_file
+
+    try:
+        return excerpt(read_file(path, 1024 * 1024).decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return None
+
+
+def backfill(sessions):
+    """Upgrade historical excerpts in small batches, without reading any files."""
+    cursor = ""
+    added = 0
+    while True:
+        with sessions.begin() as db:
+            rows = list(
+                db.scalars(
+                    select(Attempt)
+                    .where(
+                        Attempt.id > cursor,
+                        Attempt.status.in_(("failed", "cancelled", "accepted", "rejected", "review")),
+                    )
+                    .order_by(Attempt.id)
+                    .limit(50)
+                    .with_for_update()
+                )
+            )
+            if not rows:
+                return added
+            for row in rows:
+                added += index(db, row)
+                cursor = row.id
 
 
 def _state(item):

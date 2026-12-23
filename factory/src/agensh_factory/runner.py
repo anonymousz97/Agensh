@@ -20,6 +20,8 @@ from .capacity import Processes
 from .container_stats import observe as observe_containers
 from .db import connect
 from .domain import audit
+from .evidence import check_excerpt
+from .evidence import index as index_evidence
 from .execution import CleanupUnconfirmed, Unconfirmed, cleanup_group, diagnostic, private_json
 from .gitops import git, mirror_path, redact, resolve, workspace
 from .integration import advance as integrate_next
@@ -138,7 +140,7 @@ class Runner:
         logs.mkdir(parents=True, exist_ok=True)
         output = logs / f"{name}.log"
         started = time.monotonic()
-        with output.open("wb") as stream:
+        with os.fdopen(os.open(output, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb") as stream:
             process = subprocess.Popen(
                 arguments,
                 cwd=directory,
@@ -342,7 +344,7 @@ class Runner:
                         "command": check,
                         "exit_code": code,
                         "head_sha": head,
-                        "output": redact(output.read_text(errors="replace")[-4000:]),
+                        "output": check_excerpt(output),
                     }
                 )
             phase = "verify"
@@ -403,6 +405,7 @@ class Runner:
                     self.finish(db, active, "cancelled" if isinstance(error, Cancelled) else "failed")
 
     def finish(self, db, row, result):
+        index_evidence(db, row)
         row.slot, row.lease_until = None, None
         row.status, row.ended_at, row.heartbeat_at = result, time.time(), time.time()
         task = db.get(Task, row.task_id)

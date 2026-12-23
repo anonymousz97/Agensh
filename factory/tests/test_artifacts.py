@@ -116,3 +116,43 @@ def test_old_or_mismatched_check_does_not_attest_latest_revision(client, project
         index(db, row)
     [report] = client.get(path + "/evidence").json()["checks"]
     assert report["trust"] == "stale" and report["head_sha"] == "a" * 40
+
+
+def test_real_check_log_indexed_once_before_review(client, project, settings):
+    from agensh_factory.runner import Runner
+
+    key = dispatch(client, project, task(client, project)).json()["id"]
+    path = "/api/projects/" + project["id"] + "/attempts/" + key
+    runner = Runner(settings)
+    try:
+        runner.tick()
+        for future in runner.futures:
+            future.result(timeout=15)
+        [report] = client.get(path + "/evidence").json()["checks"]
+        assert report["state"] == "available"
+        assert "checked" in client.get(path + "/evidence/" + report["id"]).json()["text"]
+        with client.app.state.sessions() as db:
+            assert "output" not in db.get(Attempt, key).checks[0]
+    finally:
+        runner.pool.shutdown()
+
+
+def test_legacy_indexing_omits_active_assignments_and_never_recreates_expired_text(client, project):
+    from agensh_factory.evidence import backfill
+    from agensh_factory.models import Artifact
+
+    key, path = make_item(client, project)
+    with client.app.state.sessions.begin() as db:
+        db.get(Attempt, key).status = "running"
+    sessions = client.app.state.sessions
+    assert backfill(sessions) == 0
+    with sessions.begin() as db:
+        db.get(Attempt, key).status = "accepted"
+    assert backfill(sessions) == 1
+    [report] = client.get(path + "/evidence").json()["checks"]
+    with sessions.begin() as db:
+        item = db.get(Artifact, report["id"])
+        item.text = None
+        item.expired_at = time.time()
+    assert backfill(sessions) == 0
+    assert client.get(path + "/evidence").json()["checks"][0]["state"] == "expired"
