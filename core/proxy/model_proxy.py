@@ -31,7 +31,7 @@ from code_mode_limits import (
     limit_tool_outputs,
     response_defaults,
 )
-from usage_meter import FINAL_LABEL, UsageLedger, agent_identity, is_model_path, normalize_usage, parse_usage
+from usage_meter import FINAL_LABEL, RequestAdmission, UsageLedger, agent_identity, is_model_path, normalize_usage, parse_usage
 
 UPSTREAM = os.environ.get("UPSTREAM", "").strip()
 if not UPSTREAM:
@@ -71,6 +71,14 @@ LEDGER = UsageLedger(os.environ.get('UPSTREAM_USAGE_LOG', '').strip() or None,
 # Team token budget (input + output); 0 means unlimited. At the limit model requests
 # are refused and the team driver pauses the run.
 MAX_MODEL_TOKENS = int(os.environ.get('UPSTREAM_MAX_MODEL_TOKENS', '0') or 0)
+REQUEST_RESERVE = int(os.environ.get('UPSTREAM_FACTORY_REQUEST_RESERVE', '0') or 0)
+REQUEST_CONCURRENCY = int(os.environ.get('UPSTREAM_FACTORY_CONCURRENCY', '0') or 0)
+ADMISSION = None
+if REQUEST_RESERVE or REQUEST_CONCURRENCY:
+    ADMISSION = RequestAdmission(LEDGER, MAX_MODEL_TOKENS, REQUEST_RESERVE, REQUEST_CONCURRENCY,
+                                 REQUEST_TIMEOUT_SECONDS)
+    if not 0 < MAX_OUTPUT_TOKENS <= REQUEST_RESERVE:
+        raise ValueError('Set UPSTREAM_MAX_OUTPUT_TOKENS within the factory request reserve')
 # Requests under /raw (for example a project's own experiment code) are forwarded
 # unchanged apart from the credential: no harness rewriting of request or response.
 # They are still metered (as `project` unless they carry a worker label) and budgeted.
@@ -564,6 +572,29 @@ def open_upstream(req, timeout):
     return _UPSTREAM_OPENER.open(req, timeout=timeout)
 
 
+def factory_output_limit(path, body):
+    """Validate each supported API before any fallback, rewrite or retry."""
+    d = json.loads(body)
+    if not isinstance(d, dict) or type(d.get('n', 1)) is not int or d.get('n', 1) != 1:
+        raise ValueError('Expected one output')
+    endpoint = path.split('?', 1)[0].rstrip('/')
+    if endpoint.endswith('/responses'):
+        key = 'max_output_tokens'
+    elif endpoint.endswith('/chat/completions'):
+        key = 'max_tokens' if 'max_tokens' in d else 'max_completion_tokens'
+        if 'max_tokens' in d and 'max_completion_tokens' in d:
+            raise ValueError('Ambiguous output limit')
+    elif endpoint.endswith('/messages'):
+        key = 'max_tokens'
+    else:
+        raise ValueError('No supported output limit')
+    requested = d.get(key, MAX_OUTPUT_TOKENS)
+    if type(requested) is not int or requested < 1:
+        raise ValueError('Expected a positive integer')
+    d[key] = min(requested, MAX_OUTPUT_TOKENS)
+    return json.dumps(d).encode()
+
+
 def raised_limit():
     """The Messages output limit to raise to: MESSAGES_MAX_TOKENS, within UPSTREAM_MAX_OUTPUT_TOKENS."""
     return min(MESSAGES_MAX_TOKENS, MAX_OUTPUT_TOKENS) if MAX_OUTPUT_TOKENS > 0 else MESSAGES_MAX_TOKENS
@@ -848,6 +879,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                                                  usage=call["usage"], timing=timing())))
 
     def _proxy(self):
+        self.hold = None
+        try:
+            self._forward()
+        finally:
+            if self.hold:
+                ADMISSION.release(self.hold)
+
+    def _forward(self):
         deadline = time.monotonic() + REQUEST_TIMEOUT_SECONDS
         src_ip = self.client_address[0] if self.client_address else "?"
         src_port = self.client_address[1] if self.client_address else 0
@@ -866,7 +905,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b"ok\n")
             return
         if self.path == "/usage" and self.command == "GET":
-            usage_payload = json.dumps(dict(LEDGER.snapshot(), limit=MAX_MODEL_TOKENS)).encode()
+            report = dict(LEDGER.snapshot(), limit=MAX_MODEL_TOKENS)
+            if ADMISSION:
+                report['admission'] = ADMISSION.snapshot()
+            usage_payload = json.dumps(report).encode()
             self.close_connection = True
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -877,7 +919,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         final = self.path == FINAL_PREFIX or self.path.startswith(FINAL_PREFIX + '/') or self.path.startswith(FINAL_PREFIX + '?')
         raw = final or self.path == RAW_PREFIX or self.path.startswith(RAW_PREFIX + '/') or self.path.startswith(RAW_PREFIX + '?')
-        if raw and not RAW_ROUTES:
+        if raw and (not RAW_ROUTES or LEDGER.assignment is not None):
             self._refuse(404, 'not_found', 'this stack has no /raw route')
             return
         if raw:
@@ -928,6 +970,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if metered and not exempt and MAX_MODEL_TOKENS > 0 and LEDGER.budget_tokens() >= MAX_MODEL_TOKENS:
             self._refuse(429, 'budget_exhausted', f'the team\'s model token budget ({MAX_MODEL_TOKENS} tokens) is spent')
             return
+        if metered and ADMISSION:
+            try:
+                body = factory_output_limit(self.path, body)
+            except (ValueError, TypeError):
+                self._refuse(400, 'invalid_request', 'unsupported endpoint, output limit or candidate count')
+                return
+            try:
+                self.hold, refused = ADMISSION.acquire()
+            except OSError:
+                self._refuse(503, 'admission_unavailable', 'request accounting unavailable')
+                return
+            if refused:
+                self._refuse(429, refused, 'no factory request capacity available')
+                return
         ct = self.headers.get("Content-Type", "")
         raised_from = fallback = None
         code_mode_request = False

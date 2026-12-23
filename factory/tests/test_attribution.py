@@ -31,12 +31,18 @@ def serve(server):
 
 class Provider(BaseHTTPRequestHandler):
     def do_POST(self):
-        self.rfile.read(int(self.headers["Content-Length"]))
+        payload = self.rfile.read(int(self.headers["Content-Length"]))
+        self.server.sent = json.loads(payload)
         if hasattr(self.server, "entered"):
             self.server.entered.set()
             self.server.release.wait(8)
-        body = json.dumps({"id": "response", "usage": {"input_tokens": 20, "output_tokens": 5}}).encode()
-        self.send_response(200)
+        body = json.dumps(
+            {
+                "id": "response",
+                "usage": getattr(self.server, "usage", {"input_tokens": 20, "output_tokens": 5}),
+            }
+        ).encode()
+        self.send_response(getattr(self.server, "status", 200))
         self.send_header("Content-type", "application/json")
         self.send_header("Content-length", str(len(body)))
         self.end_headers()
@@ -44,9 +50,9 @@ class Provider(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def proxy(tmp_path, monkeypatch, assignment=None, **options):
+def proxy(tmp_path, monkeypatch, assignment=None, provider=None, **options):
     ledger = tmp_path / "proxy.jsonl"
-    with serve(ThreadingHTTPServer(("127.0.0.1", 0), Provider)) as upstream:
+    with serve(provider or ThreadingHTTPServer(("127.0.0.1", 0), Provider)) as upstream:
         monkeypatch.syspath_prepend(str(PROXY))
         monkeypatch.setenv("UPSTREAM", upstream)
         monkeypatch.setenv("UPSTREAM_USAGE_LOG", str(ledger))

@@ -76,3 +76,23 @@ experiment's upstream at it:
 UPSTREAM=http://127.0.0.1:8000 LISTEN_HOST=172.17.0.1 LISTEN_PORT=8000 \
 UPSTREAM_RETRY_ATTEMPTS=1 python3 core/proxy/model_proxy.py
 ```
+
+### Dedicated Factory proxy
+
+A proxy launched with `UPSTREAM_FACTORY_ASSIGNMENT` reads a server-issued,
+read-only binding for exactly one generation. It has a private, single-writer
+`UPSTREAM_USAGE_LOG`, rejects mixed ledgers and disables both raw routes.
+To reserve tokens before forwarding, configure positive
+`UPSTREAM_FACTORY_REQUEST_RESERVE` (estimated tokens per request) and
+`UPSTREAM_FACTORY_CONCURRENCY` (requests), with `UPSTREAM_MAX_OUTPUT_TOKENS`
+no larger than one reservation. Set `UPSTREAM_MAX_MODEL_TOKENS` to the
+assignment's allocation. Leave the two Factory options unset for normal stacks.
+
+This soft policy bounds concurrent forecasts, not the provider's actual input
+or spend. The proxy caps output on single-candidate Responses, Messages and
+Chat calls, and refuses incompatible requests. A 429 indicates exhausted or
+reserved capacity. `GET /usage` shows active and uncertain holds. Keep the
+usage log and its adjacent `.holds` directory together. On restart, a pending
+hold stays charged through its request deadline. An unreadable journal blocks
+startup. After a storage error the proxy refuses further admissions until
+the operator repairs the volume, checks the ledger and restarts the proxy.

@@ -161,12 +161,18 @@ class UsageLedger:
             self.assignment = binding
         self.lock = threading.Lock()
         self.totals = {}
+        self.storage_failed = False
         if self.path and os.path.exists(self.path):
             with open(self.path, encoding='utf-8') as stream:
                 for line in stream:
                     try:
-                        self._add(json.loads(line))
-                    except (ValueError, KeyError, TypeError):
+                        record = json.loads(line)
+                        if self.assignment and (not isinstance(record, dict) or record.get('factory') != self.assignment):
+                            raise ValueError('Mismatched assignment')
+                        self._add(record)
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        if self.assignment:
+                            raise ValueError('Invalid ledger for this factory assignment') from None
                         continue
 
     def _add(self, record):
@@ -200,7 +206,11 @@ class UsageLedger:
                     os.makedirs(os.path.dirname(self.path) or '.', exist_ok=True)
                     with open(self.path, 'a', encoding='utf-8') as stream:
                         stream.write(json.dumps(entry, separators=(',', ':')) + '\n')
+                        if self.assignment:
+                            stream.flush()
+                            os.fsync(stream.fileno())
                 except OSError as error:
+                    self.storage_failed = True
                     print(f'[usage] could not append to {self.path}: {error}', flush=True)
         return entry
 
@@ -217,3 +227,78 @@ class UsageLedger:
         team = {field: sum(values[field] for values in agents.values())
                 for field in ('requests', 'errors', 'without_usage', *USAGE_FIELDS)}
         return {'agents': agents, 'team': team}
+
+class RequestAdmission:
+    """A dedicated factory proxy holds one forecast per outstanding upstream request.
+
+    The proxy is the sole writer for one assignment. Receivers which disappear
+    during a restart leave a conservative hold through the upstream deadline.
+    Real usage can exceed any forecast. This is always soft admission.
+    """
+
+    def __init__(self, ledger, limit, reserve, concurrency, timeout):
+        if not ledger.assignment or not ledger.path:
+            raise ValueError('Factory reservations need an assignment and a private usage log')
+        if not (1 <= reserve <= 2_000_000_000 and 1 <= concurrency <= 256 and timeout > 0):
+            raise ValueError('Configure a positive factory request reserve, concurrency and deadline')
+        if limit and reserve > limit:
+            raise ValueError('Factory request reserve exceeds the model token budget')
+        self.ledger, self.limit = ledger, limit
+        self.reserve, self.concurrency, self.timeout = reserve, concurrency, timeout
+        self.lock = threading.Lock()
+        self.live = set()
+        self.directory = os.fspath(ledger.path) + '.holds'
+        os.makedirs(self.directory, mode=0o700, exist_ok=True)
+        self.orphans = {}
+        for name in os.listdir(self.directory):
+            if not re.fullmatch('[a-f0-9]{32}', name):
+                continue
+            with open(os.path.join(self.directory, name), encoding='utf-8') as stream:
+                pending = json.load(stream)
+            if pending['generation'] != ledger.assignment['generation']:
+                raise ValueError('Request hold belongs to a different assignment')
+            self.orphans[name] = pending
+        self.expire()
+
+    def expire(self):
+        now = time.time()
+        for key, hold in list(self.orphans.items()):
+            if hold['deadline'] <= now:
+                os.unlink(os.path.join(self.directory, key))
+                del self.orphans[key]
+
+    def outstanding(self):
+        return self.reserve * len(self.live) + sum(h['reserve'] for h in self.orphans.values())
+
+    def acquire(self):
+        with self.lock:
+            self.expire()
+            if self.ledger.storage_failed:
+                raise OSError('Usage log is unavailable')
+            if len(self.live) + len(self.orphans) >= self.concurrency:
+                return None, 'concurrency_limit'
+            if self.limit and self.ledger.budget_tokens() + self.outstanding() + self.reserve > self.limit:
+                return None, 'budget_reserved'
+            key = uuid.uuid4().hex
+            hold = dict(generation=self.ledger.assignment['generation'], reserve=self.reserve,
+                        deadline=time.time() + self.timeout)
+            # Persist before forwarding. Interrupted writes fail closed on restart.
+            with open(os.path.join(self.directory, key), 'x', encoding='utf-8') as stream:
+                json.dump(hold, stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+            self.live.add(key)
+            return key, None
+
+    def release(self, key):
+        with self.lock:
+            if key in self.live and not self.ledger.storage_failed:
+                os.unlink(os.path.join(self.directory, key))
+                self.live.remove(key)
+
+    def snapshot(self):
+        with self.lock:
+            self.expire()
+            return dict(mode='soft', concurrency=self.concurrency, reserve=self.reserve,
+                        reserved_tokens=self.outstanding(), in_flight=len(self.live),
+                        uncertain=len(self.orphans), storage_failed=self.ledger.storage_failed)

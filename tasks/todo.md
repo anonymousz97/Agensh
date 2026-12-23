@@ -600,7 +600,7 @@ theo đơn giá đã cấu hình. Phối hợp F36, nghiệm thu bằng trình d
 cuối, nguồn rotated, thiếu usage, modal theo generation và axe. Số liệu test
 đến từ ledger chuẩn hóa riêng. Xem F37c cho usage ACP từ Codex thật.
 
-### [ ] F34 — Budget admission và reservations
+### [x] F34 — Budget admission và reservations
 
 **Mô tả:** Quota run/project, warnings, in-flight reservation và concurrency/output
 limits theo provider capability; public API nêu soft/strict semantics.
@@ -623,10 +623,14 @@ Chặn strict khi runtime chưa chứng minh được giới hạn đầu vào/�
 tiêu thụ một phần, giữ slot unknown, hồi phục, giới hạn run và luồng cũ.
 Giới hạn native luôn soft. Chỉ phần giữ chỗ là ràng buộc khi cấp slot.
 
-#### F34b — Giới hạn proxy
+#### [x] F34b — Giới hạn proxy
 
 Cấp phát theo request, giới hạn số request đồng thời, ràng buộc output và
 xử lý request lỗi hay thiếu usage trên proxy riêng. Kiểm tra regression chế độ cũ.
+
+2026-12-23, 16 cases attribution, admission, ingestion qua với proxy HTTP
+loopback. Request cạnh tranh, thiếu usage, lỗi provider, giữ chỗ qua restart
+và ghép nhầm generation đều được kiểm tra. Cả hai loại giới hạn đều là soft.
 
 ### [ ] F35 — Budget stop/pause/resume reconciliation
 
