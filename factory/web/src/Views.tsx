@@ -47,7 +47,9 @@ export function TasksView({
           <div key={status}>
             <span className="step-index">0{i + 1}</span>
             <Badge status={status} />
-            <strong>{data.progress?.counts[status] ?? 0}</strong>
+            <strong>
+              {data.progress ? (data.progress.counts[status] ?? 0) : "—"}
+            </strong>
           </div>
         ))}
       </div>

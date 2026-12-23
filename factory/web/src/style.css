@@ -482,9 +482,9 @@ pre {
 }
 .step-index {
   font:
-    9px "IBM Plex Mono",
+    10px "IBM Plex Mono",
     monospace;
-  color: #a6aea0;
+  color: var(--muted);
 }
 .pipeline strong {
   margin-left: auto;
@@ -1683,6 +1683,7 @@ th {
 }
 
 .dispatch-status {
+  margin-block: 14px;
   border: 1px solid var(--line);
   padding: 14px 16px;
   border-radius: 6px;
@@ -1755,7 +1756,7 @@ th {
 }
 .session-trace {
   margin: 18px 0;
-  padding: 0 18px 14px;
+  padding: 16px 18px 14px;
   background: #f6f8f3;
   border: 1px solid var(--line);
   border-radius: var(--radius);

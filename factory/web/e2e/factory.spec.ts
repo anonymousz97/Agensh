@@ -4,6 +4,8 @@ import AxeBuilder from "@axe-core/playwright";
 test("operator creates a project and task, dispatches, reviews and inspects all six views", async ({
   page,
 }) => {
+  // Includes six live views, two modal workflows, axe scans and four viewport sizes.
+  test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
@@ -91,6 +93,11 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
   await expect(
     page.getByRole("row").filter({ hasText: "Verify browser baseline" }),
   ).toContainText("Đã nghiệm thu");
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await expect(page.locator(".pipeline .step-index").first()).toBeVisible();
+  expect(
+    (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id),
+  ).toEqual([]);
   for (const name of [
     "Tiến độ",
     "Git tree",
