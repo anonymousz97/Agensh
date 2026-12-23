@@ -1,5 +1,7 @@
 """Bounded, read-only runner checks. Diagnostics contain no command output or credentials."""
 
+import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -21,6 +23,35 @@ def output(args, failure):
         raise Rejected(failure) from None
 
 
+def engines():
+    endpoint = os.environ.get("FACTORY_CI_DOCKER_HOST")
+    if endpoint is not None and not re.fullmatch(r"unix:///[A-Za-z0-9_/.-]+", endpoint):
+        raise Rejected("Set FACTORY_CI_DOCKER_HOST to a dedicated local Unix socket")
+    flags = ["--host", endpoint] if endpoint else []
+
+    def identity(args):
+        value = output(
+            ["docker", *args, "info", "--format", "{{.ID}}"], "Cannot confirm Docker daemon identity"
+        )
+        if not re.fullmatch(r"[a-zA-Z0-9:-]{20,128}", value):
+            raise Rejected("Missing Docker daemon identity")
+        return hashlib.sha256(value.encode()).hexdigest()
+
+    control = identity([])
+    ci = identity(flags) if flags else control
+    if flags and control == ci:
+        raise Rejected("CI Docker daemon must be separate from the Gitea daemon")
+    return flags, dict(control_engine=control, ci_engine=ci, ci_separate=bool(flags))
+
+
+def ci_flags(run):
+    flags, current = engines()
+    saved = (run.preflight or {}).get("docker", {})
+    if any(saved.get(key) != value for key, value in current.items()):
+        raise Rejected("Docker engine changed since preflight. Inspect both daemons before recovery")
+    return flags
+
+
 def docker_host():
     missing = "Docker unavailable. Check the runner's daemon, context and permissions"
     info = output(["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}} {{.ServerVersion}}"], missing)
@@ -35,10 +66,12 @@ def docker_host():
     version = re.fullmatch(r"v?(\d+)\.\d+\.\d+[\w.+-]*", compose)
     if not version or int(version[1]) < 2:
         raise Rejected(failure)
-    result = dict(cpus=cpus, memory_bytes=memory, version=match[3], compose_version=compose)
+    flags, identity = engines()
+    result = dict(cpus=cpus, memory_bytes=memory, version=match[3], compose_version=compose, **identity)
     for label, image in (("gitea", GITEA_IMAGE), ("ci", CI_IMAGE)):
-        failure = f"Missing local Docker image. Run docker pull {image} on the runner"
-        identifier = output(["docker", "image", "inspect", image, "--format", "{{.Id}}"], failure)
+        failure = f"Missing local Docker image. Load {image} on the {label} daemon"
+        args = flags if label == "ci" else []
+        identifier = output(["docker", *args, "image", "inspect", image, "--format", "{{.Id}}"], failure)
         if not re.fullmatch("sha256:[a-f0-9]{64}", identifier):
             raise Rejected(failure)
         result[label + "_image_id"] = identifier

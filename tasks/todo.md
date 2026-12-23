@@ -1528,10 +1528,13 @@ trên giao việc với API, nghiệm thu, 6 tab, axe và lịch sử Sessions.
 CI của một run. Từ chối khi mất daemon, nhầm với control hoặc thay thế
 sau preflight. Giữ cấu hình local cho host đang sử dụng.
 
-##### [ ] F41b1 — Xác nhận và lưu daemon
+##### [x] F41b1 — Xác nhận và lưu daemon
 
 Chỉ chấp nhận endpoint nội bộ qua Unix socket. Kiểm tra hai ID và ảnh tại
 đúng daemon, lưu kết quả cùng policy.
+
+2026-12-23, 26 cases preflight và prepare trên hai DB qua với Docker thật
+và kiểm tra endpoint hỏng, trùng daemon, ảnh sai vị trí và cấu hình đổi.
 
 ##### [ ] F41b2 — Ràng buộc thực thi và thu hồi
 

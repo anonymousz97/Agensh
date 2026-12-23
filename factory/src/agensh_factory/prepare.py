@@ -44,7 +44,7 @@ def policy(settings, run, project, report):
     snapshot.update(
         run_id=run.id, base_branch=project.base_branch, harness_version=report.get("harness_version")
     )
-    for key in ("gitea_image_id", "ci_image_id"):
+    for key in ("gitea_image_id", "ci_image_id", "control_engine", "ci_engine", "ci_separate"):
         if key in report.get("docker", {}):
             snapshot[key] = report["docker"][key]
     document = path / "policy.json"
