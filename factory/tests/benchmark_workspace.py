@@ -127,6 +127,8 @@ def seed(settings):
                         "head_sha": sha,
                         "review": {"head_sha": sha, "actor": "reviewer"},
                         "generation": row["id"],
+                        "native_session": row["id"],
+                        "received_at": row["created_at"],
                         "idempotency_key": row["id"],
                     }
                     for row in common
@@ -187,6 +189,16 @@ def seed(settings):
         )
         keys = [row["key" if mysql else "detail"] for row in rows]
         assert any("ix_events_project_kind_created" in str(key) for key in keys), keys
+        # The worker scans active containers across all projects. SQLite may prefer
+        # the project/time index for the separate, ordered operator view.
+        query = (
+            "SELECT id FROM runs WHERE delivery='gitea' AND state IN ('running','blocked','pausing','paused')"
+        )
+        if mysql:
+            query += " AND project_id=:id ORDER BY created_at DESC LIMIT 100"
+        rows = db.execute(text(("EXPLAIN " if mysql else "EXPLAIN QUERY PLAN ") + query), {"id": project.id})
+        keys = [row["key" if mysql else "detail"] for row in rows.mappings()]
+        assert any("ix_runs_delivery_state_project" in str(key) for key in keys), keys
     engine.dispose()
     return project.id
 
@@ -196,7 +208,7 @@ def benchmark(settings, project_id):
     barrier = threading.Barrier(OPERATORS, timeout=30)
     pages = ("tasks", "runs", "attempts", "events", "progress", "conflicts")
     paths = {name: name + "/page" for name in pages}
-    paths.update(counts="progress", claims="conflicts/claims", usage="usage")
+    paths.update(counts="progress", claims="conflicts/claims", capacity="capacity", usage="usage")
 
     def measure(client):
         cursors = {}
@@ -204,7 +216,7 @@ def benchmark(settings, project_id):
         for sample in range(-3, SAMPLES):
             barrier.wait()
             for kind in paths:
-                params = {} if kind in ("counts", "usage") else {"limit": 50}
+                params = {} if kind in ("counts", "capacity", "usage") else {"limit": 50}
                 if kind == "tasks":
                     params["with_delivery"] = True
                 if cursors.get(kind):
@@ -216,6 +228,9 @@ def benchmark(settings, project_id):
                 ms = (time.perf_counter() - start) * 1000
                 if kind == "counts":
                     assert page["accepted"] == ROWS
+                elif kind == "capacity":
+                    assert page["counts"]["attempts"] == page["counts"]["generations"] == ROWS
+                    assert page["sessions"] == dict(observed=ROWS, missing_identity=0, open=None)
                 elif kind == "usage":
                     assert page["total_tokens"] == ROWS * 600 and page["cost"]["priced"] == ROWS
                     assert len(page["groups"]) == 100 and page["groups_truncated"]

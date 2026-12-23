@@ -236,6 +236,10 @@ def test_index_migration_roundtrip_preserves_history(client, project, history, s
         assert {name: columns for name, columns in indexes.items() if name in expected_indexes} == (
             {} if revision == "0002" else expected_indexes
         )
+        runs = {index["name"]: index["column_names"] for index in inspect(engine).get_indexes("runs")}
+        assert runs.get("ix_runs_delivery_state_project") == (
+            None if revision == "0002" else ["delivery", "state", "project_id"]
+        )
         assert client.get("/readyz").status_code == (503 if revision == "0002" else 200)
         table = Table("attempts", MetaData(), autoload_with=engine)
         with engine.connect() as connection:

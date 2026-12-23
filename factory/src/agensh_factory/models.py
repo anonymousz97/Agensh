@@ -91,7 +91,10 @@ class Task(Base):
 
 class Run(Base):
     __tablename__ = "runs"
-    __table_args__ = (Index("ix_runs_project_created_id", "project_id", "created_at", "id"),)
+    __table_args__ = (
+        Index("ix_runs_project_created_id", "project_id", "created_at", "id"),
+        Index("ix_runs_delivery_state_project", "delivery", "state", "project_id"),
+    )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
     name: Mapped[str] = mapped_column(String(120))

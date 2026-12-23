@@ -28,8 +28,8 @@ def metrics(item):
     )
 
 
-def active():
-    return select(Run).where(
+def active(selection=Run):
+    return select(selection).where(
         Run.delivery == "gitea", Run.state.in_(["running", "blocked", "pausing", "paused"])
     )
 
@@ -76,19 +76,19 @@ def observe(sessions):
 
 
 def report(db, project_id, run_id, online, now):
-    query = active().where(Run.project_id == project_id)
+    query = active(Run.id).where(Run.project_id == project_id)
     if run_id:
         query = query.where(Run.id == run_id)
     snapshot = db.get(WorkerSnapshot, 2)
     available = online and snapshot and 0 <= now - snapshot.observed_at < 30
     results = []
-    for run in db.scalars(query.order_by(Run.created_at.desc()).limit(100)):
-        sample = snapshot.samples.get(run.id) if available else None
+    for identifier in db.scalars(query.order_by(Run.created_at.desc()).limit(100)):
+        sample = snapshot.samples.get(identifier) if available else None
         if not sample or sample["project_id"] != project_id:
             sample = None
         results.append(
             dict(
-                run_id=run.id,
+                run_id=identifier,
                 service="Gitea",
                 health=sample["health"] if sample else "unknown",
                 resources=sample["resources"] if sample else None,
