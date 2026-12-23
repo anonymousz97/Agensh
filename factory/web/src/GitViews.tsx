@@ -2,11 +2,19 @@ import { useState } from "react";
 import { api } from "./api";
 import { Badge, date, Empty, Panel, short } from "./components";
 import type { ViewProps } from "./Views";
+import type { Attempt } from "./types";
+import { GitCheckouts } from "./GitCheckouts";
 import { GitHistory } from "./GitHistory";
 import { PinnedDiff } from "./PinnedDiff";
 import { SourceSync } from "./SourceSync";
 
 export function GitView({ project, data, action, inspect, run }: ViewProps) {
+  const open = (id: string) =>
+    action(async () =>
+      inspect(
+        await api<Attempt>("/projects/" + project.id + "/attempts/" + id),
+      ),
+    );
   const g = data.git;
   if (!g)
     return (
@@ -32,17 +40,11 @@ export function GitView({ project, data, action, inspect, run }: ViewProps) {
       <GitHistory
         key={g.snapshot}
         initial={g}
+        open={open}
         project={project}
         action={action}
       />
-      <details className="worktrees">
-        <summary>Worktree inventory của mirror</summary>
-        <pre tabIndex={0}>{g.worktrees}</pre>
-        <p>
-          Workspace của attempts được liệt kê trong tab Sessions; branch không
-          đồng nghĩa linked worktree.
-        </p>
-      </details>
+      <GitCheckouts project={project.id} run={run?.id} open={open} git={g} />
     </>
   );
 }

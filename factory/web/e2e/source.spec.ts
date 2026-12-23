@@ -43,6 +43,18 @@ test("Git tree stages incoming commits and requires checks and approval before u
   await modal.getByRole("button", { name: "Nghiệm thu revision" }).click();
   await expect(modal).not.toBeVisible();
   await expect(panel).toContainText("Đã đồng bộ", { timeout: 10000 });
+  const observed = page.getByRole("region", { name: "Checkout của worker" });
+  await expect(observed).toContainText(sha.slice(0, 8), { timeout: 10000 });
+  await expect(observed).toContainText("1/1 đạt");
+  await observed.getByRole("button", { name: /Đồng bộ main/ }).click();
+  await expect(modal).toContainText("Đã chấp nhận");
+  await page.keyboard.press("Escape");
+  await page
+    .locator(".branches")
+    .getByRole("button", { name: /Xem lượt/ })
+    .click();
+  await expect(modal).toContainText("PASS");
+  await page.keyboard.press("Escape");
   expect(
     (await (await page.request.get("/api/projects/" + id + "/git")).json())
       .base_sha,

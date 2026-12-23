@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DeliverySummary } from "./GitCheckouts";
 import { api } from "./api";
 import { date, Empty, Panel, short } from "./components";
 import { gitLink } from "./PinnedDiff";
@@ -158,9 +159,13 @@ function Graph({ data, project }: { data: GitData; project: string }) {
 
 export function GitHistory({
   initial,
+  open,
   project,
   action,
-}: { initial: GitData } & Pick<ViewProps, "project" | "action">) {
+}: { initial: GitData; open: (id: string) => void } & Pick<
+  ViewProps,
+  "project" | "action"
+>) {
   const [search, find] = useState("");
   const list = useGitPage(project.id, initial, "branch", search.trim());
   const tree = useGitPage(project.id, initial, "commit");
@@ -214,6 +219,17 @@ export function GitHistory({
                       </a>
                     </strong>
                     <small className="mono">{short(b.sha)}</small>
+                    {b.attempt && (
+                      <>
+                        <button
+                          className="text-button"
+                          onClick={() => b.attempt && open(b.attempt.id)}
+                        >
+                          Xem lượt {short(b.attempt.id)}
+                        </button>
+                        <DeliverySummary item={b.attempt} />
+                      </>
+                    )}
                   </div>
                   <span>
                     ↑{b.ahead} ↓{b.behind}

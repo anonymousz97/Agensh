@@ -723,7 +723,7 @@ Ghép branch với attempt đúng ID và revision, thêm drill-down theo run.
 2026-12-23, 18 cases về checkout, Git inventory và artifacts qua hai DB,
 bao gồm clone và mirror thật, phân trang scope, path sai và symlink.
 
-### [ ] F26 — Tab Git tree
+### [x] F26 — Tab Git tree
 
 **Mô tả:** Graph + branch list + PR/checks + diff panel, liên kết task/session,
 hiển thị worker worktree và source freshness.
@@ -755,10 +755,13 @@ hoặc dự án không thấy đều bỏ nội dung trước đó.
 1280 px. Mở trang tiếp theo, tìm nhánh, đi đến hai parent bằng bàn phím
 và tải lại URL đúng revision sau merge.
 
-#### [ ] F26b — Inventory trên web
+#### [x] F26b — Inventory trên web
 
 Xem được nguồn, checkout gần nhất, task và delivery. Kiểm thử giao diện
 trên DAG có merge, thay đổi nhánh, lịch sử nhiều trang và màn nhỏ.
+
+2026-12-23, 4 Playwright với Gitea, Git graph và sync qua. Xem checkout từ
+branch, mở bằng chứng, xác minh cả PR fail và PR đã merge trên cùng run.
 
 ### [ ] F27 — Isolated conflict checks
 
@@ -772,6 +775,25 @@ head change và snapshot checkout trước-sau.
 **Files dự kiến:** conflict migration, isolated Git runner, conflict classifier,
 conflict job handler, test suite.
 **Scope:** M.
+
+#### [ ] F27a — Giả lập merge cách ly
+
+Dùng Git object directory tạm, đọc đúng SHA, không dùng config và merge driver
+của checkout. Phân biệt overlap, conflict có paths, unrelated histories và lỗi Git.
+
+#### [ ] F27b — Hàng đợi có lease
+
+Lưu snapshot, phiên bản, idempotency và trạng thái đối soát. Worker kiểm tra
+ref trước và sau, phục hồi lệnh đã hết lease. API không chạy merge.
+
+##### [ ] F27b1 — Mô hình và worker
+
+Migration tương thích conflict từ bản cũ. Chặn lease cũ và retry quá giới hạn.
+
+##### [ ] F27b2 — Action HTTP và kiểm tra nguồn
+
+API nhận lệnh 202 theo cặp SHA. Một lần đọc refs mỗi trang. Đồng bộ nguồn
+chỉ coi unmerged paths là conflict và giữ cả hai commit khi thất bại.
 
 ### Checkpoint C09 — F25–F27
 
@@ -789,6 +811,21 @@ overlap chỉ là potential; claim collision dùng assignment evidence, không v
 **Files dự kiến:** conflict actions API, domain resolution, web Conflicts view,
 browser test, action test suite.
 **Scope:** M.
+
+#### [ ] F28a — Phân công và kiểm tra lại
+
+Lưu owner, version, liên kết giữa các lần kiểm tra, trạng thái giải quyết
+qua kết quả đã xác nhận. Phân quyền và truy vấn theo trang.
+
+#### [ ] F28b — Tranh chấp quyền nhận việc
+
+Ghi audit khi có hai lệnh khác nhau cùng nhận một task. Tách khỏi kết quả
+merge-tree. Chỉ ra lệnh đang sở hữu task và trạng thái hiện tại.
+
+#### [ ] F28c — Giao diện xử lý
+
+Bộ lọc, thông tin người phụ trách, thao tác recheck và xem diff với SHA
+đã ghi. Kiểm thử browser từ conflict thật tới revision mới merge sạch.
 
 ### [x] F29 — Upstream sync qua integration policy
 

@@ -134,6 +134,11 @@ test("Gitea PR requires a distinct owner and reconciles the right revision", asy
     await context.close();
   }
   await page.keyboard.press("Escape");
+  const workerTree = page.getByRole("region", { name: "Checkout của worker" });
+  await expect(workerTree).toContainText("merged", { timeout: 10000 });
+  await expect(workerTree).toContainText("PR #");
+  await expect(workerTree).toContainText("0/1 đạt");
+  await expect(workerTree).toContainText("1/1 đạt");
   await page.getByRole("button", { name: "Stop run" }).click();
   await expect(page.locator(".run-facts .badge")).toHaveText("Đã dừng", {
     timeout: 20000,

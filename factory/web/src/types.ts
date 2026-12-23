@@ -165,7 +165,29 @@ export type Conflict = {
   checked_at: number;
   stale: boolean;
 };
+export type Checkout = {
+  id: string;
+  task_id: string;
+  title: string;
+  status: string;
+  run_id: string | null;
+  branch: string | null;
+  head_sha: string | null;
+  base_sha: string | null;
+  passed: number;
+  total: number;
+  stale: boolean;
+  pull: number | null;
+  delivery: string | null;
+  observation: {
+    state: "observed" | "unavailable" | "missing" | "retired";
+    sha?: string;
+    branch?: string | null;
+    seen_at: number | null;
+  };
+};
 export type Branch = {
+  attempt?: Checkout;
   name: string;
   sha: string;
   ahead: number;
