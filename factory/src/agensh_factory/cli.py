@@ -20,6 +20,14 @@ def main():
     for name in ("backup", "verify-backup"):
         archive = sub.add_parser(name)
         archive.add_argument("directory", type=Path)
+    restore = sub.add_parser("restore")
+    restore.add_argument("directory", type=Path)
+    restore.add_argument("--map-source", action="append", default=[], metavar="PROJECT_ID=SOURCE")
+    release = sub.add_parser("reconcile-restore")
+    release.add_argument("archive_id")
+    release.add_argument("--reason", required=True)
+    release.add_argument("--confirm-old-host-stopped", action="store_true")
+    release.add_argument("--confirm-publications-reviewed", action="store_true")
     sub.add_parser("index-checkouts", help="Refresh finished worker checkout observations on the runner host")
     sub.add_parser("index-evidence", help="Index redacted check excerpts for completed historical attempts")
     archived = sub.add_parser(
@@ -117,6 +125,29 @@ def perform(parser, args, settings):
         finally:
             engine.dispose()
         print("Backup complete", summary["id"], "projects", len(summary["projects"]))
+    elif args.action in ("restore", "reconcile-restore"):
+        from .db import write
+        from .restore import restore
+        from .restore_state import release
+
+        engine, sessions = connect(settings.database_url)
+        try:
+            if args.action == "restore":
+                archive, count = restore(settings, sessions, args.directory, args.map_source)
+                print("Restored", archive, "read-only. Held attempts", count)
+            else:
+                with write(sessions) as db:
+                    count = release(
+                        db,
+                        settings,
+                        args.archive_id,
+                        args.reason,
+                        args.confirm_old_host_stopped,
+                        args.confirm_publications_reviewed,
+                    )
+                print("Reconciled", args.archive_id, "retired attempts", count, "admission remains paused")
+        finally:
+            engine.dispose()
     elif args.action == "index-checkouts":
         from .worktrees import refresh
 
