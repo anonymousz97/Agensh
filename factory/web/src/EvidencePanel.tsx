@@ -134,7 +134,8 @@ export function EvidencePanel({
       {!manifest && !error && <small role="status">Đang tải bằng chứng…</small>}
       {manifest?.archive && (
         <p className="muted">
-          {manifest.archive.events} sự kiện ACP ·{" "}
+          {manifest.archive.events} sự kiện{" "}
+          {item.runtime === "codex" ? "Codex exec" : "ACP"} ·{" "}
           {manifest.archive.closed_at
             ? "Đóng lúc " + date(manifest.archive.closed_at)
             : "Chưa xác nhận kết thúc"}

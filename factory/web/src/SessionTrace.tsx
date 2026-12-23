@@ -41,8 +41,10 @@ const coverage = {
 export function SessionTrace({
   project,
   attempt,
+  direct,
 }: {
   project: string;
+  direct: boolean;
   attempt: string;
 }) {
   const [data, setData] = useState<Trace | null>(null);
@@ -78,6 +80,11 @@ export function SessionTrace({
   return (
     <section aria-label="Diễn biến phiên" className="session-trace">
       <h3>Diễn biến phiên</h3>
+      {direct && (
+        <p className="muted">
+          Codex exec · Thời gian do worker ghi nhận khi đọc sự kiện.
+        </p>
+      )}
       {error ? (
         <p role="alert" className="error">
           {error}

@@ -357,7 +357,10 @@ export function AttemptDetail({
           <dd className="mono">{item.run_id ?? "Trực tiếp / legacy"}</dd>
           <dt>Native session</dt>
           <dd className="mono">
-            {item.native_session ?? "Chưa có ACP session"}
+            {item.native_session ??
+              (item.runtime === "checks" || item.runtime === "sync"
+                ? "Không dùng agent"
+                : "Chưa ghi nhận phiên")}
           </dd>
           <dt>Revision</dt>
           <dd className="mono">
@@ -371,9 +374,15 @@ export function AttemptDetail({
             {item.error}
           </p>
         )}
-        {item.runtime === "agensh" && item.generation && (
-          <SessionTrace project={project.id} attempt={item.id} />
-        )}
+        {(item.runtime === "agensh" || item.runtime === "codex") &&
+          item.generation && (
+            <SessionTrace
+              key={item.id}
+              project={project.id}
+              attempt={item.id}
+              direct={item.runtime === "codex"}
+            />
+          )}
         <EvidencePanel project={project} item={item} />
         {item.telemetry_error && (
           <p className="warning">Telemetry partial: {item.telemetry_error}</p>
