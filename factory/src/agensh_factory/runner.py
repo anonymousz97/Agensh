@@ -13,7 +13,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
@@ -24,14 +24,15 @@ from .capacity import Processes
 from .conflict_jobs import advance as check_next
 from .container_stats import observe as observe_containers
 from .db import connect, write
-from .domain import audit
+from .domain import Rejected, audit
 from .evidence import check_excerpt
 from .evidence import index as index_evidence
 from .execution import CleanupUnconfirmed, Unconfirmed, cleanup_group, diagnostic, private_json
 from .gitops import GitError, git, mirror_path, redact, resolve, workspace
 from .integration import advance as integrate_next
 from .leases import Fenced, fence, renew
-from .models import Attempt, Control, Project, Run, Task
+from .models import Attempt, Control, Project, Run, Task, WorkerSnapshot
+from .preflight import harness
 from .prepare import advance
 from .runs import reconcile
 from .scheduler import Admission
@@ -72,9 +73,23 @@ class Runner:
     def recover(self):
         with write(self.sessions) as db:
             maintenance.writable(db)
+            db.execute(delete(WorkerSnapshot).where(WorkerSnapshot.id == 3))
             list(db.scalars(select(Project).order_by(Project.id).with_for_update()))
             for row in db.scalars(select(Attempt).where(Attempt.status == "running")):
                 fence(db, row, "Runner restarted; inspect archived process state before retry")
+
+    def observe_harness(self):
+        # Never block cancellation or slot renewals on an external CLI.
+        try:
+            version = harness(self.settings, "codex")
+        except Rejected:
+            version = None
+        with self.sessions.begin() as db:
+            db.merge(
+                WorkerSnapshot(
+                    id=3, observed_at=time.time(), samples={"codex": bool(version), "version": version}
+                )
+            )
 
     def controls(self):
         advance(self.sessions, self.settings)
@@ -496,15 +511,18 @@ class Runner:
                         logging.warning("Waiting for database during recovery (%s)", type(exc).__name__)
                         self.stopping.wait(2)
                 # Keep supervision, cancellation and slot heartbeats responsive during cold stack starts.
-                with ThreadPoolExecutor(max_workers=3, thread_name_prefix="control") as lifecycle:
-                    controller = sampler = checker = None
-                    next_sample = 0
+                with ThreadPoolExecutor(max_workers=4, thread_name_prefix="control") as lifecycle:
+                    controller = sampler = checker = capability = None
+                    next_sample = next_harness = 0
                     while not self.stopping.is_set():
                         if completed(controller, "lifecycle"):
                             controller = lifecycle.submit(self.controls)
                         if time.monotonic() >= next_sample and completed(sampler, "container sampling"):
                             sampler = lifecycle.submit(observe_containers, self.sessions)
                             next_sample = time.monotonic() + 8
+                        if time.monotonic() >= next_harness and completed(capability, "harness availability"):
+                            capability = lifecycle.submit(self.observe_harness)
+                            next_harness = time.monotonic() + 60
                         if completed(checker, "conflict check"):
                             checker = lifecycle.submit(check_next, self.sessions, self.settings)
                         try:

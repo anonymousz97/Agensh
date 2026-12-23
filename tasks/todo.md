@@ -1492,6 +1492,48 @@ ports/volumes và trình diễn bootstrap operator.
 `factory/README.md`, `docs/factory-operations.md`.
 **Scope:** M.
 
+#### [ ] F41a — Phân biệt API và worker
+
+Worker báo khả năng Codex theo heartbeat. API không yêu cầu có sẵn CLI.
+Đọc kết nối DB và bootstrap từ tệp được chỉ định. Kiểm tra cấu hình sai,
+mất heartbeat và offline. Bảo vệ dữ liệu operator khi khởi động lại.
+
+##### [x] F41a1 — Trạng thái harness
+
+Báo phiên bản, đăng nhập Codex từ worker. Từ chối giao trực tiếp khi chưa
+sẵn sàng nhưng vẫn tra cứu được yêu cầu cũ theo idempotency key.
+
+2026-12-23, 58 cases hai DB qua, gồm kiểm tra Codex CLI đã đăng nhập trên
+worker khi API không tìm thấy binary, snapshot stale, mất heartbeat và replay.
+
+##### [ ] F41a2 — Secret từ file
+
+Hỗ trợ password MySQL, bootstrap bằng secret file và từ chối cấu hình mơ hồ.
+Đảm bảo cấu hình sai không rò rỉ nội dung bí mật vào log.
+
+##### [ ] F41a3 — Hiển thị khả năng trên màn hình giao việc
+
+Chỉ báo Codex theo worker, trạng thái chưa biết, thiếu CLI hoặc chưa đăng
+nhập. Đối chiếu trên browser với dữ liệu API.
+
+#### [ ] F41b — Tách daemon CI
+
+Định tuyến cùng một daemon riêng cho preflight, chạy, kiểm tra và thu hồi
+CI của một run. Từ chối khi mất daemon, nhầm với control hoặc thay thế
+sau preflight. Giữ cấu hình local cho host đang sử dụng.
+
+#### [ ] F41c — Ảnh Linux và dịch vụ Compose
+
+Build web, Python, Git và runtime worker từ input tường minh. Chỉ worker có
+quyền liên lạc với hai daemon dành riêng. Gói API, DB, volumes, bootstrap và
+lệnh quản trị một host, không đưa credentials vào build context.
+
+#### [ ] F41d — Kiểm chứng triển khai và nâng cấp
+
+Smoke trên engine Linux với DB mới, nạp nguồn, chạy CI thật và nâng cấp từ
+schema cũ. Xác minh control plane sau khi dừng run và khởi động lại. Ghi lại
+runbook và giới hạn thực tế, dọn tài nguyên thử nghiệm.
+
 ### [ ] F42 — Release acceptance và compatibility matrix
 
 **Mô tả:** Nối suite factory vào CI, chạy toàn bộ acceptance trong plan; ghi phạm

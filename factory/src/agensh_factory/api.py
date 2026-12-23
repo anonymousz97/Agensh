@@ -28,6 +28,7 @@ from .domain import (
     enqueue,
     get_project,
     get_task,
+    worker_harness,
 )
 from .gitops import (
     GitError,
@@ -181,7 +182,7 @@ def create_app(settings: Settings | None = None):
     @app.get("/api/system")
     def system(db=DB, user=USER):
         row = control(db)
-        fresh = row.runner_heartbeat is not None and time.time() - row.runner_heartbeat < 15
+        fresh, codex, version = worker_harness(db)
         unknown = select(func.count()).select_from(Attempt).where(Attempt.status == "unknown")
         if user != settings.username:
             unknown = unknown.where(
@@ -192,7 +193,8 @@ def create_app(settings: Settings | None = None):
             "runner_online": fresh,
             "max_workers": settings.max_workers,
             "unknown_attempts": db.scalar(unknown),
-            "codex_available": shutil.which(settings.codex_binary) is not None,
+            "codex_available": codex,
+            "codex_version": version,
             "repository_root": str(settings.repository_root) if user == settings.username else None,
             "budget_mode": "soft",
             "mode": "local-trusted-repository",
@@ -285,8 +287,6 @@ def create_app(settings: Settings | None = None):
     @app.post("/api/projects/{project_id}/tasks/{task_id}/dispatch", status_code=202)
     def dispatch(project_id: str, task_id: str, payload: Dispatch, db=DB, user=USER):
         get_project(db, project_id)
-        if payload.runtime == "codex" and not shutil.which(settings.codex_binary):
-            raise HTTPException(409, "Codex executable unavailable on API host; configure runner first")
         try:
             row = enqueue(
                 db,

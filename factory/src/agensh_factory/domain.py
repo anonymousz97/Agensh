@@ -4,7 +4,7 @@ import time
 
 from sqlalchemy import select, update
 
-from .models import Attempt, Control, Event, Project, Task
+from .models import Attempt, Control, Event, Project, Task, WorkerSnapshot
 
 
 class Rejected(ValueError):
@@ -52,6 +52,16 @@ def dependencies(db, project_id, values, task_id=None):
     return values
 
 
+def worker_harness(db):
+    now = time.time()
+    heartbeat = control(db).runner_heartbeat
+    snapshot = db.get(WorkerSnapshot, 3)
+    online = heartbeat is not None and 0 <= now - heartbeat < 15
+    if not online or not snapshot or not 0 <= now - snapshot.observed_at < 90:
+        return online, None, None
+    return online, snapshot.samples.get("codex"), snapshot.samples.get("version")
+
+
 def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
     # Lock the project to serialize assignment/dependency changes on MySQL.
     db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
@@ -63,6 +73,8 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
         if previous.request_version not in (None, version) or previous.requested_by not in (None, actor):
             raise Rejected("Idempotency key already used by another actor or task revision")
         return previous
+    if runtime == "codex" and run_id is None and worker_harness(db)[1] is not True:
+        raise Rejected("Cannot confirm Codex on the worker. Check installation, login and runner heartbeat")
     if task.status in ("assigned", "running", "blocked", "review"):
         current = db.scalar(
             select(Attempt)
