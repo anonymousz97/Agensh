@@ -1560,12 +1560,17 @@ phiên bản CLI, module ACP và loại file ngoài phạm vi.
 API non-root đã init, migrate và phục vụ bundle, không cài Docker hoặc
 Codex. Worker import được adapter, skills, CLI Codex 0.180 và Compose.
 
-##### [ ] F41c1a — Sandbox Codex trong Linux container
+##### [x] F41c1a — Sandbox Codex trong Linux container
 
 Khi kiểm tra image, Codex 0.180.0 cài được nhưng Docker mặc định ngăn
 bwrap mở user namespace. Giữ workspace-write, worker non-root, không cấp
 capability và kiểm tra sandbox trước khi công bố sẵn sàng. Thử ghi trong
 và ngoài workspace, lưu phiên bản profile và checksum.
+
+2026-12-23, Codex sandbox Linux thật chặn ghi ra thư mục bên cạnh và ghi
+được trong workspace, CapEff=0, no-new-privileges và hai lớp seccomp.
+Thiếu profile thì preflight từ chối. 12 tests qua, 2 test Docker được
+chạy riêng trong nhóm preflight có Gitea. Profile dùng digest cố định.
 
 ##### [ ] F41c2 — Compose cho một nhóm
 

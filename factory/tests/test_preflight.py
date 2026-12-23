@@ -47,6 +47,7 @@ def test_codex_preflight_only_probes_login_and_version(context, monkeypatch):
     _, _, run = context
     run.runtime = "agensh"
     monkeypatch.setattr(preflight.shutil, "which", lambda x: "/usr/bin/" + x)
+    monkeypatch.setattr(preflight, "linux_sandbox", lambda *args: None)
     calls = []
 
     def call(args, *a, **kw):
@@ -87,3 +88,22 @@ def test_docker_real_host_preflight(context):
     assert report["docker"]["gitea_image_id"].startswith("sha256:")
     assert report["docker"]["ci_image_id"].startswith("sha256:")
     assert report["docker"]["cpus"] > 0 and report["docker"]["memory_bytes"] > 0
+
+
+def test_linux_sandbox_needs_both_workspace_access_and_a_readonly_parent(settings, monkeypatch):
+    from agensh_factory import preflight
+
+    monkeypatch.setattr(preflight.sys, "platform", "linux")
+    commands = []
+
+    def output(args, failure, *, cwd):
+        commands.append(args)
+        assert args[1] == "sandbox" and 'sandbox_mode="workspace-write"' in args
+        assert cwd.is_relative_to(settings.data)
+        (cwd / "inside").touch()
+        (cwd.parent / "outside").write_text("unexpected")
+
+    monkeypatch.setattr(preflight, "output", output)
+    with pytest.raises(Rejected, match="sandbox"):
+        preflight.linux_sandbox(settings, "codex")
+    assert commands and not list(settings.data.glob(".sandbox-*"))

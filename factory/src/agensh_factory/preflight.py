@@ -5,7 +5,10 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 import time
+from pathlib import Path
 
 from .domain import Rejected
 from .gitops import mirror_path, resolve, safe_check
@@ -15,9 +18,11 @@ GITEA_IMAGE = "docker.gitea.com/gitea:1.22.6"
 CI_IMAGE = "python:3.13-slim-bookworm"
 
 
-def output(args, failure):
+def output(args, failure, *, cwd=None):
     try:
-        result = subprocess.run(args, capture_output=True, stdin=subprocess.DEVNULL, timeout=12, check=True)
+        result = subprocess.run(
+            args, capture_output=True, stdin=subprocess.DEVNULL, timeout=12, check=True, cwd=cwd
+        )
         return result.stdout[:1024].decode("utf-8", "replace").strip()
     except (OSError, subprocess.SubprocessError):
         raise Rejected(failure) from None
@@ -78,6 +83,48 @@ def docker_host():
     return result
 
 
+def linux_sandbox(settings, binary):
+    # A CLI can report a valid login even if bwrap cannot start. Probe only a
+    # disposable directory and never run a repository-supplied command here.
+    if sys.platform != "linux":
+        return
+    message = "Cannot verify Codex workspace sandbox. Check Linux user namespaces and worker seccomp"
+    program = """from pathlib import Path
+Path('inside').touch()
+try:
+    Path('../outside').touch()
+except OSError:
+    pass
+"""
+    try:
+        with tempfile.TemporaryDirectory(prefix=".sandbox-", dir=settings.data) as root:
+            work = Path(root) / "work"
+            work.mkdir()
+            output(
+                [
+                    binary,
+                    "sandbox",
+                    "-c",
+                    'sandbox_mode="workspace-write"',
+                    "-c",
+                    "sandbox_workspace_write.exclude_slash_tmp=true",
+                    "-c",
+                    "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+                    "--",
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    program,
+                ],
+                message,
+                cwd=work,
+            )
+            if not (work / "inside").is_file() or (Path(root) / "outside").exists():
+                raise Rejected(message)
+    except OSError:
+        raise Rejected(message) from None
+
+
 def harness(settings, runtime):
     binary = shutil.which(settings.codex_binary)
     if not binary:
@@ -87,6 +134,7 @@ def harness(settings, runtime):
     if not version or not re.fullmatch(r"codex-cli \d+\.\d+\.\d+", version[0]):
         raise Rejected(failure)
     output([binary, "login", "status"], "Run codex login as the worker account before starting this run")
+    linux_sandbox(settings, binary)
     paths = ["tasks/software_factory/assignment.py"]
     if runtime == "agensh":
         paths.extend(["skills/infra/acp.py", "core/agent/codex/acp.py", "core/agent/acp_events.py"])
