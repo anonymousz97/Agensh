@@ -28,6 +28,38 @@ def history_fixtures(app, settings, repo):
     with app.state.sessions.begin() as db:
         create_account(db, settings, "alice", "browser-member-only-123")
 
+    @app.post("/__test__/git-project")
+    def git_project():
+        path = repo.parent / ("git-" + identifier())
+        path.mkdir()
+        git(path, "init", "-q", "-b", "main")
+        git(path, "config", "user.name", "Browser")
+        git(path, "config", "user.email", "browser@localhost")
+        (path / "README.md").write_text("Original\n")
+        git(path, "add", ".")
+        git(path, "commit", "-qm", "Graph origin")
+        origin = git(path, "rev-parse", "HEAD")
+        for i in range(45):
+            git(path, "commit", "--allow-empty", "-qm", "Step " + str(i))
+        git(path, "checkout", "-qb", "feature")
+        (path / "feature.txt").write_text("Feature from the side branch\n")
+        git(path, "add", ".")
+        git(path, "commit", "-qm", "Side branch")
+        feature = git(path, "rev-parse", "HEAD")
+        git(path, "checkout", "main")
+        git(path, "commit", "--allow-empty", "-qm", "Main diverged")
+        base = git(path, "rev-parse", "HEAD")
+        git(path, "merge", "--no-ff", "-qm", "Merge to release", "feature")
+        head = git(path, "rev-parse", "HEAD")
+        for i in range(42):
+            git(path, "branch", f"topic/{i:02d}", origin)
+        with app.state.sessions.begin() as db:
+            project = Project(name="Merge history", repository=str(path), checks=[["python3", "-V"]])
+            db.add(project)
+            db.flush()
+            create_mirror(settings, project)
+            return {"id": project.id, "base": base, "head": head, "feature": feature}
+
     @app.post("/__test__/metered-project")
     def metered():
         from agensh_factory.models import SessionTrace, SessionTurn, UsageFeed

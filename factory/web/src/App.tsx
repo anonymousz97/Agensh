@@ -8,6 +8,7 @@ import { Sidebar } from "./Sidebar";
 import { Workspace } from "./Workspace";
 import { SettingsForm } from "./SettingsForm";
 import { ProjectDetails } from "./ProjectDetails";
+import { gitTarget } from "./PinnedDiff";
 const tabs = [
   {
     id: "tasks",
@@ -83,7 +84,7 @@ function Dashboard({
   const [projects, setProjects] = useState<Project[]>([]);
   const key = "factory-project:" + identity;
   const [selected, setSelected] = useState(
-    () => sessionStorage.getItem(key) ?? "",
+    () => gitTarget()?.project || sessionStorage.getItem(key) || "",
   );
   useEffect(() => {
     sessionStorage.setItem(key, selected);
@@ -92,7 +93,13 @@ function Dashboard({
   const [error, setError] = useState("");
   const [addProject, setAddProject] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [tab, setTab] = useState(location.hash.slice(2) || "tasks");
+  const [tab, setTab] = useState(
+    location.hash.slice(2).split("?")[0] || "tasks",
+  );
+  function selectProject(id: string) {
+    if (gitTarget()) location.hash = "/git";
+    setSelected(id);
+  }
   const reload = useCallback(async () => {
     try {
       const [p, s, me] = await Promise.all([
@@ -116,10 +123,14 @@ function Dashboard({
     }
   }, [identity, account.role, setAccount]);
   useEffect(() => {
-    const hash = () => setTab(location.hash.slice(2) || "tasks");
+    const hash = () => {
+      setTab(location.hash.slice(2).split("?")[0] || "tasks");
+      const id = gitTarget()?.project;
+      if (id && projects.some((p) => p.id === id)) setSelected(id);
+    };
     window.addEventListener("hashchange", hash);
     return () => window.removeEventListener("hashchange", hash);
-  }, []);
+  }, [projects]);
   useEffect(() => {
     if (!identity) return;
     reload();
@@ -146,7 +157,7 @@ function Dashboard({
         system={system}
         tabs={tabs}
         current={current.id}
-        onSelect={setSelected}
+        onSelect={selectProject}
         onAdd={admin ? () => setAddProject(true) : undefined}
         onLogout={logout}
       />
@@ -159,7 +170,7 @@ function Dashboard({
               className="topbar-project"
               aria-label="Chọn dự án"
               value={selected}
-              onChange={(e) => setSelected(e.target.value)}
+              onChange={(e) => selectProject(e.target.value)}
             >
               {!projects.length && <option value="">Chưa có dự án</option>}
               {projects.map((p) => (
@@ -307,7 +318,7 @@ function Dashboard({
               ...previous.filter((p) => p.id !== created.id),
               created,
             ]);
-            setSelected(created.id);
+            selectProject(created.id);
             void reload();
           }}
           root={system?.repository_root ?? ""}

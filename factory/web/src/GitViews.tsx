@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "./api";
 import { Badge, date, Empty, Panel, short } from "./components";
 import type { ViewProps } from "./Views";
+import { PinnedDiff } from "./PinnedDiff";
 import { SourceSync } from "./SourceSync";
 
 export function GitView({ project, data, action, inspect, run }: ViewProps) {
@@ -33,6 +34,7 @@ export function GitView({ project, data, action, inspect, run }: ViewProps) {
           Mirror riêng · {g.branches.length} branches · {date(g.observed_at)}
         </span>
       </div>
+      <PinnedDiff project={project.id} />
       <SourceSync
         run={run}
         project={project}

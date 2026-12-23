@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DiffText, gitLink, readPatch } from "./PinnedDiff";
 import { EvidencePanel } from "./EvidencePanel";
 import { DeliveryPanel } from "./DeliveryPanel";
 import { SessionTrace } from "./SessionTrace";
@@ -235,7 +236,9 @@ export function AttemptDetail({
   const [confirmed, setConfirmed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [retryKey] = useState(() => crypto.randomUUID());
-  const [patch, setPatch] = useState("");
+  const [patch, setPatch] = useState<Awaited<
+    ReturnType<typeof readPatch>
+  > | null>(null);
   const [diffError, setDiffError] = useState("");
   const [live, setLive] = useState<
     (Attempt & { command: DispatchCommand }) | null
@@ -374,13 +377,10 @@ export function AttemptDetail({
             onClick={async () => {
               setDiffError("");
               try {
-                const d = await api<{ patch: string; truncated: boolean }>(
-                  `/projects/${project.id}/diff?base=${item.base_sha}&head=${item.head_sha}`,
-                );
-                setPatch(
-                  (d.patch || "(Không có thay đổi code)") +
-                    (d.truncated ? "\n… Diff đã rút gọn" : ""),
-                );
+                if (item.base_sha && item.head_sha)
+                  setPatch(
+                    await readPatch(project.id, item.base_sha, item.head_sha),
+                  );
               } catch (e) {
                 setDiffError(String(e));
               }
@@ -389,11 +389,20 @@ export function AttemptDetail({
             Xem diff bàn giao
           </button>
         )}
-        {patch && (
-          <pre className="diff" tabIndex={0}>
-            {patch}
-          </pre>
-        )}
+        {patch &&
+          patch.head_sha === item.head_sha &&
+          patch.base_sha === item.base_sha && (
+            <>
+              <DiffText patch={patch} />
+              <a
+                className="text-button"
+                href={gitLink(project.id, patch.base_sha, patch.head_sha)}
+                onClick={close}
+              >
+                Mở trên Git tree
+              </a>
+            </>
+          )}
         {project.role === "owner" &&
           live?.delivery?.state === "unknown" &&
           item.status === "accepting" && (

@@ -739,10 +739,13 @@ navigation và fallback list khi graph không đủ chỗ.
 Đường dẫn kèm ID dự án và cặp SHA cố định. Đối chiếu diff với SHA.
 Chọn branch ngoài trang đầu, xem graph có giới hạn và lịch sử bằng bàn phím.
 
-##### [ ] F26a1 — Liên kết và diff
+##### [x] F26a1 — Liên kết và diff
 
 Chọn đúng project khi mở URL có SHA, panel so sánh chỉ hiển thị đúng
 cặp đã chọn và cảnh báo khi rút gọn hoặc lọc.
+
+2026-12-23, Playwright đọc diff Git từ URL trên fixture DAG. SHA sai
+hoặc dự án không thấy đều bỏ nội dung trước đó.
 
 ##### [ ] F26a2 — DAG có phân trang
 
