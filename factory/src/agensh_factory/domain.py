@@ -57,6 +57,8 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
         return previous
     if task.version != version or task.status not in ("backlog", "ready", "failed", "cancelled"):
         raise Rejected("Task changed or already has an active/delivered attempt; refresh first")
+    if db.scalar(select(Attempt.id).where(Attempt.task_id == task_id, Attempt.runtime == "sync").limit(1)):
+        raise Rejected("Request a new source sync with the latest revisions")
     if not task.criteria.strip():
         raise Rejected("Acceptance criteria required")
     project = get_project(db, project_id)

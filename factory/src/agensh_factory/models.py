@@ -94,6 +94,7 @@ class Attempt(Base):
     __tablename__ = "attempts"
     __table_args__ = (
         UniqueConstraint("task_id", "idempotency_key"),
+        UniqueConstraint("project_id", "sync_key", name="uq_attempts_source_sync"),
         # Reverse index scans support created_at DESC, id DESC after the equality prefix.
         Index("ix_attempts_project_created_id", "project_id", "created_at", "id"),
         Index("ix_attempts_project_run_created_id", "project_id", "run_id", "created_at", "id"),
@@ -113,6 +114,8 @@ class Attempt(Base):
     workspace: Mapped[str | None] = mapped_column(Text)
     branch: Mapped[str | None] = mapped_column(String(100))
     base_sha: Mapped[str | None] = mapped_column(String(64))
+    source_sha: Mapped[str | None] = mapped_column(String(64))
+    sync_key: Mapped[str | None] = mapped_column(String(100))
     head_sha: Mapped[str | None] = mapped_column(String(64))
     started_at: Mapped[float | None] = mapped_column(Double)
     ended_at: Mapped[float | None] = mapped_column(Double)

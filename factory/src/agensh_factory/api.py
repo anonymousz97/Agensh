@@ -85,8 +85,10 @@ def create_app(settings: Settings | None = None):
     DB = Depends(database)
     USER = Depends(auth.require)
     from .run_api import register_run_routes
+    from .source_sync import register_source_routes
 
     register_run_routes(app, DB, USER, settings)
+    register_source_routes(app, DB, USER, settings)
 
     @app.get("/healthz")
     def health():
@@ -292,6 +294,11 @@ def create_app(settings: Settings | None = None):
         row = attempt_for(db, project_id, attempt_id)
         if row.status != "review" or row.head_sha != payload.head_sha:
             raise Rejected("Attempt is not reviewable at this revision")
+        if row.runtime == "sync":
+            from .source_sync import source_head
+
+            if source_head(settings, project) != row.source_sha:
+                raise Rejected("Source branch changed. Reject this revision and request a fresh sync")
         if not row.checks or any(
             check.get("exit_code") != 0 or check.get("head_sha") != row.head_sha for check in row.checks
         ):

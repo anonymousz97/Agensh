@@ -426,6 +426,19 @@ Gitea flow + strict-mode rendered diff.
 factory skill pack config, test suite.
 **Scope:** M.
 
+#### F29a — Đồng bộ từ checkout nguồn vào mirror
+
+Tạo task và attempt có khóa chống lặp, lưu hai SHA. Worker fetch vào clone riêng,
+kiểm tra drift, chạy checks và ghi evidence khi có conflict. Review chặn nếu
+source hoặc base đã đổi. Phạm vi gồm model/migration, sync adapter, runner và API.
+Kiểm tra bằng repository thật trên SQLite và MySQL.
+
+#### F29b — Điều khiển sync trên Git tree
+
+Xem trước hai SHA, yêu cầu sync, truy cập attempt/checks/review và recheck khi
+có conflict. Playwright kiểm tra đường đi từ commit nguồn tới nghiệm thu. Gitea
+dùng chung policy tạo PR và hàng đợi tích hợp ở F20–F21 và F30.
+
 ### [ ] F30 — Serialized integration queue
 
 **Mô tả:** Xếp PR theo project/base branch, kiểm tra lại trước merge khi main/head

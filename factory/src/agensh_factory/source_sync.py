@@ -1,0 +1,124 @@
+"""Import a pinned source revision as an ordinary checked, reviewable delivery."""
+
+import time
+from pathlib import Path
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+
+from .domain import Rejected, audit, enqueue, get_project
+from .gitops import conflict_check, git, mirror_path, resolve, validate_repository
+from .models import Attempt, Conflict, Project, Task, serialize
+
+
+class SyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_sha: str = Field(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+    source_sha: str = Field(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+
+def source_head(settings, project):
+    repository = validate_repository(project.repository, settings.repository_root)
+    if Path(repository) != Path(project.repository):
+        raise Rejected("Source path changed since registration")
+    return resolve(repository, f"refs/heads/{project.base_branch}")
+
+
+def revisions(settings, project):
+    return {
+        "base_sha": resolve(mirror_path(settings, project), f"refs/heads/{project.base_branch}"),
+        "source_sha": source_head(settings, project),
+        "observed_at": time.time(),
+    }
+
+
+def request_sync(db, settings, project_id, payload, actor):
+    project = db.scalar(select(Project).where(Project.id == project_id).with_for_update())
+    if project is None:
+        raise Rejected("Project not found")
+    previous = db.scalar(
+        select(Attempt).where(Attempt.project_id == project.id, Attempt.sync_key == payload.idempotency_key)
+    )
+    if previous:
+        if (previous.source_sha, previous.base_sha) != (payload.source_sha, payload.base_sha):
+            raise Rejected("Sync key already used with a different revision")
+        return previous
+    current = revisions(settings, project)
+    if current["source_sha"] != payload.source_sha or current["base_sha"] != payload.base_sha:
+        raise Rejected("Source or mirror changed. Refresh before requesting a sync")
+    if payload.base_sha == payload.source_sha:
+        raise Rejected("Source already matches the mirror")
+    if db.scalar(
+        select(Attempt.id)
+        .where(
+            Attempt.project_id == project_id,
+            Attempt.runtime == "sync",
+            Attempt.status.in_(["queued", "running", "unknown", "review", "accepting"]),
+        )
+        .limit(1)
+    ):
+        raise Rejected("Resolve the current sync before starting another")
+    task = Task(
+        project_id=project_id,
+        title=f"Đồng bộ {project.base_branch[:140]} · {payload.source_sha[:10]}",
+        description=f"Source {payload.source_sha} → mirror {payload.base_sha}",
+        criteria="Chạy đầy đủ acceptance checks và duyệt thay đổi trên revision đã ghim.",
+    )
+    db.add(task)
+    db.flush()
+    attempt = enqueue(db, project_id, task.id, task.version, "sync", payload.idempotency_key, actor)
+    attempt.source_sha, attempt.base_sha, attempt.sync_key = (
+        payload.source_sha,
+        payload.base_sha,
+        payload.idempotency_key,
+    )
+    audit(db, project_id, "source.sync_requested", actor, {**current, "task_id": task.id}, attempt.id)
+    return attempt
+
+
+def import_source(settings, project, attempt, directory, base):
+    if base != attempt.base_sha or source_head(settings, project) != attempt.source_sha:
+        raise Rejected("Sync revisions changed while queued. Request a fresh sync")
+    ref = f"refs/heads/{project.base_branch}"
+    git(
+        directory, "fetch", "--no-tags", "--no-recurse-submodules", "--", project.repository, ref, timeout=120
+    )
+    if resolve(directory, "FETCH_HEAD") != attempt.source_sha:
+        raise Rejected("Source changed during fetch")
+    if git(directory, "merge-base", base, attempt.source_sha) == attempt.source_sha:
+        raise Rejected("Source revision is already integrated in this mirror")
+    result = conflict_check(directory, base, attempt.source_sha)
+    if result["status"] != "clean":
+        branch = f"factory-source/{attempt.id}"
+        git(
+            directory,
+            "push",
+            str(mirror_path(settings, project)),
+            f"{attempt.source_sha}:refs/heads/{branch}",
+        )
+        return Conflict(project_id=project.id, base_ref=project.base_branch, head_ref=branch, **result)
+    git(directory, "merge", "--no-edit", "--no-gpg-sign", "--no-verify", attempt.source_sha, timeout=90)
+    return None
+
+
+def register_source_routes(app, DB, USER, settings):
+    router = APIRouter(prefix="/api/projects/{project_id}", tags=["source"])
+
+    @router.get("/source")
+    def source(project_id: str, db=DB, user=USER):
+        project = get_project(db, project_id)
+        recent = db.scalar(
+            select(Attempt)
+            .where(Attempt.project_id == project_id, Attempt.runtime == "sync")
+            .order_by(Attempt.created_at.desc())
+            .limit(1)
+        )
+        return {**revisions(settings, project), "latest": serialize(recent) if recent else None}
+
+    @router.post("/sync", status_code=202)
+    def sync(project_id: str, payload: SyncRequest, db=DB, user=USER):
+        return serialize(request_sync(db, settings, project_id, payload, user))
+
+    app.include_router(router)

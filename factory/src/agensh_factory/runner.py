@@ -18,7 +18,7 @@ from sqlalchemy.orm import aliased
 from .db import connect
 from .domain import audit, control
 from .execution import Unconfirmed, cleanup_group, diagnostic, private_json
-from .gitops import git, redact, resolve, workspace
+from .gitops import git, mirror_path, redact, resolve, workspace
 from .models import Attempt, Control, Project, Run, Task, Usage, identifier
 from .runs import reconcile
 from .telemetry import record
@@ -254,7 +254,21 @@ class Runner:
             path, base, branch = workspace(self.settings, project, row)
             with self.sessions.begin() as db:
                 active, _ = self.assignment(db, attempt_id, generation)
-                active.workspace, active.base_sha, active.branch = str(path), base, branch
+                active.workspace, active.branch = str(path), branch
+                if row.runtime != "sync":
+                    active.base_sha = base
+            if row.runtime == "sync":
+                from .source_sync import import_source
+
+                phase = "source-sync"
+                conflict = import_source(self.settings, project, row, path, base)
+                if conflict:
+                    with self.sessions.begin() as db:
+                        self.assignment(db, attempt_id, generation)
+                        db.add(conflict)
+                        db.flush()
+                        audit(db, project.id, "source.conflict", "runner", {"id": conflict.id}, row.id)
+                    raise ValueError("Source merge failed. Inspect the conflict queue")
             if row.runtime == "agensh":
                 phase = "agent-acp"
                 from .acp_dispatch import command, confirmed
@@ -319,7 +333,13 @@ class Runner:
             if git(path, "status", "--porcelain") or resolve(path, "HEAD") != head:
                 raise ValueError("Acceptance command changed the revision or checkout; evidence invalid")
             phase = "publish"
-            git(path, "push", "origin", f"HEAD:refs/heads/{branch}", timeout=60)
+            git(
+                path,
+                "push",
+                str(mirror_path(self.settings, project)),
+                f"{head}:refs/heads/{branch}",
+                timeout=60,
+            )
             with self.sessions.begin() as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 active.head_sha, active.checks = head, checks

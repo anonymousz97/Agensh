@@ -163,6 +163,8 @@ def integrate(settings, project, attempt):
         raise GitError("Delivery revision changed; review and checks must be repeated")
     if current == head:
         return head  # Reconcile an integration completed before a database commit failed.
+    if git(repository, "merge-base", current, head) != current:
+        raise GitError("Delivery must descend from its reviewed base")
     if conflict_check(repository, current, head)["status"] != "clean":
         raise GitError("Delivery has an integration conflict")
     git(repository, "update-ref", f"refs/heads/{project.base_branch}", head, current)
