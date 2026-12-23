@@ -124,3 +124,26 @@ def test_request_failure_responds_without_db_details(client, project, monkeypatc
         assert response.status_code == 503
         assert CANARY not in response.text and "UPDATE" not in response.text
     assert client.get(path).status_code == 200
+
+
+def test_transaction_must_commit_before_dispatch_ack(client, project, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    item = task(client, project)
+    requests = TestClient(client.app, headers={"x-factory-request": "1"}, raise_server_exceptions=False)
+    requests.cookies.update(client.cookies)
+    with client.app.state.sessions() as db:
+        dialect = db.get_bind().dialect
+
+    def refuse(connection):
+        raise disconnected()
+
+    with monkeypatch.context() as context:
+        context.setattr(dialect, "do_commit", refuse)
+        refused = dispatch(requests, project, item)
+        assert refused.status_code == 503, refused.status_code
+        assert CANARY not in refused.text
+    assert client.get("/api/projects/" + project["id"] + "/attempts").json() == []
+    accepted = dispatch(client, project, item)
+    assert accepted.status_code == 202
+    assert dispatch(client, project, item).json()["id"] == accepted.json()["id"]

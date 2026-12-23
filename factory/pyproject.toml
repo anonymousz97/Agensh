@@ -4,7 +4,7 @@ version = "0.2.0"
 description = "Local software engineering factory control plane for Agensh"
 requires-python = ">=3.11"
 dependencies = [
-  "fastapi>=0.115,<1", "uvicorn>=0.32,<1", "sqlalchemy>=2.0,<2.1",
+  "fastapi>=0.121,<1", "uvicorn>=0.32,<1", "sqlalchemy>=2.0,<2.1",
   "alembic>=1.14,<2", "pymysql>=1.1,<2", "itsdangerous>=2.2,<3",
   "pwdlib[argon2]>=0.2,<1", "httpx>=0.28,<1",
 ]

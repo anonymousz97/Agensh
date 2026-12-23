@@ -107,7 +107,8 @@ def create_app(settings: Settings | None = None):
                 db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             yield db
 
-    DB = Depends(database)
+    # Never acknowledge a queued command, review or login before the DB commit.
+    DB = Depends(database, scope="function")
 
     def authenticated(request: Request, db=DB):
         return authorize(db, request, settings, auth.require(db, request))

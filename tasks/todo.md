@@ -1373,11 +1373,15 @@ Thử crash thật với runner, session và server tạm. Kiểm chứng idempo
 khi client gửi lại lệnh, khởi động lại với native Codex và đối soát
 bằng CLI. Diễn tập hai project cùng dùng các slot.
 
-##### [ ] F39d1 — Commit xong trước HTTP thành công
+##### [x] F39d1 — Commit xong trước HTTP thành công
 
 Dừng API thật ngay sau 202 làm thay đổi ID khi gửi lại lệnh. Tái hiện với
 lỗi commit có chủ đích. Sửa vòng đời transaction và kiểm tra HTTP 503 khi
 ghi thất bại. Không báo nhận khi chưa commit.
+
+2026-12-23, 18 cases auth, commands, transaction và process restart qua
+hai DB. Trước sửa POST có thể trả 202 trong khi commit bị từ chối. Sau sửa
+trả 503 khi lỗi. Dừng ngay sau 202 rồi replay trả đúng ID ban đầu.
 
 ##### [ ] F39d2 — Restart tiến trình thật
 
