@@ -33,6 +33,7 @@ PROJECT_READ = {
     "git_diff",
     "conflicts",
     "usage",
+    "project_budget",
 }
 PROJECT_OPERATE = {
     "add_task",

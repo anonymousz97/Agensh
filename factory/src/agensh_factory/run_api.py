@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
+from .budget import Action, Mode, allocation, forecast, validate
 from .domain import Rejected, audit, get_project
 from .models import Run, RunCommand, present
 from .runs import request_action, scoped_run, used_tokens
@@ -20,6 +21,9 @@ class RunInput(BaseModel):
     timeout: int = Field(default=300, ge=1, le=86400)
     duration: int = Field(default=3600, ge=1, le=604800)
     token_limit: int = Field(default=0, ge=0, le=2_000_000_000)
+    budget_mode: Mode = "soft"
+    reservation_tokens: int = Field(default=0, ge=0, le=2_000_000_000)
+    on_exhaustion: Action = "pause"
     model: str | None = Field(default=None, max_length=120)
 
     @field_validator("name", "model")
@@ -56,7 +60,11 @@ def register_run_routes(app, DB, USER, settings):
             raise Rejected("Run workers exceed configured host capacity")
         if not project.checks:
             raise Rejected("Configure acceptance commands before creating a run")
-        row = Run(project_id=project_id, checks=list(project.checks), **payload.model_dump())
+        amount = forecast(allocation(db, project_id), payload, payload.runtime)
+        validate(payload.budget_mode, payload.token_limit, max(amount, payload.reservation_tokens))
+        row = Run(
+            project_id=project_id, checks=list(project.checks), **payload.model_dump(exclude={"budget_mode"})
+        )
         db.add(row)
         db.flush()
         audit(db, project_id, "run.created", user, {"run_id": row.id, "runtime": row.runtime})

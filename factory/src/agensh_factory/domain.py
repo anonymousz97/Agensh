@@ -66,6 +66,7 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
     project = get_project(db, project_id)
     if runtime == "agensh" and run_id is None:
         raise Rejected("Agensh ACP dispatch requires a Project Run")
+    run = None
     if run_id:
         from .runs import scoped_run
 
@@ -74,6 +75,9 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
             raise Rejected("Dispatch runtime must match the immutable run configuration")
         if run.state in ("stopped", "stopping", "failed", "blocked") or run.desired_state == "stopped":
             raise Rejected("Run is not accepting work")
+    from .budget import Budgets, allocation
+
+    Budgets(db).ensure_open(allocation(db, project_id), run, runtime)
     if not project.checks:
         raise Rejected("Configure acceptance commands before dispatch")
     for dependency in task.dependencies:

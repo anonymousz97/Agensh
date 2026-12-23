@@ -56,6 +56,17 @@ class Project(Base):
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
 
 
+class Allocation(Base):
+    __tablename__ = "project_allocations"
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    token_limit: Mapped[int] = mapped_column(BigInteger, default=0)
+    reservation_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    on_exhaustion: Mapped[str] = mapped_column(String(10), default="pause")
+    max_workers: Mapped[int] = mapped_column(Integer, default=0)
+    last_dispatch_at: Mapped[float | None] = mapped_column(Double)
+    version: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (
@@ -88,6 +99,8 @@ class Run(Base):
     timeout: Mapped[int] = mapped_column(Integer, default=300)
     duration: Mapped[int] = mapped_column(Integer, default=3600)
     token_limit: Mapped[int] = mapped_column(BigInteger, default=0)
+    reservation_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    on_exhaustion: Mapped[str] = mapped_column(String(10), default="pause")
     checks: Mapped[list] = mapped_column(JSON)
     state: Mapped[str] = mapped_column(String(20), default="draft")
     desired_state: Mapped[str] = mapped_column(String(20), default="draft")
@@ -133,6 +146,7 @@ class Attempt(Base):
     idempotency_key: Mapped[str] = mapped_column(String(100))
     requested_by: Mapped[str | None] = mapped_column(String(120))
     request_version: Mapped[int | None] = mapped_column(Integer)
+    reservation_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
     slot: Mapped[int | None] = mapped_column(Integer)
     lease_until: Mapped[float | None] = mapped_column(Double)
     received_at: Mapped[float | None] = mapped_column(Double)

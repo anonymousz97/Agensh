@@ -12,16 +12,16 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import aliased
+from sqlalchemy import or_, select
 
 from .db import connect
-from .domain import audit, control
+from .domain import audit
 from .execution import Unconfirmed, cleanup_group, diagnostic, private_json
 from .gitops import git, mirror_path, redact, resolve, workspace
-from .leases import Fenced, claim, fence, free_slot, renew
-from .models import Attempt, Control, Project, Run, Task, Usage
+from .leases import Fenced, fence, renew
+from .models import Attempt, Control, Project, Run, Task
 from .runs import reconcile
+from .scheduler import Admission
 from .telemetry import record
 
 
@@ -57,7 +57,8 @@ class Runner:
                     self.generations.pop(attempt_id, None)
                 self.futures.remove(future)
         with self.sessions.begin() as db:
-            control(db)
+            if self.engine.dialect.name == "sqlite":
+                db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             state = db.execute(select(Control).where(Control.id == 1).with_for_update()).scalar_one()
             state.runner_heartbeat = time.time()
             list(db.scalars(select(Project).order_by(Project.id).with_for_update()))
@@ -83,44 +84,10 @@ class Runner:
                 task = db.get(Task, row.task_id)
                 task.status, task.version = "cancelled", task.version + 1
                 audit(db, row.project_id, "attempt.cancelled", "runner", attempt_id=row.id)
-            used = db.scalar(
-                select(func.coalesce(func.sum(Usage.input_tokens + Usage.output_tokens), 0)).where(
-                    Usage.final_evaluation.is_(False)
-                )
-            )
-            if state.paused or (state.token_limit and used >= state.token_limit):
+            if state.paused or len(self.futures) >= self.settings.max_workers:
                 return
-            if db.scalar(select(Attempt.id).where(Attempt.status == "unknown").limit(1)):
-                return  # An orphan may still consume a slot; fail closed until operator recovery.
-            if len(self.futures) >= self.settings.max_workers:
-                return
-            slot = free_slot(db, self.settings.max_workers)
-            if slot is None:
-                return
-            busy = aliased(Attempt)
-            active = (
-                select(func.count())
-                .select_from(busy)
-                .where(busy.run_id == Attempt.run_id, busy.status == "running")
-                .correlate(Attempt)
-                .scalar_subquery()
-            )
-            queued = db.scalar(
-                select(Attempt)
-                .outerjoin(Run, Run.id == Attempt.run_id)
-                .where(
-                    Attempt.status == "queued",
-                    Attempt.cancel_requested.is_(False),
-                    or_(
-                        Attempt.run_id.is_(None),
-                        and_(Run.state == "running", Run.desired_state == "running", active < Run.workers),
-                    ),
-                )
-                .order_by(Attempt.created_at)
-                .limit(1)
-                .with_for_update()
-            )
-            if not queued or not claim(db, queued, slot):
+            queued = Admission(db, self.settings.max_workers).next()
+            if not queued:
                 return
             attempt_id, generation = queued.id, queued.generation
         self.generations[attempt_id] = generation

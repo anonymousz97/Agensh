@@ -98,6 +98,7 @@ def claim(db, row, slot):
             "generation": row.generation,
             "request_version": row.request_version,
             "slot": slot,
+            "reservation_tokens": row.reservation_tokens,
             "run_id": row.run_id,
             "task_id": task.id,
             "command_id": row.id,

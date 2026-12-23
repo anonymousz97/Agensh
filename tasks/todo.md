@@ -613,6 +613,21 @@ failure/no usage, reservation expiry và restart.
 adapter, budget API, test suite.
 **Scope:** M.
 
+#### [x] F34a — Hạn mức và cấp slot
+
+Tách quota project, run và xưởng. Đặt trước một lượng token khi cấp lease,
+cấn trừ usage đã đo và giữ phần còn lại qua restart khi trạng thái chưa rõ.
+Chặn strict khi runtime chưa chứng minh được giới hạn đầu vào/đầu ra.
+
+2026-12-23, migration 0010. 69 cases SQLite/MySQL gồm hai worker cạnh tranh,
+tiêu thụ một phần, giữ slot unknown, hồi phục, giới hạn run và luồng cũ.
+Giới hạn native luôn soft. Chỉ phần giữ chỗ là ràng buộc khi cấp slot.
+
+#### F34b — Giới hạn proxy
+
+Cấp phát theo request, giới hạn số request đồng thời, ràng buộc output và
+xử lý request lỗi hay thiếu usage trên proxy riêng. Kiểm tra regression chế độ cũ.
+
 ### [ ] F35 — Budget stop/pause/resume reconciliation
 
 **Mô tả:** Nối token-budget request_stop vào run control, ngừng dispatch và đối soát
@@ -625,6 +640,16 @@ cap nhỏ khi có provider báo usage phù hợp.
 **Files dự kiến:** budget-run bridge, runner stop reconciliation, factory budget
 skill config, web budget action panel, test suite.
 **Scope:** M.
+
+#### F35a — Điều khiển budget
+
+Đối soát pause/stop và lưu lý do. Tăng budget có version, quyền, lý do và
+thao tác resume riêng. Kiểm tra huỷ khi đang chạy, dừng chưa xác nhận, và replay.
+
+#### F35b — UI budget và capacity
+
+Điều chỉnh quota trên giao diện cho owner, hiển thị phần giữ chỗ, mức dùng,
+tình trạng thiếu dữ liệu, cảnh báo và nguyên nhân chờ slot.
 
 ### [x] F36 — Chi phí tiền theo bảng giá cấu hình
 
@@ -741,6 +766,16 @@ cross-project API regression.
 **Files dự kiến:** scheduler policy, capacity repository, runner scheduler,
 capacity query/UI panel, test suite.
 **Scope:** M.
+
+#### [x] F38a — Lập lịch theo project
+
+Giới hạn slot theo project và run, luân phiên theo lần nhận gần nhất, công bố
+lý do chờ. Kiểm tra hai scheduler cạnh tranh một slot và không chặn project khác
+do một hàng đợi hết budget.
+
+2026-12-23, `test_scheduler.py` qua hai DB với queue ưu tiên, luân phiên,
+chống bỏ đói, hai worker đồng thời và project hết hạn mức. Slot có nguồn gốc
+không rõ vẫn chặn admission, slot đã định danh được giữ ở project sở hữu.
 
 ### [ ] F39 — Restart recovery matrix
 
