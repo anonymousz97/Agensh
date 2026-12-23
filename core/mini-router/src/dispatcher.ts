@@ -39,6 +39,8 @@ export interface DispatcherLogEntry {
 }
 
 export interface DispatcherOptions {
+  /** A separate, leased receiver owns prompt submission. Event listeners only collect context. */
+  externalDispatch?: boolean;
   agent: string;
   username?: string;
   onWorkerRestart?: (request: { id: string; reason: string }) => Promise<void>;
@@ -75,6 +77,7 @@ export class Dispatcher {
   }
 
   tick(): Promise<{ dispatched: number }> {
+    if (this.opts.externalDispatch) return Promise.resolve({ dispatched: 0 });
     return this.serialize(() => this.tickLocked());
   }
 
@@ -137,7 +140,7 @@ export class Dispatcher {
   }
 
   async dispatchSpecific(batch: EventRow[]): Promise<void> {
-    if (batch.length === 0) return;
+    if (this.opts.externalDispatch || batch.length === 0) return;
     await this.serialize(async () => {
       // Rows not attempted (the worker could not be reached) stay `retrying`, which the next sweep claims again.
       if (!await this.queueRestart()) await this.dispatchBatch(batch);

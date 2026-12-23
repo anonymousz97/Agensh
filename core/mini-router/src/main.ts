@@ -191,7 +191,9 @@ async function main(): Promise<void> {
   // from the account's first start, so router restarts do not extend it.
   const kickoffWaitMs = session.started || !env.mattermostHost ? 0 : Math.max(0, env.kickoffWaitMs - session.ageMs);
   if (kickoffWaitMs > 0) log("info", `holding events for the kickoff, for up to ${Math.round(kickoffWaitMs / 1000)}s`);
+  const externalDispatch = process.env.AGENSH_EXTERNAL_DISPATCH === "1";
   const dispatcher = new Dispatcher({
+    externalDispatch,
     agent: env.agent,
     username: identity.username,
     ...(kickoffWaitMs > 0 ? {
@@ -240,14 +242,18 @@ async function main(): Promise<void> {
   });
 
   const tasks: Promise<void>[] = [];
-  tasks.push(dispatcher.runForever().catch((e) => log("error", "dispatcher exited", e)));
+  if (!externalDispatch) {
+    tasks.push(dispatcher.runForever().catch((e) => log("error", "dispatcher exited", e)));
+  }
   tasks.push(
     listener.runPolling({
       signal: ctrl.signal,
       onError: (e) => { if (!ctrl.signal.aborted) log("error", "listener err", e); },
     }).catch((e) => log("error", "listener exited", e)),
   );
-  tasks.push(retrySweeperLoop(env.agent, store, dispatcher, env.retrySweepMs, ctrl.signal, log).catch((e) => log("error", "retry sweeper exited", e)));
+  if (!externalDispatch) {
+    tasks.push(retrySweeperLoop(env.agent, store, dispatcher, env.retrySweepMs, ctrl.signal, log).catch((e) => log("error", "retry sweeper exited", e)));
+  }
 
   let mmListener: MattermostListener | null = null;
   if (env.mattermostHost) {

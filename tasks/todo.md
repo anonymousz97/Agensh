@@ -239,7 +239,7 @@ API, web run controls, test suite.
 
 ## M2 — Agent thực thi và sessions
 
-### [ ] F13 — Factory-mode assignment policy
+### [x] F13 — Factory-mode assignment policy
 
 **Mô tả:** Tạo skill pack/profile cho factory, prompt có assignment IDs và delivery
 contract; tắt nhánh sync CLAIM→assignment cho task do factory quản lý.
@@ -250,6 +250,11 @@ contract; tắt nhánh sync CLAIM→assignment cho task do factory quản lý.
 **Files dự kiến:** `tasks/software_factory/skill_pack.py`, `compose_profile.py`,
 assignment helper trong `skills/`, prompt/contract fixture, test suite.
 **Scope:** M.
+
+#### [x] F13a — Profile và hợp đồng giao việc
+
+Dùng chung prompt có định danh cho Codex trực tiếp và Agensh ACP. Pack chỉ
+đăng ký token budget và vai trò worker, bỏ các nguồn tự cấp việc.
 
 ### [ ] F14 — Dispatch receiver và receipts
 
@@ -263,6 +268,22 @@ router build và worker Python compatibility checks khi đổi code tương ứn
 **Files dự kiến:** `factory/runner/dispatch.py`, runtime/assignment adapter,
 `core/mini-router/src/dispatcher.ts`, receipt handler, dispatch test suite.
 **Scope:** M; tách receiver compatibility thành subticket nếu diff vượt ranh giới.
+
+#### [x] F14a — Ngăn gửi từ kênh sự kiện
+
+Khóa cả DM, retry và tự khởi động lại qua mini-router trong factory mode.
+Giữ nguyên cơ chế dispatch mặc định cho ba pack cũ.
+
+2026-12-23, bốn pack qua skills check. So sánh render với 1d454dc qua
+Docker Compose thực trả 3 vì thêm đúng hai file stacks/software_factory
+cho 1 và 2 worker. Không khác biệt ở stack cũ. 12 cases qua trên hai DB.
+TSC và node --test core/mini-router/tests/external-dispatch.mjs qua,
+bao gồm luồng sự kiện mới và retry.
+
+#### [ ] F14b — Xác nhận từ runner
+
+Đối chiếu lệnh với lease và receipt bất biến trước prompt. Khi không nhận
+đủ xác nhận, phải đối soát thủ công trước khi mở lượt mới.
 
 ### [x] F15 — Ingest session events
 
@@ -296,7 +317,7 @@ thúc và event khớp dữ liệu đã lưu. Không lấy command line vào tim
 
 ### Checkpoint C05 — F13–F15
 
-- [ ] Factory mode không tranh owner với backlog sync cũ.
+- [x] Factory mode không tranh owner với backlog sync cũ.
 - [ ] Dispatch receipt/replay và generation identity có behavioral evidence.
 
 ### [x] F16 — Tab Sessions

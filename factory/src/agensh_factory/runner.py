@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import or_, select
 
+from .assignment import identity, instructions
 from .budget import interrupt_if_exhausted
 from .capacity import Processes
 from .db import connect
@@ -203,12 +204,8 @@ class Runner:
                 task = db.get(Task, row.task_id)
                 if row.cancel_requested:
                     raise Cancelled("Cancelled before assignment receipt")
-                prompt = (
-                    f"Task: {task.title}\n\n{task.description}\n\nAcceptance criteria:\n{task.criteria}\n\n"
-                    "Read AGENTS.md and applicable repository instructions. Work only in this isolated clone. "
-                    "Do not push, deploy, change secrets, or start subagents. Make the smallest useful change. "
-                    "Report what you changed and verified."
-                )
+                if row.runtime in ("agensh", "codex"):
+                    prompt = instructions(self.settings, row, task)
             phase = "receipt"
             directory.mkdir(parents=True, exist_ok=True)
             if row.run_id:
@@ -219,19 +216,7 @@ class Runner:
                 with os.fdopen(
                     os.open(directory / "execution.receipt", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w"
                 ) as receipt:
-                    json.dump(
-                        {
-                            "attempt_id": row.id,
-                            "command_id": row.id,
-                            "project_id": row.project_id,
-                            "task_id": row.task_id,
-                            "request_version": row.request_version,
-                            "slot": row.slot,
-                            "generation": generation,
-                            "run_id": row.run_id,
-                        },
-                        receipt,
-                    )
+                    json.dump(identity(row), receipt)
                     receipt.flush()
                     os.fsync(receipt.fileno())
             except FileExistsError:
