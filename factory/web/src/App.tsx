@@ -37,6 +37,11 @@ const tabs = [
     subtitle: "Đo lượng tiêu thụ thực tế và kiểm soát ngân sách model.",
   },
   {
+    id: "agents",
+    title: "Agents & Models",
+    subtitle: "Chọn model, quyền và ngân sách cho từng vai trò trong dự án.",
+  },
+  {
     id: "conflicts",
     title: "Conflicts",
     subtitle: "Phát hiện xung đột tích hợp, kiểm tra lại trước khi bàn giao.",

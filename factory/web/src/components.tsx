@@ -156,6 +156,12 @@ export function Icon({ name }: { name: string }) {
         <path d="M4 20h16M6 16v-5m6 5V4m6 12V8" />
       </>
     ),
+    agents: (
+      <>
+        <rect x="4" y="7" width="16" height="13" rx="3" />
+        <path d="M12 7V3m-2 0h4M9 12v2m6-2v2m-5 3h4M2 12v3m20-3v3" />
+      </>
+    ),
     conflicts: (
       <>
         <path d="m12 3 10 18H2L12 3zm0 6v5m0 3v1" />

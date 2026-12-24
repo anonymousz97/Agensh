@@ -1,0 +1,138 @@
+export type AgentChoice = { model?: string | null; effort?: string | null };
+export type TaskAgent = AgentChoice & {
+  role?: string | null;
+  kind: string;
+  complexity: string;
+};
+export type AgentProfile = AgentChoice & {
+  runtime?: "agensh" | "codex";
+  permissions?: "read-only" | "workspace-write";
+  timeout?: number | null;
+  token_limit?: number;
+  max_concurrency?: number;
+  fallback_model?: string | null;
+  instructions?: string;
+  skills?: string[];
+};
+export type AgentSnapshot = AgentProfile & {
+  requested_model: string | null;
+  model_source: string;
+  effort_source: string;
+  role_source: string;
+  revision: string;
+  versions: Record<Scope, number>;
+  fallback_reason?: string;
+};
+export type Assignment = {
+  agent_role?: string | null;
+  agent_profile?: AgentSnapshot | null;
+  error?: string | null;
+};
+export type Rule = { role: string; kind?: string; complexity?: string };
+export type Scope = "global" | "project";
+export type Policy = {
+  version: number;
+  profiles: Record<string, AgentProfile>;
+  rules: Rule[];
+  disabled_models?: string[];
+  actor?: string;
+  created_at: number | null;
+};
+type Price = Record<
+  "input" | "read" | "write" | "output" | "currency" | "version",
+  string
+>;
+export type AgentSettings = Record<Scope, Policy> & {
+  admin: boolean;
+  roles: string[];
+  kinds: string[];
+  complexities: string[];
+  skills: string[];
+  registry: {
+    provider: string;
+    version: string | null;
+    status: string;
+    observed_at: number | null;
+    models: {
+      id: string;
+      name: string;
+      default: boolean;
+      efforts: string[];
+      default_effort: string;
+      price: Price | null;
+    }[];
+  };
+};
+
+export const roleNames: Record<string, string> = {
+  default: "Mọi vai trò",
+  main: "Main Agent",
+  helper: "Helper",
+  planner: "Planner",
+  architect: "Architect",
+  developer: "Developer",
+  junior: "Junior Developer",
+  reviewer: "Reviewer",
+  tester: "Tester",
+  documentation: "Documentation",
+};
+export const kinds: Record<string, string> = {
+  general: "Tổng quát",
+  feature: "Tính năng",
+  bugfix: "Sửa lỗi",
+  refactor: "Tái cấu trúc",
+  design: "Thiết kế",
+  review: "Review",
+  test: "Kiểm thử",
+  docs: "Tài liệu",
+  research: "Nghiên cứu",
+};
+export const complexities: Record<string, string> = {
+  simple: "Đơn giản",
+  normal: "Thông thường",
+  complex: "Phức tạp",
+};
+export const practices: Record<string, string> = {
+  plan: "Lập kế hoạch",
+  review: "Review code",
+  test: "Kiểm thử",
+  document: "Tài liệu",
+  performance: "Đo hiệu năng",
+};
+export const runtimeName = (value?: string) =>
+  value === "codex"
+    ? "Codex exec"
+    : value === "auto"
+      ? "Theo vai trò"
+      : value === "checks"
+        ? "Chỉ kiểm tra"
+        : "Agensh ACP";
+export function origin(source: string) {
+  const [scope, role] = source.split(".");
+  const names: Record<string, string> = {
+    global: "Factory",
+    project: "Dự án",
+    task: "Task",
+    run: "Run",
+    worker: "Worker",
+    default: "Mặc định",
+  };
+  return (
+    (names[scope] ?? scope) +
+    (role === "rules" ? " · quy tắc" : role ? " · " + roleNames[role] : "")
+  );
+}
+
+export function inherited(
+  settings: AgentSettings,
+  scope: Scope,
+  role: string,
+): AgentProfile {
+  const common = settings.global.profiles;
+  const local = settings.project.profiles;
+  return {
+    ...(role !== "default" && common.default),
+    ...(scope === "project" && common[role]),
+    ...(scope === "project" && role !== "default" && local.default),
+  };
+}

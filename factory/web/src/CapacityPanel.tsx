@@ -7,6 +7,7 @@ const reasons: Record<string, string> = {
   recovery: "Chờ đối soát tiến trình",
   host_capacity: "Host đã đầy slot",
   project_capacity: "Dự án đã đầy slot",
+  role_capacity: "Vai trò đã đủ số lượt song song",
   run_inactive: "Run chưa sẵn sàng",
   run_capacity: "Run đã đầy slot",
   project_budget: "Chờ ngân sách dự án",

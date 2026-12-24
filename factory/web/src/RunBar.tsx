@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useObserved } from "./useObserved";
 import { api } from "./api";
+import { OverrideFields, modelChoice } from "./ModelFields";
+import { runtimeName } from "./agents";
 import { BudgetDecision, ReservationFields } from "./BudgetPanel";
 import { Badge, date, labels, Modal, number, short } from "./components";
 import type { Project, RunRecord, System } from "./types";
@@ -148,8 +150,7 @@ export function RunBar({
           <div className="run-facts">
             <Badge status={run.state} />
             <span>
-              {run.runtime === "agensh" ? "Agensh ACP / Codex" : run.runtime} ·{" "}
-              {run.workers} worker(s)
+              {runtimeName(run.runtime)} · {run.workers} worker(s)
             </span>
             <span>
               Timeout {run.timeout}s · thời hạn {run.duration}s
@@ -159,8 +160,11 @@ export function RunBar({
               {run.token_limit ? number(run.token_limit) : "∞"}
             </span>
             <span>
-              {run.model ?? "Model mặc định"} ·{" "}
-              {run.delivery === "gitea" ? "PR trên Gitea" : "Mirror nội bộ"}
+              {run.runtime === "checks"
+                ? "Không dùng model"
+                : (run.model ?? "Theo hồ sơ") +
+                  (run.effort ? " / " + run.effort : "")}{" "}
+              · {run.delivery === "gitea" ? "PR trên Gitea" : "Mirror nội bộ"}
             </span>
             {run.state !== run.desired_state && (
               <span>
@@ -228,6 +232,7 @@ function RunForm({
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [runtime, setRuntime] = useState("auto");
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -238,7 +243,7 @@ function RunForm({
         name: f.get("name"),
         delivery: f.get("delivery"),
         runtime: f.get("runtime"),
-        model: String(f.get("model")).trim() || null,
+        ...modelChoice(f),
         workers: Number(f.get("workers")),
         timeout: Number(f.get("timeout")),
         duration: Number(f.get("duration")),
@@ -264,7 +269,12 @@ function RunForm({
         </label>
         <label>
           Runtime
-          <select name="runtime" defaultValue="agensh">
+          <select
+            name="runtime"
+            value={runtime}
+            onChange={(e) => setRuntime(e.target.value)}
+          >
+            <option value="auto">Theo vai trò · ACP hoặc Codex exec</option>
             <option value="agensh">Agensh ACP / Codex</option>
             <option value="codex">Codex exec trực tiếp</option>
             <option value="checks">Chỉ acceptance checks</option>
@@ -286,10 +296,7 @@ function RunForm({
           Với PR Gitea, CI chạy ngoại tuyến trong container Linux. Chế độ chỉ
           kiểm tra dùng để đồng bộ nguồn qua Git tree.
         </small>
-        <label>
-          Model (để trống dùng native default)
-          <input name="model" maxLength={120} />
-        </label>
+        {runtime !== "checks" && <OverrideFields project={project.id} />}
         <div className="form-grid">
           <label>
             Số worker

@@ -59,6 +59,22 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
     ).ok(),
   ).toBeTruthy();
 
+  const { registry } = await read("/agents");
+  const selected =
+    registry.models.find((m: { default: boolean }) => m.default) ??
+    registry.models[0];
+  expect(selected).toBeTruthy();
+  await page.getByRole("link", { name: "Agents & Models" }).click();
+  await page.getByRole("button", { name: "Cấu hình Main Agent" }).click();
+  await modal
+    .getByRole("combobox", { name: "Model", exact: true })
+    .selectOption(selected.id);
+  await modal
+    .getByRole("combobox", { name: "Reasoning effort" })
+    .selectOption(selected.default_effort);
+  await modal.getByRole("button", { name: "Lưu hồ sơ" }).click();
+  await expect(modal).not.toBeVisible();
+  await page.getByRole("link", { name: "Giao việc" }).click();
   await page.getByRole("button", { name: /Tạo run/ }).click();
   await modal.getByLabel("Tên run").fill("Browser ACP");
   await modal
@@ -94,6 +110,12 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
   expect(attempts).toHaveLength(1);
   const [attempt] = attempts;
   expect(attempt.native_session).toBeTruthy();
+  expect(attempt.agent_role).toBe("main");
+  expect(attempt.agent_profile).toMatchObject({
+    model: selected.id,
+    effort: selected.default_effort,
+    model_source: "project.main",
+  });
   expect(attempt.base_sha).toBe(base);
   expect(attempt.head_sha).not.toBe(base);
   await row.getByRole("button", { name: "Xem attempt" }).click();
@@ -149,6 +171,9 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
   expect(source.source_sha).toBe(base);
   const usage = await read("/usage");
   expect(usage.budget_tokens).toBeGreaterThan(0);
+  expect(
+    usage.groups.some((g: { model: string }) => g.model === selected.id),
+  ).toBeTruthy();
   const capacity = await read("/capacity");
   expect(capacity.sessions).toEqual({
     observed: 1,

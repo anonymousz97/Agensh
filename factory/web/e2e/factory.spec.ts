@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-test("operator creates a project and task, dispatches, reviews and inspects all six views", async ({
+test("operator creates a project and task, dispatches, reviews and inspects all seven views", async ({
   page,
 }) => {
-  // Includes six live views, two modal workflows, axe scans and four viewport sizes.
+  // Includes seven live views, two modal workflows, axe scans and four viewport sizes.
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -103,6 +103,7 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
     "Git tree",
     "Sessions",
     "Token burn",
+    "Agents & Models",
     "Conflicts",
   ]) {
     await page

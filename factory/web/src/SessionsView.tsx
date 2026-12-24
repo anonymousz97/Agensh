@@ -1,3 +1,4 @@
+import { AssignmentInfo } from "./AssignmentInfo";
 import { CapacityPanel, queueReason } from "./CapacityPanel";
 import type { Capacity, Attempt } from "./types";
 import { api } from "./api";
@@ -82,7 +83,11 @@ export function SessionsView({
                       </p>
                     </td>
                     <td>
-                      {a.runtime}
+                      {a.agent_profile ? (
+                        <AssignmentInfo value={a} />
+                      ) : (
+                        a.runtime
+                      )}
                       {a.native_session && (
                         <p className="cell-note mono">
                           Native: {short(a.native_session)}

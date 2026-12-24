@@ -6,6 +6,8 @@ import { SessionTrace } from "./SessionTrace";
 import { DispatchStatus } from "./DispatchStatus";
 import type { DispatchCommand } from "./types";
 import { api } from "./api";
+import { AssignmentInfo, AssignmentDetail } from "./AssignmentInfo";
+import { runtimeName } from "./agents";
 import { Badge, date, Empty, Modal, Panel, short } from "./components";
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
 
@@ -114,6 +116,12 @@ export function TasksView({
                           </button>
                         )}
                         <p className="cell-note">{task.criteria}</p>
+                        {task.assignment && attempt?.runtime !== "sync" ? (
+                          <AssignmentInfo value={task.assignment} preview />
+                        ) : (
+                          attempt && <AssignmentInfo value={attempt} />
+                        )}
+
                         {task.dependencies.length > 0 && (
                           <small>
                             {task.dependencies.length} phụ thuộc{" "}
@@ -169,6 +177,7 @@ export function TasksView({
                                 className="primary small"
                                 disabled={
                                   blocked ||
+                                  !!task.assignment?.error ||
                                   (!run && !system?.codex_available) ||
                                   (!!run &&
                                     [
@@ -185,6 +194,9 @@ export function TasksView({
                                       {
                                         version: task.version,
                                         runtime: run?.runtime ?? "codex",
+                                        agent_revision:
+                                          task.assignment?.agent_profile
+                                            ?.revision,
                                         run_id: run?.id ?? null,
                                         idempotency_key: crypto.randomUUID(),
                                       },
@@ -193,7 +205,7 @@ export function TasksView({
                                 }
                               >
                                 {run
-                                  ? `Giao vào run · ${run.runtime === "agensh" ? "Agensh ACP" : run.runtime}`
+                                  ? `Giao vào run · ${runtimeName(run.runtime)}`
                                   : "Giao Codex ↗"}
                               </button>
                             </>
@@ -345,6 +357,9 @@ export function AttemptDetail({
           </div>
         )}
         <dl>
+          {item.agent_profile && (
+            <AssignmentDetail item={item} project={project.id} />
+          )}
           <dt>Generation</dt>
           <dd className="mono">{item.generation ?? "Chưa bắt đầu"}</dd>
           <dt>Branch</dt>

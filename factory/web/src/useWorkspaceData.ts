@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import type { AgentSettings } from "./agents";
 import type {
   Data,
   Task,
@@ -43,6 +44,8 @@ async function load(
   switch (tab) {
     case "tasks": {
       params.set("with_delivery", "true");
+      params.set("with_agent", "true");
+      if (run) params.set("agent_run_id", run);
       if (filter !== "all") params.set("status", filter);
       const [page, progress] = await Promise.all([
         api<Page<Task>>(root + "tasks/page?" + params),
@@ -53,6 +56,9 @@ async function load(
       next = page.next_cursor;
       break;
     }
+    case "agents":
+      data.agents = await api<AgentSettings>(root + "agents");
+      break;
     case "progress":
       data.progress = await api<Progress>(root + "progress" + scoped);
       break;

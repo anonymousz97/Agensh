@@ -57,6 +57,17 @@ test("project membership, viewer restrictions, operator grant and live revocatio
   await expect(
     member.getByRole("button", { name: /Kiểm tra hai revision|Kiểm tra lại/ }),
   ).toHaveCount(0);
+  await member.getByRole("link", { name: "Agents & Models" }).click();
+  await expect(
+    member.getByRole("heading", { name: "Hồ sơ theo dự án" }),
+  ).toBeVisible();
+  await expect(
+    member.getByRole("button", { name: /Cấu hình Helper|Cấu hình Main/ }),
+  ).toHaveCount(0);
+  await member.getByRole("button", { name: "Model Registry" }).click();
+  await expect(
+    member.getByRole("button", { name: /Tạm khóa|Mở lại/ }),
+  ).toHaveCount(0);
   await member.goto("/#/tasks");
   await modal.getByLabel("Tài khoản thành viên").fill("member");
   await modal.getByLabel("Vai trò thành viên").selectOption("operator");

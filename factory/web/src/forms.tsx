@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
+import { OverrideFields, modelChoice } from "./ModelFields";
 import { Modal } from "./components";
 import type { Project, Task } from "./types";
 
@@ -182,6 +183,12 @@ export function TaskForm({
           criteria: form.get("criteria"),
           priority: form.get("priority"),
           dependencies: selected,
+          agent: {
+            role: form.get("role") || null,
+            kind: form.get("kind"),
+            complexity: form.get("complexity"),
+            ...modelChoice(form, item?.agent),
+          },
           ...(item ? { version: item.version } : {}),
         },
         item ? "PUT" : "POST",
@@ -226,6 +233,7 @@ export function TaskForm({
             placeholder="Kết quả nào chứng minh công việc hoàn tất?"
           />
         </label>
+        <OverrideFields project={project.id} task={item?.agent} forTask />
         <div className="form-grid">
           <label>
             Ưu tiên

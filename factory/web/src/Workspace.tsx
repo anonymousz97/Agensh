@@ -14,6 +14,7 @@ import {
   type ViewProps,
 } from "./Views";
 import { UsageView } from "./UsageView";
+import { AgentsView } from "./AgentsView";
 import { useWorkspaceData } from "./useWorkspaceData";
 import { useRuns } from "./useRuns";
 function Content({
@@ -140,6 +141,14 @@ function Content({
           role="status"
           aria-label="Đang tải dữ liệu dự án"
         />
+      ) : tab === "agents" && data.agents ? (
+        <AgentsView
+          settings={data.agents}
+          run={run}
+          project={project}
+          refresh={refresh}
+          stale={!!readError}
+        />
       ) : (
         <View {...props} />
       )}
@@ -200,16 +209,18 @@ export function Workspace(props: {
   const run = runs.find((r) => r.id === selected) ?? null;
   return (
     <>
-      <RunBar
-        project={props.project}
-        runs={runs}
-        loadMore={loadMore}
-        loadingMore={loadingMore}
-        selected={selected}
-        select={setSelected}
-        refresh={refresh}
-        system={props.system}
-      />
+      {props.tab !== "agents" && (
+        <RunBar
+          project={props.project}
+          runs={runs}
+          loadMore={loadMore}
+          loadingMore={loadingMore}
+          selected={selected}
+          select={setSelected}
+          refresh={refresh}
+          system={props.system}
+        />
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

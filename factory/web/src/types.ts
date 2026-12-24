@@ -1,3 +1,9 @@
+import type {
+  AgentSettings,
+  TaskAgent,
+  Assignment,
+  AgentSnapshot,
+} from "./agents";
 export type Role = "viewer" | "operator" | "owner";
 export type Project = {
   id: string;
@@ -11,6 +17,8 @@ export type Project = {
   check_count: number;
 };
 export type Task = {
+  agent?: TaskAgent | null;
+  assignment?: Assignment;
   id: string;
   title: string;
   description: string;
@@ -38,6 +46,8 @@ export type Delivery = {
   decision: { actor: string; reason: string; at: number } | null;
 };
 export type Attempt = {
+  agent_role?: string | null;
+  agent_profile?: AgentSnapshot | null;
   delivery?: Delivery | null;
   id: string;
   created_at: number;
@@ -95,7 +105,8 @@ export type RunRecord = {
   id: string;
   project_id: string;
   name: string;
-  runtime: "checks" | "codex" | "agensh";
+  runtime: "checks" | "codex" | "agensh" | "auto";
+  effort: string | null;
   harness: string;
   model: string | null;
   workers: number;
@@ -390,6 +401,7 @@ export type Progress = {
   accepted: number;
 };
 export type Data = {
+  agents?: AgentSettings;
   tasks: Task[];
   attempts: Attempt[];
   capacity: Capacity | null;
