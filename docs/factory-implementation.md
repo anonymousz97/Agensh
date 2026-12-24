@@ -15,7 +15,7 @@ kiểu bàn giao, gồm tích hợp cục bộ và PR qua Gitea riêng của run
 
 ```mermaid
 flowchart LR
-    UI[Web 7 tab] --> API[FastAPI]
+    UI[Web 8 tab] --> API[FastAPI]
     API --> DB[(SQLite hoặc MySQL)]
     API --> Git[(Mirror mỗi project)]
     Worker[Worker nhiều slot] <--> DB
@@ -48,6 +48,7 @@ thái nghiệm thu cần bằng chứng tương ứng. Bảng tiến độ chỉ
 | Token burn | Input, output, cache, độ phủ, burn rate, phần dự trữ, chi phí khi có bảng giá và giới hạn từng cấp |
 | Agents & Models | Danh sách từ worker, model và quyền từng vai trò, cấu hình repo, quy tắc giao việc và giới hạn |
 | Conflicts | Khả năng đụng file, merge conflict xác nhận, tranh chấp giao việc, nhánh cũ, người xử lý và recheck |
+| Help | Tra cứu hướng dẫn theo từng bước, xem trạng thái worker và repo, chạy thử, cấu hình agent, nghiệm thu, xuất mã và xử lý sự cố |
 
 ## Vị trí triển khai
 

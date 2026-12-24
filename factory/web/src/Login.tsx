@@ -65,7 +65,19 @@ export function Login({ signedIn }: { signedIn: () => void }) {
             {busy ? "Đang đăng nhập…" : "Vào công xưởng →"}
           </button>
         </form>
-        <small>Tài khoản được khởi tạo bằng factory init trên server.</small>
+        <details className="login-help">
+          <summary>Trợ giúp đăng nhập</summary>
+          <p>
+            Dùng tài khoản do quản trị viên cấp. Tài khoản mặc định khi cài
+            local là <b>operator</b>. Mật khẩu do người khởi tạo Factory đặt.
+            Nếu quên, hãy nhờ quản trị viên đặt lại trên máy chủ.
+          </p>
+          <p>
+            Khi khởi động lần đầu trên máy cá nhân, chạy{" "}
+            <code>bash factory/dev.sh</code> từ gốc Agensh. Nếu Factory đang
+            chạy, hãy đăng nhập và mở tab <b>Help</b> để xem các bước tiếp theo.
+          </p>
+        </details>
       </div>
       <p className="login-footer">Built on Agensh · Local control plane</p>
     </main>

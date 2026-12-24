@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState, useRef } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  useRef,
+} from "react";
 import { version } from "../package.json";
 import { api, ApiError } from "./api";
 import { Empty } from "./components";
@@ -10,6 +17,18 @@ import { Workspace } from "./Workspace";
 import { SettingsForm } from "./SettingsForm";
 import { ProjectDetails } from "./ProjectDetails";
 import { gitTarget } from "./PinnedDiff";
+
+const HelpView = lazy(() =>
+  import("./HelpView").catch(() => ({
+    default: () => (
+      <div role="alert" className="banner error">
+        Chưa tải được hướng dẫn. Kiểm tra kết nối rồi tải lại trang.
+        <button onClick={() => location.reload()}>Tải lại trang</button>
+      </div>
+    ),
+  })),
+);
+
 const tabs = [
   {
     id: "tasks",
@@ -45,6 +64,12 @@ const tabs = [
     id: "conflicts",
     title: "Conflicts",
     subtitle: "Phát hiện xung đột tích hợp, kiểm tra lại trước khi bàn giao.",
+  },
+  {
+    id: "help",
+    title: "Help",
+    subtitle:
+      "Hướng dẫn sử dụng Factory, từ kết nối repo đến nghiệm thu và lấy mã về.",
   },
 ];
 type Identity = { username: string; role: "owner" | "member" };
@@ -98,9 +123,8 @@ function Dashboard({
   const [error, setError] = useState("");
   const [addProject, setAddProject] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [tab, setTab] = useState(
-    location.hash.slice(2).split("?")[0] || "tasks",
-  );
+  const [route, setRoute] = useState(() => location.hash.slice(2));
+  const [tab, query] = route.split("?", 2);
   function selectProject(id: string) {
     if (gitTarget()) location.hash = "/git";
     setSelected(id);
@@ -133,7 +157,7 @@ function Dashboard({
   }, [identity, account.role, setAccount]);
   useEffect(() => {
     const hash = () => {
-      setTab(location.hash.slice(2).split("?")[0] || "tasks");
+      setRoute(location.hash.slice(2));
       const id = gitTarget()?.project;
       if (id && projects.some((p) => p.id === id)) setSelected(id);
     };
@@ -237,7 +261,7 @@ function Dashboard({
               {system && configure && (
                 <button onClick={() => setSettingsOpen(true)}>Cấu hình</button>
               )}
-              {system && admin && (
+              {system && admin && current.id !== "help" && (
                 <button
                   onClick={async () => {
                     try {
@@ -295,7 +319,21 @@ function Dashboard({
               bị ảnh hưởng.
             </div>
           )}
-          {project ? (
+          {current.id === "help" ? (
+            <Suspense fallback={<p role="status">Đang tải hướng dẫn…</p>}>
+              <HelpView
+                query={query}
+                tabs={tabs}
+                system={error ? null : system}
+                project={error ? undefined : project}
+                connect={
+                  system && !error && admin
+                    ? () => setAddProject(true)
+                    : undefined
+                }
+              />
+            </Suspense>
+          ) : project ? (
             <Workspace
               key={project.id + project.role}
               project={project}
@@ -306,7 +344,10 @@ function Dashboard({
             <p role="status">Đang tải dự án…</p>
           ) : !admin ? (
             <Empty title="Chưa được cấp dự án">
-              Liên hệ chủ dự án để nhận quyền truy cập.
+              Liên hệ chủ dự án để nhận quyền truy cập.{" "}
+              <a className="text-button" href="#/help">
+                Xem hướng dẫn
+              </a>
             </Empty>
           ) : (
             <Empty title="Công xưởng đã sẵn sàng cho dự án đầu tiên">
@@ -315,7 +356,10 @@ function Dashboard({
               <br />
               <button className="primary" onClick={() => setAddProject(true)}>
                 ＋ Kết nối dự án
-              </button>
+              </button>{" "}
+              <a className="text-button" href="#/help">
+                Xem hướng dẫn
+              </a>
             </Empty>
           )}
           <footer className="page-footer">

@@ -1,0 +1,484 @@
+// This guide is shipped with the web app. Examples are plain text, never executed here.
+type Example = { label: string; code: string };
+export type Step = {
+  title: string;
+  body: string;
+  example?: Example;
+  note?: string;
+};
+export type Topic = {
+  id: string;
+  title: string;
+  intro: string;
+  terms?: string;
+  steps: Step[];
+  tools?: string[];
+  next?: string;
+};
+
+const cli = "uv run --project factory --locked factory";
+const readmeCheck = JSON.stringify([
+  [
+    "python3",
+    "-c",
+    "print(open('README.md', encoding='utf-8').read().splitlines()[0])",
+  ],
+]);
+const demoRepo = [
+  "(",
+  "  set -eu",
+  "  repo=$(mktemp -d ../factory-demo.XXXXXX)",
+  '  cd "$repo"',
+  "  git init -q -b main",
+  "  printf 'Factory demo\\n' > README.md",
+  "  git add README.md",
+  '  git -c user.name="Factory Demo" -c user.email=demo@example.invalid commit -qm "Initial README"',
+  "  pwd -P",
+  ")",
+].join("\n");
+
+export const topics: Topic[] = [
+  {
+    id: "start",
+    title: "Chạy task đầu tiên",
+    intro:
+      "Thử toàn bộ quy trình với một repo nhỏ. Bạn sẽ chạy kiểm tra, đọc kết quả và nghiệm thu một task mà không gọi Codex.",
+    terms:
+      "quick start bắt đầu chạy thử miễn phí không tốn token kiểm tra baseline",
+    tools: ["tasks"],
+    next: "agents",
+    steps: [
+      {
+        title: "Chuẩn bị một repo có README.md",
+        body: "Cần quyền chủ dự án, worker đang chạy và Python 3 trên máy worker. Nếu đã kết nối repo nội bộ có README.md và lệnh kiểm tra ở bước 2, chuyển tới bước 3. Để tạo repo mẫu trên máy cá nhân, mở terminal tại thư mục gốc Agensh và chạy đoạn dưới đây.",
+        example: { label: "Tạo repo mẫu", code: demoRepo },
+        note: "Dòng cuối in đường dẫn tuyệt đối. Lệnh tạo một thư mục mới cạnh Agensh. Nếu dùng Compose hoặc root tùy chỉnh, xem mục Kết nối repository.",
+      },
+      {
+        title: "Kết nối dự án",
+        body: "Quản trị viên chọn **Kết nối dự án**, đặt tên **Factory demo**, dán đường dẫn vừa nhận và nhập **main** vào Base branch. Với repo riêng, dùng đường dẫn tuyệt đối và nhánh thực tế. Bỏ chọn bắt buộc PR cho bài thử này. Dán mẫu sau vào **Acceptance commands (JSON argv)** rồi xác nhận.",
+        example: { label: "JSON kiểm tra README", code: readmeCheck },
+        note: "Lệnh này chỉ đọc dòng đầu README.md. Khi làm việc thật, thay bằng bộ kiểm thử của repo. Chỉ dùng repo và lệnh tin cậy vì lệnh local có quyền của tài khoản worker.",
+      },
+      {
+        title: "Khởi động run kiểm tra",
+        body: "Trong **Giao việc**, chọn dự án vừa tạo, bấm **Tạo run**, đặt tên Baseline. Chọn **Chỉ acceptance checks**, **Mirror nội bộ** và 1 worker. Lưu, chọn đúng run rồi bấm **Start run**. Chờ nhãn **Đang chạy**. Nếu khởi động thất bại, xem kết quả kiểm tra trước khi chạy.",
+      },
+      {
+        title: "Giao công việc",
+        body: "Bấm **Tạo công việc**. Nhập tiêu đề “Kiểm tra README” và tiêu chí “Đọc được dòng đầu của README.md”. Lưu công việc, rồi bấm **Kiểm tra baseline** trên dòng vừa tạo. Có thể theo dõi lượt chạy trong Sessions.",
+      },
+      {
+        title: "Xác nhận kết quả",
+        body: "Khi thấy **Chờ nghiệm thu**, chọn **Xem attempt**. Trong **Bằng chứng kiểm thử**, xác nhận PASS, bấm **Mở log** và đối chiếu dòng đầu với README.md. Repo mẫu sẽ in **Factory demo**. Nhập lý do có ít nhất 5 ký tự, bấm **Nghiệm thu revision**. Task phải chuyển sang **Đã nghiệm thu**. Bấm **Stop run** sau khi hoàn tất.",
+        note: "Muốn agent sửa mã, tạo một run khác với runtime Theo vai trò. Run chỉ kiểm tra không gọi model.",
+      },
+    ],
+  },
+  {
+    id: "setup",
+    title: "Khởi động và đăng nhập",
+    intro:
+      "Nếu bạn đang đọc trang này trên Factory đã chạy, hãy kiểm tra worker và chuyển tới bài thử đầu tiên. Các lệnh dưới đây dành cho máy cài đặt.",
+    terms:
+      "cài đặt install login password API localhost sqlite port server uv dev.sh macOS Linux",
+    next: "start",
+    steps: [
+      {
+        title: "Kiểm tra môi trường",
+        body: "Dùng macOS hoặc Linux với Python 3.11+, uv, Git 2.38+, Node.js 22.12+ và npm. Mở terminal tại thư mục gốc Agensh có thư mục factory. Chạy kiểm tra cục bộ không cần Docker hay tài khoản Codex.",
+        example: {
+          label: "Kiểm tra công cụ",
+          code: "python3 --version\nuv --version\ngit --version\nnode --version\nnpm --version",
+        },
+      },
+      {
+        title: "Chạy Factory trên máy cá nhân",
+        body: "Khi chưa có dịch vụ nào chạy trên thư mục dữ liệu này, dùng lệnh sau để cài phụ thuộc, build web, cập nhật cơ sở dữ liệu và mở API cùng worker. Khi nâng cấp bản cũ, hãy sao lưu trước.",
+        example: { label: "Khởi động Factory", code: "bash factory/dev.sh" },
+        note: "Giữ terminal mở. Lần đầu đặt mật khẩu từ 12 ký tự. Mở http://127.0.0.1:8787 rồi đăng nhập với tài khoản operator và mật khẩu vừa đặt. Ctrl+C để dừng. Đặt FACTORY_PORT nếu cần đổi cổng của dev.sh.",
+      },
+      {
+        title: "Xác nhận API và worker",
+        body: "Mở terminal thứ hai. Địa chỉ /readyz phải trả về ready bằng true. Sau khi đăng nhập, kiểm tra Worker trong Help. Worker ngoại tuyến vẫn cho phép lưu task nhưng chưa thể nhận việc.",
+        example: {
+          label: "Kiểm tra API local",
+          code: "curl -fsS http://127.0.0.1:8787/readyz",
+        },
+      },
+      {
+        title: "Tùy chọn chạy từng dịch vụ riêng",
+        body: "Chỉ dùng cách này thay cho dev.sh. Với thư mục dữ liệu mới, cần make. Chạy các bước sau một lần. Bỏ qua init nếu đã có tài khoản khởi tạo. Chỉ migrate khi API và worker đã dừng.",
+        example: {
+          label: "Cài mới và khởi tạo",
+          code:
+            "make -C factory setup web\n" + cli + " init\n" + cli + " migrate",
+        },
+      },
+      {
+        title: "Mở hai terminal",
+        body: "Chạy dòng đầu ở terminal dành cho API, dòng sau ở terminal khác dành cho worker. Dùng chung thư mục làm việc, FACTORY_DATA, cấu hình DB và thư mục repo. Chỉ chạy một tiến trình worker cho mỗi Factory.",
+        example: {
+          label: "API và worker riêng",
+          code: cli + " serve\n" + cli + " worker",
+        },
+        note: "Đã có tài khoản nhưng quên mật khẩu? Xem Quyền và vận hành. Với triển khai cho nhóm, làm theo docs/factory-operations.md trên máy chủ.",
+      },
+    ],
+  },
+  {
+    id: "projects",
+    title: "Kết nối repository",
+    intro:
+      "Mỗi dự án có một bản Git riêng gọi là mirror. Mỗi lượt thực thi dùng một clone riêng từ mirror. Factory lấy các commit đã lưu trên nhánh bạn chọn.",
+    terms:
+      "repo git clone import remote nguồn npm pytest unittest acceptance command argv tests",
+    next: "agents",
+    tools: ["git"],
+    steps: [
+      {
+        title: "Chọn đúng đường dẫn và nhánh",
+        body: "Quản trị viên Factory bấm **Kết nối dự án**. Dùng đường dẫn tuyệt đối dưới thư mục được phép trên máy chủ. Mặc định đó là thư mục cha của thư mục chạy Factory. Có thể đổi bằng FACTORY_REPOSITORY_ROOT khi khởi động cả hai dịch vụ. Chạy các lệnh sau trong repo nguồn để lấy đường dẫn, tên nhánh hiện tại và commit.",
+        example: {
+          label: "Xác nhận repo Git",
+          code: "git rev-parse --show-toplevel\ngit branch --show-current\ngit log -1 --oneline",
+        },
+        note: "Chọn một nhánh có commit. Nếu dòng tên nhánh trống, hãy xác định nhánh đích trước. File chưa commit trong checkout nguồn sẽ không xuất hiện ở worker.",
+      },
+      {
+        title: "Dùng nguồn đã đăng ký",
+        body: "Với Compose, đặt repo ở $FACTORY_HOME/sources/ten-du-an và nhập **/sources/ten-du-an** trong giao diện. Với nguồn HTTPS, quản trị viên khai báo alias trong sources.json dưới FACTORY_DATA. Chọn alias ở **Nguồn đã đăng ký**. Hướng dẫn tệp quyền đọc nằm trong factory/README.md.",
+        note: "Chỉ đặt thông tin xác thực Git trong tệp bí mật trên host. Không dán token vào URL, task, prompt hay lệnh kiểm tra.",
+      },
+      {
+        title: "Đặt lệnh nghiệm thu",
+        body: "Mỗi lệnh là một mảng chuỗi gồm tên chương trình và từng đối số. Dùng từ 1 đến 20 lệnh, chạy từ gốc clone. Tách các lệnh thành nhiều mảng, tránh ghép bằng toán tử shell. Ví dụ Python dưới đây cần thư mục tests chứa bài thử unittest.",
+        example: {
+          label: "JSON cho Python unittest",
+          code: '[["python3","-m","unittest","discover","-s","tests"]]',
+        },
+      },
+      {
+        title: "Kiểm tra phụ thuộc của repo",
+        body: "Ví dụ cho dự án Node dùng local worker, có package-lock.json và script test. npm ci cần quyền tải gói hoặc cache phù hợp. Một clone mới không có sẵn node_modules hay môi trường ảo của bạn.",
+        example: {
+          label: "JSON cho Node.js local",
+          code: '[["npm","ci"],["npm","test"]]',
+        },
+        note: "Chỉ chạy mã tin cậy. Lệnh có thể cài gói hoặc chạy script bằng quyền worker, kể cả khi agent được đặt chỉ đọc.",
+      },
+      {
+        title: "Chọn cách bàn giao",
+        body: "Chỉ bật **Bắt buộc PR Gitea** khi đã có Docker, image CI và người duyệt độc lập. Tùy chọn này áp dụng cả khi đồng bộ. Sau khi kết nối, chọn dự án ở đầu trang. Chủ dự án có thể thay lệnh trong **Cấu hình** khi không còn lượt chờ, đang chạy, đang review hoặc chưa rõ trạng thái. Tạo run mới để dùng lệnh mới.",
+      },
+    ],
+  },
+  {
+    id: "agents",
+    title: "Agent và model",
+    intro:
+      "Dùng Agents & Models để đặt model, reasoning và quyền cho từng vai trò. Cả Agensh ACP lẫn Codex exec đều dùng Codex.",
+    terms:
+      "agent chính phụ main helper reviewer model registry routing fallback dự phòng login profile override",
+    tools: ["agents"],
+    next: "runs",
+    steps: [
+      {
+        title: "Cài Codex CLI nếu cần",
+        body: "Chạy trên máy worker bằng tài khoản hệ điều hành chạy dịch vụ. Lệnh chỉ cài khi chưa tìm thấy codex trong PATH, dùng phiên bản của factory/deploy/Dockerfile. Nếu đã dùng Compose, CLI có sẵn trong worker.",
+        example: {
+          label: "Kiểm tra hoặc cài Codex trên máy cá nhân",
+          code: "command -v codex >/dev/null || npm install --global --ignore-scripts --no-fund --no-audit @openai/codex@0.180.0\ncodex --version",
+        },
+        note: "Nếu worker chạy với PATH khác, đặt FACTORY_CODEX_BINARY trỏ tới tệp thực thi khi khởi động dịch vụ.",
+      },
+      {
+        title: "Xác nhận Codex trên worker",
+        body: "Đăng nhập dưới tài khoản chạy worker. Nếu đã đăng nhập, chỉ cần kiểm tra trạng thái bằng dòng thứ hai. Chờ khoảng một phút để worker cập nhật **Model Registry**. Với Compose dùng factory/deploy/stack.sh login trên host.",
+        example: {
+          label: "Đăng nhập Codex trên máy worker",
+          code: "codex login\ncodex login status",
+        },
+        note: "Registry liệt kê những model worker nhìn thấy. Hạn mức tài khoản và khả năng thực thi vẫn phụ thuộc vào nhà cung cấp.",
+      },
+      {
+        title: "Đặt mặc định và ngoại lệ theo repo",
+        body: "Trong **Hồ sơ agent**, quản trị viên chọn **Toàn Factory** để đặt mặc định. Chủ dự án chọn **Dự án** để ghi đè. Bấm **Cấu hình** ở Main Agent hoặc Helper, chọn model, reasoning được hỗ trợ, quyền và runtime, rồi **Lưu hồ sơ**. Để trống trường muốn kế thừa.",
+        note: "Mỗi trường được xét theo thứ tự task → run → vai trò dự án → mọi vai trò dự án → vai trò Factory → mọi vai trò Factory → worker.",
+      },
+      {
+        title: "Dùng hai model trong cùng run",
+        body: "Chọn **Theo vai trò** và để model cùng reasoning của run ở **Kế thừa**. Tạo một task cho Main và một task cho Helper. Mỗi task có clone và session riêng. Main không tự mở agent phụ. Muốn chạy song song, chọn 2 worker khi host và dự án đủ slot. Nếu Helper cần kết quả của Main, đặt phụ thuộc và nghiệm thu Main trước.",
+      },
+      {
+        title: "Chọn vai trò tự động",
+        body: "Trong **Quy tắc định tuyến**, đặt điều kiện loại việc hoặc độ phức tạp. Ví dụ, gán việc Review đơn giản cho Helper. Khi task chọn Tự động, quy tắc khớp đầu tiên ở dự án được ưu tiên, sau đó đến Factory, cuối cùng là Main Agent. Vai trò chọn trực tiếp trên task luôn được ưu tiên.",
+      },
+      {
+        title: "Đặt quyền, giới hạn và model dự phòng",
+        body: "Dùng **Chỉ đọc** để khảo sát trong run nội bộ. Dùng **Đọc và sửa** khi cần tạo thay đổi hoặc PR. Đặt thời gian chờ, token mỗi lượt và số lượt song song của vai trò trong dự án. Chọn model dự phòng hỗ trợ cùng mức reasoning.",
+        note: "Dự phòng chỉ áp dụng trước khi giao nếu model chính bị khóa hoặc vắng trong danh sách còn hạn. Một lượt đã giao giữ nguyên hồ sơ. Nếu gặp lỗi quota khi đang chạy, kiểm tra kết quả trước khi thử lại. Factory không tự phát lại lệnh.",
+      },
+    ],
+  },
+  {
+    id: "runs",
+    title: "Giao việc cho Codex",
+    intro:
+      "Một run gom nhiều task của cùng dự án và giữ các lệnh nghiệm thu tại lúc tạo. Một attempt là một lượt thực thi của một task. Lượt gọi model dùng hạn mức thật.",
+    terms:
+      "task run dispatch start preflight deadline timeout stop pause resume cancel dependency worker",
+    tools: ["tasks", "sessions"],
+    next: "sessions",
+    steps: [
+      {
+        title: "Chuẩn bị kiểm tra cho task sửa mã",
+        body: "Dùng bộ kiểm thử của dự án. Nếu tiếp tục trên repo **Factory demo** sau bài thử đầu tiên, hãy dừng run Baseline. Trong **Cấu hình**, thay lệnh nghiệm thu của dự án demo bằng JSON dưới đây và bấm **Lưu cấu hình** trước khi tạo run mới. Chọn hồ sơ cho phép **Đọc và sửa**.",
+        example: {
+          label: "JSON cho task thêm USAGE.md trên repo mẫu",
+          code: JSON.stringify([
+            [
+              "python3",
+              "-c",
+              "raise SystemExit(0 if open('README.md', encoding='utf-8').read().strip() == 'Factory demo' and 'python3' in open('USAGE.md', encoding='utf-8').read() else 'Kiểm tra README.md và USAGE.md')",
+            ],
+          ]),
+        },
+        note: "Chỉ dùng ví dụ này trên mirror nội bộ của repo mẫu. Lệnh cần USAGE.md ở bản sau khi sửa. CI của PR kiểm tra cả bản gốc nên sẽ thất bại nếu tệp chưa tồn tại.",
+      },
+      {
+        title: "Chọn đúng dự án và runtime",
+        body: "Trong **Giao việc**, bấm **Tạo run**. Chọn **Theo vai trò** để dùng runtime từ hồ sơ, mặc định là Agensh ACP. Hai lựa chọn Agensh ACP và Codex exec cố định cách chạy cho run. Chỉ acceptance checks không gọi model. Để thử trên repo mẫu, chọn **Mirror nội bộ**, 1 worker và thời hạn đủ cho cả agent lẫn kiểm thử.",
+      },
+      {
+        title: "Kiểm tra và bắt đầu",
+        body: "Chọn tên run trong **Project Run**, bấm **Kiểm tra trước khi chạy**, đọc kết quả rồi bấm **Start run** khi run sẵn sàng. Start cũng kiểm tra môi trường. Chờ **Đang chạy**. Run chưa Start có thể nhận task vào hàng đợi.",
+      },
+      {
+        title: "Viết yêu cầu có thể kiểm tra",
+        body: "Chọn **Tạo công việc**. Ghi rõ tệp cần sửa, đầu ra mong đợi, những gì cần giữ nguyên và cách kiểm chứng. Chọn ưu tiên, vai trò, loại việc và độ phức tạp. Nếu thêm phụ thuộc, chỉ giao sau khi task trước đã nghiệm thu.",
+        example: {
+          label: "Yêu cầu mẫu trên repo demo",
+          code: "Thêm USAGE.md với một lệnh dùng python3 đọc dòng đầu của README.md từ thư mục gốc repo. Giữ nguyên README.md và mọi tệp khác.",
+        },
+        note: "Ví dụ tiêu chí nghiệm thu cho task trên là “Chỉ thêm USAGE.md. Lệnh trong tài liệu in ra Factory demo”. JSON mẫu kiểm tra nội dung README và sự xuất hiện của python3 trong USAGE.md. Người duyệt cần xem diff, đọc kỹ lệnh và thử lệnh an toàn trong môi trường tách biệt.",
+      },
+      {
+        title: "Đối chiếu trước khi giao",
+        body: "Chọn **Lưu công việc**. Kiểm tra dòng **Dự kiến** trên task, nhất là model, vai trò và runtime. Bấm **Giao vào run** đúng một lần. Nếu cấu hình vừa thay đổi, làm mới để xem lại. Với repo local, chọn **Tất cả · giao trực tiếp** rồi **Giao Codex** nếu muốn dùng Codex exec ngoài run.",
+      },
+      {
+        title: "Tạm dừng hoặc kết thúc",
+        body: "**Pause run** ngừng cấp việc mới cho run và cho lượt đang chạy thời gian kết thúc. Quá thời gian chờ, worker yêu cầu hủy. **Resume run** tiếp tục khi điều kiện cho phép. Thời hạn run vẫn tính cả lúc tạm dừng. **Stop run** kết thúc run, hãy đợi bàn giao xong rồi mới dừng.",
+        note: "Tạm dừng cấp việc trên đầu trang là thao tác toàn Factory, giữ nguyên các lượt đang chạy. Muốn hủy riêng, mở chi tiết lượt trong Sessions.",
+      },
+    ],
+  },
+  {
+    id: "sessions",
+    title: "Sessions và token",
+    intro:
+      "Dùng Sessions để xem ai đang chạy và vì sao phải chờ. Dùng Token burn để xem mức tiêu thụ đã ghi nhận.",
+    terms:
+      "ngân sách budget reservation slots worker usage cache reasoning token burn giá tiền cost",
+    tools: ["sessions", "usage"],
+    next: "review",
+    steps: [
+      {
+        title: "Đọc đúng phạm vi",
+        body: "Chọn dự án và run trước khi so sánh. Slot là vị trí chạy đồng thời, session là phiên làm việc của agent, turn là một lượt trao đổi trong phiên. Mở **Chi tiết** để xem lệnh, generation, heartbeat, check, model đã giao và model ghi nhận. Kết nối lại giao diện không tạo session mới.",
+      },
+      {
+        title: "Xác định chỗ nghẽn",
+        body: "Kiểm tra hàng đợi và lý do chờ. Số worker của run còn chịu giới hạn toàn máy, dự án và hồ sơ vai trò. Hai run cùng repo chia sẻ giới hạn của cùng vai trò. Khi mất heartbeat, xem thời điểm cập nhật cuối trước khi kết luận một slot trống.",
+      },
+      {
+        title: "Đọc mức tiêu thụ",
+        body: "Trong **Token burn**, chọn khoảng thời gian, dự án, run hoặc attempt cần xem. Tổng ngân sách dùng input cộng output. Cache đã nằm trong input, reasoning có thể nằm trong output. Final evaluation được tính riêng. Không cộng lại các số này.",
+        note: "Thiếu telemetry khác với dùng 0 token. Codex exec có thể trả token nhưng thiếu tên model. Chỉ ước tính chi phí khi có dữ liệu và đơn giá được công bố bằng factory add-price.",
+      },
+      {
+        title: "Đặt ngân sách",
+        body: "Quản trị viên đặt hạn mức toàn Factory ở **Cấu hình**. Chủ dự án đặt giới hạn dự án ở **Token burn**. Khi tạo run, đặt **Soft token cap**, mức giữ chỗ và cách xử lý hết hạn mức. Giới hạn riêng mỗi lượt nằm trong hồ sơ agent. Số 0 bỏ giới hạn ở cấp đó. Các cấp khác vẫn áp dụng.",
+      },
+      {
+        title: "Khi không còn đủ token",
+        body: "So sánh phần đã dùng và phần đang giữ chỗ. Mỗi lần giao có model dùng mức giữ chỗ lớn hơn giữa dự án và run. Có thể chờ lượt khác kết thúc. Nếu run đã pause vì chạm ngưỡng, chủ dự án có thể **Tăng ngân sách run** có lý do rồi **Resume run** sau khi kiểm tra các cấp còn lại.",
+        note: "Ngưỡng token là ngưỡng mềm. Khi dữ liệu đến trễ hoặc trong lúc chờ dừng, tổng thực tế có thể vượt mức đặt.",
+      },
+    ],
+  },
+  {
+    id: "review",
+    title: "Nghiệm thu và PR",
+    intro:
+      "Một agent báo xong chỉ là tín hiệu để bắt đầu review. Kết quả phải qua các kiểm tra và được duyệt đúng commit trước khi tính vào tiến độ.",
+    terms:
+      "review accept done approve reject Gitea Docker CI pull request merge protected owner",
+    tools: ["progress", "git"],
+    next: "git",
+    steps: [
+      {
+        title: "Xem bằng chứng",
+        body: "Trong **Tiến độ**, mở task cần review, hoặc chọn **Xem attempt** ở Giao việc. Đối chiếu tiêu chí với diff, SHA của bản gốc (base) và bản đề xuất (head). Chủ dự án có thể mở log từng check trong **Bằng chứng kiểm thử**. Kiểm tra mã thoát và tệp ngoài phạm vi. Có thể cần kiểm tra thủ công ngay cả khi tất cả lệnh PASS.",
+      },
+      {
+        title: "Duyệt bản nội bộ",
+        body: "Chủ dự án nhập **Lý do nghiệm thu** từ 5 ký tự rồi chọn **Nghiệm thu revision** đúng SHA. Nếu chưa đạt, nhập lý do và chọn **Yêu cầu sửa**. Sửa yêu cầu trước khi giao lượt mới. Bản được chấp nhận nằm trong mirror và task chuyển sang Đã nghiệm thu.",
+      },
+      {
+        title: "Chuẩn bị chế độ PR Gitea",
+        body: "Cần Docker đang chạy, Docker Compose v2, một chủ dự án thứ hai và các image sau trên daemon tương ứng. Với hai daemon, nạp Gitea trên daemon điều khiển và Python trên daemon CI. Các lệnh sau dành cho máy cá nhân dùng chung một daemon.",
+        example: {
+          label: "Nạp image cho PR local",
+          code: "docker pull docker.gitea.com/gitea:1.22.6\ndocker pull python:3.13-slim-bookworm",
+        },
+        note: "CI chạy trên cả base và head trong container Python 3.13 không có mạng, không tải phụ thuộc hay khởi tạo submodule. Dùng lệnh hoạt động được trên cả hai revision.",
+      },
+      {
+        title: "Giao việc cần PR",
+        body: "Tạo run với **PR Gitea** và hồ sơ agent có quyền sửa. Chạy kiểm tra trước, Start, giao một task tạo thay đổi. Với PR, chế độ chỉ kiểm tra dùng cho đồng bộ nguồn qua Git tree. Một lượt chỉ đọc không tạo PR.",
+      },
+      {
+        title: "Duyệt độc lập",
+        body: "Chủ dự án khác người giao việc đăng nhập bằng tài khoản riêng. Kiểm tra base, head, CI và đường dẫn được bảo vệ. Xác nhận các tệp nhạy cảm nếu được yêu cầu, ghi lý do rồi bấm **Duyệt và xếp hàng**. Đợi worker xác minh lại, tích hợp và báo Đã nghiệm thu.",
+        note: "Vai trò agent Reviewer không cấp quyền duyệt cho người dùng. Nếu SHA đã đổi, xem lại bản mới trước khi quyết định. Gitea của run là kho riêng, chưa phải repo nguồn.",
+      },
+    ],
+  },
+  {
+    id: "git",
+    title: "Git và xung đột",
+    intro:
+      "Phân biệt repo nguồn, mirror của Factory và checkout của từng lượt. Việc nghiệm thu cập nhật mirror. Factory không tự push về nguồn.",
+    terms:
+      "git tree export lấy code tải code checkout conflict đồng bộ branch merge sync xung đột sha pr upstream",
+    tools: ["git", "conflicts"],
+    next: "trouble",
+    steps: [
+      {
+        title: "Xem thay đổi theo commit",
+        body: "Trong **Git tree**, chọn nhánh và revision để xem lịch sử, cha của commit, diff và chênh lệch trước sau. Đối chiếu SHA với attempt đã duyệt. Một checkout có thay đổi chưa commit chưa phải kết quả đã tích hợp.",
+      },
+      {
+        title: "Đồng bộ từ nguồn vào Factory",
+        body: "Commit thay đổi ở nhánh nguồn trước. Mở **Git tree → Đồng bộ nguồn**, so sánh SHA nguồn và mirror rồi chọn **Đồng bộ và kiểm tra**. Chọn run Gitea phù hợp khi dự án yêu cầu PR. Mở **Xem lượt đồng bộ**, kiểm tra và nghiệm thu như một lần bàn giao mới.",
+      },
+      {
+        title: "Phân loại xung đột",
+        body: "Trong **Conflicts**, chọn Base và Head, bấm **Kiểm tra hai revision**. Chạm cùng tệp là cảnh báo. Kết quả thử merge theo hai SHA mới xác nhận xung đột Git. Tranh chấp giao việc là vấn đề quyền xử lý task, khác với lỗi merge.",
+      },
+      {
+        title: "Xử lý và kiểm tra lại",
+        body: "Xem tệp liên quan và người phụ trách. Sửa trên nhánh làm việc riêng, đưa commit mới vào quy trình review, chọn lại revision rồi kiểm tra lại. Nếu chưa có SHA mới, đánh dấu đã xem không thay đổi kết quả merge. Không reset hay clean checkout gốc để xử lý cảnh báo.",
+      },
+      {
+        title: "Xuất mã đã nghiệm thu",
+        body: "Chọn dự án để điền ID vào lệnh mẫu. Nếu còn thấy PROJECT_ID, hãy chọn đúng dự án trước khi sao chép. Trên máy local, từ gốc Agensh chạy lệnh export với **đường dẫn chưa tồn tại**. Lệnh xuất nhánh tích hợp của mirror vào một checkout mới. So sánh SHA vừa in với kết quả đã duyệt rồi dùng quy trình Git của nhóm để đưa về upstream.",
+        example: {
+          label: "Xuất nhánh tích hợp",
+          code: cli + " export PROJECT_ID ../delivery-PROJECT_ID",
+        },
+        note: "Với Compose dùng factory/deploy/stack.sh admin export PROJECT_ID /archives/reviewed. Bản xuất không có remote. Export không thay thế sao lưu dữ liệu Factory.",
+      },
+    ],
+  },
+  {
+    id: "admin",
+    title: "Quyền và vận hành",
+    intro:
+      "Các lệnh local chạy từ gốc Agensh với cùng tài khoản hệ điều hành và cùng FACTORY_DATA như dịch vụ. Phân quyền riêng cho từng dự án.",
+    terms:
+      "owner operator viewer tài khoản mật khẩu quyền thành viên admin config backup restore migrate compose docker",
+    next: "trouble",
+    steps: [
+      {
+        title: "Thêm người dùng",
+        body: "Quản trị viên tạo tài khoản, sau đó chủ dự án mở **Chi tiết dự án → Thành viên** để cấp quyền cho tên đó. Ví dụ dưới đây tạo tài khoản reviewer và hỏi mật khẩu trong terminal. Tên tài khoản không quyết định quyền.",
+        example: {
+          label: "Thêm tài khoản local",
+          code: cli + " add-user reviewer",
+        },
+      },
+      {
+        title: "Cấp đúng quyền",
+        body: "**Chỉ xem** đọc dữ liệu được phép. **Điều phối** có thể tạo task, chạy agent và tiêu ngân sách. **Chủ dự án** quản lý thành viên, lệnh kiểm tra, hồ sơ dự án và nghiệm thu. Chỉ cấp quyền chủ dự án cho người tin cậy. Tài khoản khởi tạo còn quản trị toàn Factory.",
+      },
+      {
+        title: "Đặt lại mật khẩu",
+        body: "Nếu quên mật khẩu, liên hệ quản trị viên host. Chủ hệ thống dùng factory reset-password USERNAME với đúng tên tài khoản. Lệnh thu hồi phiên cũ. Dừng cả API và worker trước khi đặt lại mật khẩu tài khoản khởi tạo, sau đó chạy lại dịch vụ. Không dùng init để đổi mật khẩu.",
+      },
+      {
+        title: "Cấu hình trên host",
+        body: "FACTORY_DATA mặc định là out/factory, chứa dữ liệu và log riêng. Mặc định dùng SQLite. FACTORY_DATABASE_URL chọn DB khác. FACTORY_MAX_WORKERS mặc định 2 slot, FACTORY_TASK_TIMEOUT mặc định 300 giây. FACTORY_CODEX_BINARY chọn CLI. Đặt FACTORY_AGENSH_ROOT tới gốc Agensh khi cài bằng wheel.",
+        note: "Giữ bí mật ở máy chủ. Chỉ phục vụ giao diện cho nhóm tin cậy. Khi chạy qua HTTPS đặt FACTORY_SECURE_COOKIE=1. Xem factory/README.md để tra tất cả biến.",
+      },
+      {
+        title: "Sao lưu trước khi nâng cấp",
+        body: "Chờ xử lý xong các lượt và lệnh bàn giao, dừng cả API và worker. Dùng đúng phiên bản đang chạy để sao lưu vào một thư mục mới bên ngoài dữ liệu và Git. Kiểm tra bản sao trước khi đổi phiên bản và migrate.",
+        example: {
+          label: "Sao lưu local khi đã dừng",
+          code:
+            'archive="$HOME/factory-backup-$(date +%Y%m%d-%H%M%S)"\n' +
+            cli +
+            ' backup "$archive" &&\n  ' +
+            cli +
+            ' verify-backup "$archive"',
+        },
+        note: "Bảo vệ archive vì có lịch sử Git và dữ liệu dự án. Khôi phục trên thư mục mới với cùng schema. Sau restore, đối soát máy cũ và các lượt chưa xác nhận theo docs/factory-backup.md trước khi mở lại quyền ghi.",
+      },
+      {
+        title: "Triển khai cho nhóm bằng Compose",
+        body: "Dùng máy Linux riêng có Docker và Compose v2. Cấu hình thư mục mới ngoài Git, cổng và tài khoản vận hành theo docs/factory-operations.md. Hai daemon lồng nhau cần quyền đặc biệt. Chỉ chạy stack.sh init cho lần cài mới. Trên máy đã cài, dùng cùng cấu hình môi trường và kiểm tra dịch vụ như sau.",
+        example: {
+          label: "Kiểm tra Compose đã cài",
+          code: "factory/deploy/stack.sh status\nfactory/deploy/stack.sh compose exec worker codex login status",
+        },
+      },
+    ],
+  },
+  {
+    id: "trouble",
+    title: "Xử lý sự cố",
+    intro:
+      "Bắt đầu từ đúng dự án, run và attempt. Đọc thông báo gần nhất trước khi gửi lại lệnh để tránh chạy trùng hoặc tiêu thêm token.",
+    terms:
+      "lỗi treo stuck failed preflight error pause queued worker offline không chạy mất kết nối 409 conflict timeout unknown retry",
+    tools: ["sessions", "progress"],
+    next: "start",
+    steps: [
+      {
+        title: "Không thấy dự án hoặc nút bị khóa",
+        body: "Kiểm tra tài khoản và dự án đang chọn. Nhờ chủ dự án kiểm tra quyền trong Chi tiết dự án. Nếu hệ thống vừa restore và ở chế độ chỉ đọc, cần đối soát trên host trước khi ghi. Nếu phiên hết hạn, đăng nhập lại rồi mở đúng dự án.",
+      },
+      {
+        title: "Worker ngoại tuyến hoặc chưa có model",
+        body: "Kiểm tra dịch vụ worker và /readyz của API. Xác nhận worker và API dùng cùng phiên bản, DB, FACTORY_DATA và thư mục nguồn. Nếu worker chưa chạy riêng, khởi động đúng một tiến trình. Kiểm tra codex login status trên máy worker, đường dẫn CLI và sandbox. Đợi lần kiểm tra kế tiếp rồi mở lại Model Registry.",
+      },
+      {
+        title: "Task nằm trong hàng đợi",
+        body: "Trong **Sessions**, xem lý do chờ. Kiểm tra run đã Start chưa, Factory có tạm dừng không, worker còn slot không và giới hạn nào đang chặn. Xem cả phần token giữ chỗ. Với task phụ thuộc, cần nghiệm thu task trước. Không bấm giao nhiều lần.",
+      },
+      {
+        title: "Kiểm tra trước khi chạy bị lỗi",
+        body: "Đọc chi tiết trong thanh Project Run. Kiểm tra nhánh có commit, repo còn truy cập được, có ít nhất một lệnh nghiệm thu và chương trình nằm trong PATH của worker. Với PR hãy kiểm tra Docker, Compose và image. Sửa môi trường rồi thử khởi động lại. Tạo run mới nếu phải đổi runtime hoặc lệnh.",
+      },
+      {
+        title: "Check thất bại hoặc quá thời gian",
+        body: "Mở **Xem attempt** để đọc mã thoát, log và revision. So sánh môi trường clone mới với máy phát triển. Xem lại phụ thuộc, thư mục làm việc, quyền đọc ghi, timeout và thời hạn run. Sửa nguyên nhân rồi dùng **Thử lại trong lượt mới** nếu có. Với đồng bộ nguồn, tạo yêu cầu mới từ Git tree.",
+      },
+      {
+        title: "Cấu hình cũ, lỗi 409 hoặc model không khả dụng",
+        body: "Làm mới, đọc lại phiên bản và trạng thái hiện tại. Nếu thao tác trước đã thành công, không gửi lại. Đối chiếu model và reasoning ở task, run và hồ sơ. Khi quota cạn, kiểm tra lượt cũ rồi đổi cấu hình hoặc chờ hạn mức trước khi chủ động thử lại.",
+      },
+      {
+        title: "Attempt ở trạng thái Chưa rõ",
+        body: "Sau gián đoạn, Factory có thể giữ slot và chặn dự án để tránh chạy trùng. Không tự giao lại. Quản trị viên cần đối chiếu tiến trình, Git, CI và PR. Chỉ dùng lệnh recover sau khi xác nhận tiến trình cũ đã dừng. Xem docs/factory-recovery.md trên host, dùng stack.sh recover nếu chạy Compose.",
+      },
+      {
+        title: "Đã nghiệm thu nhưng repo nguồn chưa đổi",
+        body: "Kết quả ở mirror riêng. Xem SHA đã duyệt trong Git tree và dùng hướng dẫn xuất mã ở mục Git và xung đột. Đồng bộ nguồn là chiều từ nguồn vào Factory.",
+      },
+    ],
+  },
+];

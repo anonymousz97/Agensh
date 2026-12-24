@@ -8,6 +8,7 @@ mã đã duyệt về repository nguồn.
 | Nhu cầu | Điểm bắt đầu |
 | --- | --- |
 | Thử trên máy cá nhân | [Chạy cục bộ](#chạy-cục-bộ) với SQLite và một worker |
+| Làm theo từng bước trong giao diện | [Help trên máy cá nhân](http://127.0.0.1:8787/#/help) sau khi khởi động |
 | Chọn model cho Main, Helper và từng repo | [Agents & Models](../docs/factory-agents.md) |
 | Vận hành nhóm | [Compose, MySQL, phân quyền và nâng cấp](../docs/factory-operations.md) |
 | Xem quy tắc nghiệm thu | [PR, CI và review độc lập](../docs/factory-delivery.md) |
@@ -28,7 +29,13 @@ bash factory/dev.sh
 
 Lần đầu, đặt mật khẩu theo yêu cầu trên terminal. Mở
 [Factory trên localhost](http://127.0.0.1:8787) và đăng nhập bằng
-`operator`. Nếu muốn chạy tách API và worker, dùng các lệnh sau thay cho
+`operator`. Mở **Help → Chạy task đầu tiên** để tạo repo mẫu, sao chép
+lệnh kiểm tra, chạy baseline và duyệt kết quả mà không gọi model. Có thể
+mở Help khi chưa có dự án. Gõ từ khóa có dấu hoặc không dấu để tìm bước
+cần xem. Muốn thử Codex, tiếp tục với **Agent và model** rồi **Giao việc
+cho Codex**. Lượt chạy này sử dụng hạn mức của tài khoản Codex.
+
+Nếu muốn chạy tách API và worker, dùng các lệnh sau thay cho
 `dev.sh`. Chạy `init` đúng một lần trên thư mục mới. Dừng cả hai tiến trình
 trước khi migrate một bản cài cũ.
 

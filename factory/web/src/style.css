@@ -1052,10 +1052,18 @@ pre {
   font-size: 12px;
   color: var(--muted);
 }
-.login-card > small {
-  font-size: 10px;
-  display: block;
-  margin-top: 23px;
+.login-help {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 20px;
+}
+.login-help summary {
+  color: var(--green);
+  font-weight: 600;
+  cursor: pointer;
+}
+.login-help p {
+  margin: 12px 0 0;
 }
 .login-footer {
   color: #78907d;
@@ -1264,6 +1272,7 @@ dialog::backdrop {
 }
 @media (max-width: 900px) {
   .sidebar {
+    overflow-y: auto;
     width: 75px;
     padding: 24px 10px;
   }
@@ -1351,6 +1360,7 @@ dialog::backdrop {
     position: sticky;
     top: 0;
     width: 100%;
+    overflow: visible;
     height: 57px;
     padding: 0;
     z-index: 10;
@@ -1376,6 +1386,7 @@ dialog::backdrop {
     right: 4px;
   }
   .sidebar nav {
+    min-width: 0;
     display: flex;
     gap: 2px;
     flex: 1;
@@ -1383,7 +1394,9 @@ dialog::backdrop {
     padding-right: 6px;
   }
   .sidebar nav a {
-    padding: 10px 8px;
+    flex: 1;
+    padding: 10px 0;
+    min-width: 24px;
   }
   .sidebar nav svg {
     width: 17px;

@@ -162,6 +162,12 @@ export function Icon({ name }: { name: string }) {
         <path d="M12 7V3m-2 0h4M9 12v2m6-2v2m-5 3h4M2 12v3m20-3v3" />
       </>
     ),
+    help: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9 9a3 3 0 1 1 4.4 2.65c-1.1.6-1.4 1-1.4 2.35M12 17h.01" />
+      </>
+    ),
     conflicts: (
       <>
         <path d="m12 3 10 18H2L12 3zm0 6v5m0 3v1" />
