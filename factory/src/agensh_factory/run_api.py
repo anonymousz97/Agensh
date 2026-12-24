@@ -6,8 +6,10 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
+from .agents import Effort, ModelId, Runtime
 from .budget import Action, Mode, allocation, forecast, validate
 from .domain import Rejected, audit, get_project
+from .model_registry import validate_choices
 from .models import Run, RunCommand, present
 from .runs import request_action, scoped_run, used_tokens
 
@@ -15,7 +17,7 @@ from .runs import request_action, scoped_run, used_tokens
 class RunInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=120)
-    runtime: Literal["checks", "codex", "agensh"] = "agensh"
+    runtime: Runtime = "agensh"
     harness: Literal["codex"] = "codex"
     delivery: Literal["local", "gitea"] = "local"
     grace_seconds: int = Field(default=60, ge=0, le=3600)
@@ -26,9 +28,10 @@ class RunInput(BaseModel):
     budget_mode: Mode = "soft"
     reservation_tokens: int = Field(default=0, ge=0, le=2_000_000_000)
     on_exhaustion: Action = "pause"
-    model: str | None = Field(default=None, max_length=120)
+    model: ModelId | None = None
+    effort: Effort | None = None
 
-    @field_validator("name", "model")
+    @field_validator("name")
     @classmethod
     def single_line(cls, value):
         if value is not None and (not value.strip() or any(c in value for c in "\r\n\0")):
@@ -58,12 +61,15 @@ def register_run_routes(app, DB, USER, settings):
     @router.post("", status_code=201)
     def create_run(project_id: str, payload: RunInput, db=DB, user=USER):
         project = get_project(db, project_id)
+        if payload.runtime == "checks" and (payload.model or payload.effort):
+            raise Rejected("Checks-only runs do not use models")
         if project.require_pr and payload.delivery != "gitea":
             raise Rejected("Project policy requires a Gitea PR run")
         if payload.workers > settings.max_workers:
             raise Rejected("Run workers exceed configured host capacity")
         if not project.checks:
             raise Rejected("Configure acceptance commands before creating a run")
+        validate_choices(db, payload)
         amount = forecast(allocation(db, project_id), payload, payload.runtime)
         validate(payload.budget_mode, payload.token_limit, max(amount, payload.reservation_tokens))
         row = Run(

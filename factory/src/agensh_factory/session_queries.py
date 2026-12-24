@@ -5,6 +5,7 @@ import time
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
+from .agents import requested_runtime
 from .capacity import fresh, session_observed
 from .domain import Rejected, audit, enqueue
 from .leases import retry_version
@@ -85,7 +86,9 @@ def register_sessions(app, DB, USER):
         )
         if not previous and retry_version(db, row) != payload.version:
             raise Rejected("Retry requires the latest failed or cancelled work on an active run")
-        created = enqueue(db, project_id, row.task_id, payload.version, row.runtime, key, user, row.run_id)
+        created = enqueue(
+            db, project_id, row.task_id, payload.version, requested_runtime(row), key, user, row.run_id
+        )
         if not previous:
             audit(
                 db,

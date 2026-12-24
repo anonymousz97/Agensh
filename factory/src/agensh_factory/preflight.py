@@ -136,7 +136,7 @@ def harness(settings, runtime):
     output([binary, "login", "status"], "Run codex login as the worker account before starting this run")
     linux_sandbox(settings, binary)
     paths = ["tasks/software_factory/assignment.py"]
-    if runtime == "agensh":
+    if runtime in ("agensh", "auto"):
         paths.extend(["skills/infra/acp.py", "core/agent/codex/acp.py", "core/agent/acp_events.py"])
     if not all((settings.agensh_root / path).is_file() for path in paths):
         raise Rejected("Agensh source not found. Configure FACTORY_AGENSH_ROOT")
@@ -170,7 +170,7 @@ def probe(settings, project, run):
     result = dict(
         ok=True,
         runtime=run.runtime,
-        transport="agensh-acp-stdio" if run.runtime == "agensh" else "local",
+        transport={"agensh": "agensh-acp-stdio", "auto": "per-role"}.get(run.runtime, "local"),
         checks=len(run.checks),
         source_sha=source,
         mirror_sha=mirror,

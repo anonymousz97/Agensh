@@ -8,7 +8,8 @@ from fastapi import APIRouter, HTTPException, Query
 from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import and_, func, or_, select
 
-from .domain import get_project, get_task
+from .agents import preview, routing_context
+from .domain import Rejected, get_project, get_task
 from .models import Attempt, Event, Run, Task, Usage, present
 from .runs import scoped_run
 
@@ -151,14 +152,27 @@ def register_history_routes(app, DB, USER, settings):
         status: str | None = Query(default=None, min_length=1, max_length=20),
         search: str | None = Query(default=None, min_length=1, max_length=200),
         with_delivery: bool = False,
+        with_agent: bool = False,
+        agent_run_id: str | None = Query(default=None, min_length=1, max_length=32),
         limit: Limit = 50,
         cursor: Cursor = None,
         db=DB,
         user=USER,
     ):
-        return page(
+        result = page(
             db, Task, project_id, limit, cursor, status=status, search=search, with_delivery=with_delivery
         )
+        if with_agent:
+            run = scoped_run(db, project_id, agent_run_id) if agent_run_id else None
+            if not run or run.runtime != "checks":
+                context = routing_context(db, project_id)
+                for item in result["items"]:
+                    if item["status"] in ("backlog", "ready", "failed", "cancelled"):
+                        try:
+                            item["assignment"] = preview(context, item["agent"], run)
+                        except Rejected as error:
+                            item["assignment"] = {"error": str(error)}
+        return result
 
     @router.get("/runs/page")
     def paginated_runs(project_id: str, limit: Limit = 50, cursor: Cursor = None, db=DB, user=USER):

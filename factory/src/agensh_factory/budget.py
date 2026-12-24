@@ -169,6 +169,18 @@ def request_stop(db, row, reason):
 
 
 def interrupt_if_exhausted(db, row, run):
+    limit = (row.agent_profile or {}).get("token_limit")
+    if limit and not row.cancel_requested:
+        used = db.scalar(
+            select(func.sum(Usage.input_tokens + Usage.output_tokens)).where(
+                Usage.attempt_id == row.id,
+                Usage.project_id == row.project_id,
+                Usage.final_evaluation.is_(False),
+            )
+        )
+        if used is not None and used >= limit:
+            request_stop(db, row, "agent_tokens")
+            return
     policy = allocation(db, row.project_id)
     if policy.on_exhaustion != "stop" and (not run or run.on_exhaustion != "stop"):
         return

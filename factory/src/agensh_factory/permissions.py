@@ -14,6 +14,8 @@ from .models import Account, Membership, Project, serialize
 GLOBAL_READ = {"me", "system", "projects"}
 PROJECT_READ = {
     "project_detail",
+    "project_agents",
+    "preview_agent",
     "tasks",
     "attempts",
     "attempt_detail",

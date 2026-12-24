@@ -37,4 +37,43 @@ def instructions(settings, attempt, task):
     fields = identity(attempt)
     validate(fields)
     policy = load_core(settings.agensh_root, "factory_assignment", "tasks/software_factory/assignment.py")
-    return policy.render_assignment(fields, task.title, task.description, task.criteria)
+    prompt = policy.render_assignment(fields, task.title, task.description, task.criteria)
+    if getattr(attempt, "agent_profile", None):
+        prompt += "\n" + policy.render_profile(attempt.agent_role, attempt.agent_profile)
+    return prompt
+
+
+def options(row, run):
+    """Old queued attempts predate the profile snapshot and use their run settings."""
+    profile = row.agent_profile or {}
+    return {
+        "model": profile.get("model", run.model if run else None),
+        "effort": profile.get("effort", run.effort if run else None),
+        "permissions": profile.get("permissions", "workspace-write"),
+        "timeout": profile.get("timeout") or (run.timeout if run else None),
+    }
+
+
+def direct_command(settings, run, row, prompt):
+    config = options(row, run)
+    args = [
+        settings.codex_binary,
+        "exec",
+        "--json",
+        "--sandbox",
+        config["permissions"],
+        "--no-subagents",
+        "--ignore-user-config",
+        "--ephemeral",
+    ]
+    for key in ("model", "effort"):
+        if config[key]:
+            args.extend(["--" + key, config[key]])
+    return [*args, "--", prompt]
+
+
+def verify_read_only(path, base):
+    from .gitops import git, resolve
+
+    if resolve(path, "HEAD") != base or git(path, "status", "--porcelain", "--untracked-files=all"):
+        raise ValueError("A read-only assignment changed the checkout. Delivery refused")

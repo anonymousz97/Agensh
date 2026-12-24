@@ -41,6 +41,8 @@ def policy(settings, run, project, report):
             "reservation_tokens",
         )
     }
+    if run.effort:
+        snapshot["effort"] = run.effort
     snapshot.update(
         run_id=run.id, base_branch=project.base_branch, harness_version=report.get("harness_version")
     )

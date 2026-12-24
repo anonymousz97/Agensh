@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .agents import Runtime, TaskAgent
 from .gitops import safe_check
 
 
@@ -36,6 +37,7 @@ class TaskInput(BaseModel):
     description: str = Field(default="", max_length=20000)
     criteria: str = Field(min_length=1, max_length=10000)
     priority: Literal["low", "normal", "high", "urgent"] = "normal"
+    agent: TaskAgent | None = None
     dependencies: list[str] = Field(default_factory=list, max_length=100)
 
     @field_validator("title", "criteria")
@@ -52,7 +54,8 @@ class TaskEdit(TaskInput):
 
 class Dispatch(BaseModel):
     version: int = Field(ge=1)
-    runtime: Literal["checks", "codex", "agensh"]
+    runtime: Runtime
+    agent_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     run_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     idempotency_key: str = Field(min_length=8, max_length=100)
 

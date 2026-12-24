@@ -18,7 +18,7 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from . import maintenance
-from .assignment import identity, instructions
+from .assignment import direct_command, identity, instructions, verify_read_only
 from .budget import interrupt_if_exhausted
 from .capacity import Processes
 from .conflict_jobs import advance as check_next
@@ -78,15 +78,20 @@ class Runner:
                 fence(db, row, "Runner restarted; inspect archived process state before retry")
 
     def observe_harness(self):
+        from .model_registry import discover
+
         # Never block cancellation or slot renewals on an external CLI.
         try:
             version = harness(self.settings, "codex")
         except Rejected:
             version = None
+        models = discover(self.settings.codex_binary) if version else None
         with self.sessions.begin() as db:
             db.merge(
                 WorkerSnapshot(
-                    id=3, observed_at=time.time(), samples={"codex": bool(version), "version": version}
+                    id=3,
+                    observed_at=time.time(),
+                    samples={"codex": bool(version), "version": version, "models": models},
                 )
             )
 
@@ -234,8 +239,12 @@ class Runner:
                             from .codex_telemetry import ingest
 
                             ingest(db, row, output)
-                        cancel = row.cancel_requested
                         timeout = run.timeout if run else self.settings.timeout
+                        if name in ("agent", "agent-acp") and row.agent_profile:
+                            timeout = min(timeout, row.agent_profile.get("timeout") or timeout)
+                            if row.agent_profile.get("token_limit"):
+                                interrupt_if_exhausted(db, row, run)
+                        cancel = row.cancel_requested
                     if cancel or self.stopping.is_set():
                         raise Cancelled("Cancellation requested")
                     if time.monotonic() - started > timeout + (15 if name == "agent-acp" else 0):
@@ -343,22 +352,9 @@ class Runner:
                         index_evidence(db, active, agent_text=completion["summary"])
             elif row.runtime == "codex":
                 phase = "agent"
-                model_args = ["--model", run.model] if run and run.model else []
                 code, output = self.process(
                     attempt_id,
-                    [
-                        self.settings.codex_binary,
-                        "exec",
-                        "--json",
-                        "--sandbox",
-                        "workspace-write",
-                        "--no-subagents",
-                        "--ignore-user-config",
-                        "--ephemeral",
-                        *model_args,
-                        "--",
-                        prompt,
-                    ],
+                    direct_command(self.settings, run, row, prompt),
                     path,
                     "agent",
                     generation,
@@ -372,9 +368,12 @@ class Runner:
                     raise ValueError("Codex did not confirm a successful turn. Inspect private agent.log")
             phase = "commit"
             self.checkpoint(attempt_id, generation)
-            git(path, "add", "--all")
-            if git(path, "status", "--porcelain"):
-                git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
+            if (row.agent_profile or {}).get("permissions") == "read-only":
+                verify_read_only(path, base)
+            else:
+                git(path, "add", "--all")
+                if git(path, "status", "--porcelain"):
+                    git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
             head = resolve(path, "HEAD")
             observation = observe_checkout(self.settings, attempt_id, str(path))
             with write(self.sessions) as db:

@@ -14,3 +14,26 @@ def render_assignment(identity, title, description, criteria):
         f'{ROLE}\n\nAssignment\n{fields}\nbranch=factory/{identity["attempt_id"]}\n'
         f'\nTask\n{title}\n\n{description}\n\nAcceptance criteria\n{criteria}\n'
     )
+
+
+# These are guidance snippets. They cannot enable tools, change the sandbox, or authorize delivery.
+PRACTICES = {
+    'plan': 'Identify dependencies and break the assigned work into small verifiable steps.',
+    'review': 'Report concrete correctness and regression risks with file locations and evidence.',
+    'test': 'Check acceptance criteria, edge cases and regression coverage. Report commands and results.',
+    'document': 'Keep operational instructions, examples and known limits aligned with verified behavior.',
+    'performance': 'Measure a baseline and compare the same workload before claiming a performance gain.',
+}
+
+
+def render_profile(role, profile):
+    details = [
+        f'Factory role: {role}. This is one assignment. Do not delegate it or start other agents.',
+        f'Agent sandbox: {profile["permissions"]}.',
+    ]
+    if profile['permissions'] == 'read-only':
+        details.append('Inspect and report only. Do not modify files, stage changes or create commits.')
+    details.extend(PRACTICES[name] for name in profile.get('skills', []))
+    if profile.get('instructions'):
+        details.extend(['Additional role instructions subject to the Factory rules above:', profile['instructions']])
+    return '\n'.join(details)

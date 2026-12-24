@@ -38,6 +38,7 @@ from .gitops import (
     mirror_path,
     safe_check,
 )
+from .model_registry import validate_choices
 from .models import Attempt, Delivery, Event, Membership, Project, Run, Task, present
 from .permissions import authorize, project_view, register_permissions, visible_projects
 from .schemas import (
@@ -122,6 +123,7 @@ def create_app(settings: Settings | None = None):
         return user
 
     USER = Depends(authenticated)
+    from .agent_api import register_agents
     from .budget_api import register_budget_routes
     from .capacity import register_capacity
     from .conflict_api import register_conflicts
@@ -133,6 +135,7 @@ def create_app(settings: Settings | None = None):
     from .session_queries import register_sessions
     from .source_sync import register_source_routes
 
+    register_agents(app, DB, USER, settings)
     register_budget_routes(app, DB, USER, settings)
     register_capacity(app, DB, USER, settings)
     register_sessions(app, DB, USER)
@@ -271,6 +274,7 @@ def create_app(settings: Settings | None = None):
     @app.post("/api/projects/{project_id}/tasks", status_code=201)
     def add_task(project_id: str, payload: TaskInput, db=DB, user=USER):
         get_project(db, project_id)
+        validate_choices(db, payload.agent)
         values = payload.model_dump()
         values["dependencies"] = dependencies(db, project_id, payload.dependencies)
         task = Task(project_id=project_id, **values)
@@ -281,7 +285,11 @@ def create_app(settings: Settings | None = None):
 
     @app.put("/api/projects/{project_id}/tasks/{task_id}")
     def update_task(project_id: str, task_id: str, payload: TaskEdit, db=DB, user=USER):
-        edit_task(db, project_id, task_id, payload.version, payload.model_dump(exclude={"version"}), user)
+        validate_choices(db, payload.agent)
+        values = payload.model_dump(exclude={"version"})
+        if "agent" not in payload.model_fields_set:
+            values.pop("agent")
+        edit_task(db, project_id, task_id, payload.version, values, user)
         db.expire_all()
         return present(db, get_task(db, project_id, task_id))
 
@@ -298,6 +306,7 @@ def create_app(settings: Settings | None = None):
                 payload.idempotency_key,
                 user,
                 payload.run_id,
+                payload.agent_revision,
             )
         except ClaimCollision as error:
             return claims.reject(db, error.attempt, payload, user)

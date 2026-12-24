@@ -35,9 +35,16 @@ def adapter(root, config):
             self.model = result.get("model") or "unknown"
             self.reroutes.clear()
 
+        def turn_options(self, parameters):
+            if config.get("effort"):
+                return {**parameters, "effort": config["effort"]}
+            return parameters
+
         def create_process(self):
             class ObservedProcess(core.CodexProcess):
                 def request(process, method, parameters, timeout=60):
+                    if method == "turn/start":
+                        parameters = self.turn_options(parameters)
                     response = super().request(method, parameters, timeout)
                     if method in ("thread/start", "thread/resume"):
                         self.observe_thread(response)
@@ -58,7 +65,12 @@ def adapter(root, config):
             )
 
         def session_options(self, cwd):
-            options = {"cwd": cwd, "approvalPolicy": "never", "sandbox": "workspace-write", "ephemeral": True}
+            options = {
+                "cwd": cwd,
+                "approvalPolicy": "never",
+                "sandbox": config.get("permissions", "workspace-write"),
+                "ephemeral": True,
+            }
             if config.get("model"):
                 options["model"] = config["model"]
             return options

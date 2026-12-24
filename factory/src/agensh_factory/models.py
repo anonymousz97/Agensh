@@ -68,6 +68,17 @@ class Allocation(Base):
     version: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class AgentPolicy(Base):
+    __tablename__ = "agent_policies"
+    scope: Mapped[str] = mapped_column(String(32), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    actor: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+    profiles: Mapped[dict] = mapped_column(JSON)
+    rules: Mapped[list] = mapped_column(JSON)
+    disabled_models: Mapped[list] = mapped_column(JSON)
+
+
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (
@@ -77,6 +88,7 @@ class Task(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
     title: Mapped[str] = mapped_column(String(200))
+    agent: Mapped[dict | None] = mapped_column(JSON)
     description: Mapped[str] = mapped_column(Text, default="")
     criteria: Mapped[str] = mapped_column(Text)
     priority: Mapped[str] = mapped_column(String(12), default="normal")
@@ -101,6 +113,7 @@ class Run(Base):
     runtime: Mapped[str] = mapped_column(String(16))
     harness: Mapped[str] = mapped_column(String(16), default="codex")
     model: Mapped[str | None] = mapped_column(String(120))
+    effort: Mapped[str | None] = mapped_column(String(32))
     workers: Mapped[int] = mapped_column(Integer, default=1)
     timeout: Mapped[int] = mapped_column(Integer, default=300)
     duration: Mapped[int] = mapped_column(Integer, default=3600)
@@ -157,6 +170,8 @@ class Attempt(Base):
     run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.id"), index=True)
     idempotency_key: Mapped[str] = mapped_column(String(100))
     requested_by: Mapped[str | None] = mapped_column(String(120))
+    agent_role: Mapped[str | None] = mapped_column(String(32))
+    agent_profile: Mapped[dict | None] = mapped_column(JSON)
     request_version: Mapped[int | None] = mapped_column(Integer)
     reservation_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
     slot: Mapped[int | None] = mapped_column(Integer)
@@ -402,6 +417,8 @@ def present(db, row):
         result.pop("prepare_token")
         result.pop("prepare_until")
     if isinstance(row, Attempt):
+        if row.agent_profile:
+            result["agent_profile"] = {k: v for k, v in row.agent_profile.items() if k != "instructions"}
         result.update(workspace=None, telemetry_identity=None)
         # Only the scoped evidence route can disclose check log content.
         result["checks"] = [{**c, "output": ""} for c in row.checks]

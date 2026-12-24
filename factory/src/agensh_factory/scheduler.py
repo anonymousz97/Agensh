@@ -28,7 +28,7 @@ def candidates(db):
             priority.label("priority"),
             func.row_number()
             .over(
-                partition_by=(Attempt.project_id, Attempt.run_id, Attempt.runtime),
+                partition_by=(Attempt.project_id, Attempt.run_id, Attempt.runtime, Attempt.agent_role),
                 order_by=(priority, Attempt.created_at, Attempt.id),
             )
             .label("position"),
@@ -55,15 +55,17 @@ class Admission:
         self.slot = free_slot(db, capacity)
         self.projects = Counter()
         self.runs = Counter()
+        self.roles = Counter()
         self.fenced = set()
         self.unknown_slot = False
-        for pid, rid, state, slot in db.execute(
-            select(Attempt.project_id, Attempt.run_id, Attempt.status, Attempt.slot).where(
-                Attempt.status.in_(["running", "unknown"])
-            )
+        for pid, rid, state, slot, role in db.execute(
+            select(
+                Attempt.project_id, Attempt.run_id, Attempt.status, Attempt.slot, Attempt.agent_role
+            ).where(Attempt.status.in_(["running", "unknown"]))
         ):
             self.projects[pid] += 1
             self.runs[rid] += 1
+            self.roles[pid, role] += 1
             if state == "unknown":
                 self.fenced.add(pid)
             if slot is None or not 1 <= slot <= capacity:
@@ -91,6 +93,9 @@ class Admission:
             return "run_inactive"
         if run and self.runs[run.id] >= run.workers:
             return "run_capacity"
+        limit = (row.agent_profile or {}).get("max_concurrency")
+        if limit and self.roles[row.project_id, row.agent_role] >= limit:
+            return "role_capacity"
         amount = forecast(policy, run, row.runtime)
         level = self.budgets.blocked(policy, run, amount)
         return level + "_budget" if level else None

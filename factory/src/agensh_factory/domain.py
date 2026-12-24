@@ -53,22 +53,24 @@ def dependencies(db, project_id, values, task_id=None):
 
 
 def worker_harness(db):
-    now = time.time()
     heartbeat = control(db).runner_heartbeat
     snapshot = db.get(WorkerSnapshot, 3)
+    now = time.time()
     online = heartbeat is not None and 0 <= now - heartbeat < 15
     if not online or not snapshot or not 0 <= now - snapshot.observed_at < 90:
         return online, None, None
     return online, snapshot.samples.get("codex"), snapshot.samples.get("version")
 
 
-def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
+def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None, agent_revision=None):
+    from .agents import requested_runtime, resolve_agent, routing_context
+
     # Lock the project to serialize assignment/dependency changes on MySQL.
     db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
     task = get_task(db, project_id, task_id)
     previous = db.scalar(select(Attempt).where(Attempt.task_id == task_id, Attempt.idempotency_key == key))
     if previous:
-        if previous.runtime != runtime or previous.run_id != run_id:
+        if requested_runtime(previous) != runtime or previous.run_id != run_id:
             raise Rejected("Idempotency key already used for a different runtime")
         if previous.request_version not in (None, version) or previous.requested_by not in (None, actor):
             raise Rejected("Idempotency key already used by another actor or task revision")
@@ -113,6 +115,12 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
 
     from .budget import Budgets, allocation
 
+    context = routing_context(db, project_id) if runtime not in ("sync", "checks") else None
+    role, profile = resolve_agent(context, task.agent, run, runtime)
+    if agent_revision and (not profile or profile["revision"] != agent_revision):
+        raise Rejected("Agent assignment changed. Refresh the task before dispatch")
+    if profile:
+        runtime = profile["runtime"]
     Budgets(db).ensure_open(allocation(db, project_id), run, runtime)
     if not project.checks:
         raise Rejected("Configure acceptance commands before dispatch")
@@ -132,6 +140,8 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
         run_id=run_id,
         task_id=task_id,
         runtime=runtime,
+        agent_role=role,
+        agent_profile=profile,
         idempotency_key=key,
         requested_by=actor,
         request_version=version,
@@ -146,6 +156,8 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None):
         {
             "task_id": task_id,
             "runtime": runtime,
+            "agent_role": role,
+            "model": profile.get("model") if profile else None,
             "run_id": run_id,
             "version": version,
             "command_id": attempt.id,

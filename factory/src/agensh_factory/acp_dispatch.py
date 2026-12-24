@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .assignment import identity, validate
+from .assignment import identity, options, validate
 from .execution import Unconfirmed
 
 
@@ -29,8 +29,7 @@ def command(settings, run, attempt, prompt):
         raise ValueError("Harness version changed since run preflight; create a new run")
     value = {
         **identity(attempt),
-        "timeout": run.timeout,
-        "model": run.model,
+        **options(attempt, run),
         "version": version.group(),
         "agensh_root": str(settings.agensh_root),
         "codex_binary": binary,
