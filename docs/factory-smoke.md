@@ -12,10 +12,12 @@ FACTORY_LIVE_CODEX=1 uv run --project factory --locked pytest \
   -c factory/pyproject.toml factory/tests/test_live_factory.py -q -s
 ```
 
-Để chạy thêm bàn giao Gitea và phục hồi sau SIGKILL, dùng
-`make -C factory live`. Lệnh này chạy năm ca với bảy lượt Codex thật,
-bao gồm ba lượt trong cùng bài thử PR. Cần Docker và hai image trong
-[hướng dẫn kiểm tra](../factory/README.md#kiểm-tra).
+Để chạy thêm bàn giao Gitea, định tuyến theo vai trò và phục hồi sau
+SIGKILL, dùng `make -C factory live`. Sáu ca dùng tổng cộng chín lượt
+Codex thật khi chạy đủ, gồm ba lượt trong bài thử PR và hai lượt trong
+bài thử vai trò. Cần Docker, hai image trong
+[hướng dẫn kiểm tra](../factory/README.md#kiểm-tra) và hai model hỗ trợ
+reasoning `low`. `make -C factory live-browser` dùng thêm một lượt riêng.
 
 Hai ca ACP đầu dùng một worker, timeout 150 giây, giới hạn ngoài 200
 giây mỗi bài. Ca trực tiếp dùng timeout 160 giây. Mỗi lượt có
@@ -25,6 +27,28 @@ một generation, một native session và receipt. Tài liệu giao thức
 thread/start, model/rerouted và thread/tokenUsage/updated. Collector lấy model
 đã xác nhận và lưu delta. Khi không có định danh model tin cậy, chi phí sẽ
 không được ước tính.
+
+## Định tuyến theo vai trò ngày 24 tháng 12 năm 2026
+
+Chạy riêng bài thử [Main và Helper](factory-agents.md) bằng lệnh sau
+trên máy đã đăng nhập Codex. Bài thử lấy hai model từ worker và dùng
+repo Git tạm, không cần Docker.
+
+```bash
+env -u FACTORY_TEST_MYSQL_URL FACTORY_LIVE_CODEX=1 uv run --project factory --locked pytest \
+  -c factory/pyproject.toml factory/tests/test_live_agents.py -q -s
+```
+
+| Lượt đã chạy | Token đo được | Bằng chứng |
+| --- | ---: | --- |
+| Main qua Agensh ACP | 31.425 | Đúng model đã chọn, chỉ đọc, HEAD giữ nguyên, check qua |
+| Helper qua Codex exec | 55.313 | Model khác trong lệnh, nội dung tệp đầu ra đúng, check qua. Telemetry không trả tên model |
+| Hai repo riêng qua ACP | 34.715 và 30.931 | Một repo kế thừa Main của Factory, repo còn lại ghi đè. Mỗi lượt ghi nhận đúng ID đã chọn, hai nguồn giữ nguyên |
+| Web đến Gitea qua ACP | 69.889 | Chọn model trong hồ sơ dự án, kiểm tra model thực tế và nghiệm thu PR đúng SHA bằng tài khoản thứ hai |
+
+Hai dòng cuối là kiểm tra riêng trên bản sao chỉ đọc và bằng
+`make -C factory live-browser`. Các con số ghi nhận một lần chạy.
+Danh sách model và số token sẽ thay đổi theo tài khoản và thời điểm.
 
 ## Kết quả ngày 23 tháng 12 năm 2026
 

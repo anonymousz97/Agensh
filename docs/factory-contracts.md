@@ -9,7 +9,8 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
 
 | Đối tượng | Nơi xác nhận | Khi thiếu bằng chứng |
 | --- | --- | --- |
-| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0021 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0022 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Cấu hình agent | Phiên bản chung, phiên bản dự án và bản chụp tại lúc dispatch | Giữ mặc định runtime nếu không có lựa chọn. Không dùng cấu hình để suy ra usage |
 | Git và nhánh tích hợp | Bare mirror riêng theo project | Dừng tích hợp khi base hoặc head đổi |
 | Checkout của worker | Quan sát theo attempt và thời điểm | Giữ lần quan sát cuối hoặc báo thiếu dữ liệu |
 | Lệnh thực thi | Attempt, lease, generation, biên nhận và process group | Cô lập attempt chưa xác nhận tại `unknown` |
@@ -63,6 +64,15 @@ SQLite dùng WAL và `BEGIN IMMEDIATE` cho các thao tác cần khóa ghi trư�
 khi đọc. MySQL 8.4 dùng READ COMMITTED và khóa hàng. Supervisor khóa project
 trước run. Giao dịch kết thúc prepare cũng cần khóa project trước, vì
 ghi sự kiện checkpoint phải kiểm tra khóa ngoại tới project.
+
+## Hồ sơ và định tuyến
+
+Quản trị viên ghi cấu hình chung, owner ghi cấu hình dự án. Mỗi thay đổi
+có version, actor và thời gian. [Agents & Models](factory-agents.md) mô tả
+thứ tự ưu tiên, API và quyền. Run `auto` giữ nguyên chế độ chọn theo vai trò,
+còn attempt lưu runtime đã chọn, phiên bản cấu hình, model, reasoning và
+giới hạn. Giao lại với cùng idempotency key vẫn trả kết quả ban đầu.
+Retry tạo một lệnh mới. Lượt chỉ kiểm tra và đồng bộ không lấy hồ sơ.
 
 ## Run, session và worker
 

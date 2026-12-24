@@ -8,6 +8,7 @@ mã đã duyệt về repository nguồn.
 | Nhu cầu | Điểm bắt đầu |
 | --- | --- |
 | Thử trên máy cá nhân | [Chạy cục bộ](#chạy-cục-bộ) với SQLite và một worker |
+| Chọn model cho Main, Helper và từng repo | [Agents & Models](../docs/factory-agents.md) |
 | Vận hành nhóm | [Compose, MySQL, phân quyền và nâng cấp](../docs/factory-operations.md) |
 | Xem quy tắc nghiệm thu | [PR, CI và review độc lập](../docs/factory-delivery.md) |
 | Xử lý phiên gián đoạn | [Recovery](../docs/factory-recovery.md) |
@@ -87,6 +88,18 @@ Chế độ local chạy lệnh trực tiếp bằng argv. Chế độ PR kiểm
 head trong container Python 3.13 không có mạng, không khởi tạo submodule.
 Xem [bàn giao](../docs/factory-delivery.md) trước khi chọn lệnh cần thư viện
 ngoài. Run giữ bản chụp cấu hình lúc tạo. Tạo run mới khi thay policy.
+
+## Agents & Models
+
+Đặt model và reasoning trong **Toàn Factory** hoặc **Dự án**, theo từng
+vai trò. Chọn **Theo vai trò** khi tạo run để dùng runtime của hồ sơ.
+Để trống model của run nếu Main và Helper cần dùng hai model khác nhau.
+Tạo một task cho mỗi vai trò hoặc dùng quy tắc theo loại việc và độ phức tạp.
+
+Khi giao task, mỗi trường lấy giá trị ưu tiên theo thứ tự task, run, dự án,
+Factory và mặc định worker. Hồ sơ được lưu theo attempt. Đổi hồ sơ chỉ
+áp dụng cho lần giao sau. Xem [hướng dẫn cấu hình](../docs/factory-agents.md)
+về quyền, giới hạn, model dự phòng, API và nâng cấp lên schema `0022`.
 
 ## Tài khoản và phạm vi
 
@@ -254,7 +267,7 @@ MySQL dùng một lần. Cần Docker, image `docker.gitea.com/gitea:1.22.6` và
 | `make -C factory acceptance` | Lint, SQLite, MySQL, Gitea, build, Chromium và axe. Không gọi model |
 | `make -C factory package-check` | Tạo sdist và wheel tạm, kiểm tra tệp runtime và loại kết quả web. Bước này chạy ở cuối `acceptance` |
 | `make -C factory compose-smoke` | Khởi tạo môi trường tạm với hai daemon đặc quyền, nâng cấp, kiểm tra PR và khôi phục sau restart |
-| `make -C factory live` | Cần đăng nhập Codex trên host, dùng quota thật cho delivery, ngân sách, restart và CLI trực tiếp |
+| `make -C factory live` | Cần đăng nhập Codex và hai model hỗ trợ reasoning `low`. Dùng quota thật cho hồ sơ agent, delivery, ngân sách, restart và CLI trực tiếp |
 | `make -C factory live-browser` | Cần Codex đã đăng nhập, Docker, hai image và Chromium. Một lượt gọi thật để kiểm tra giao việc và duyệt PR qua hai tài khoản trên project tạm |
 
 Giữ test discovery trong `factory/tests`. Các clone dưới `out/` có thể

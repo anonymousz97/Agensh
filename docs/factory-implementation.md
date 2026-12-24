@@ -7,14 +7,15 @@ kiểu bàn giao, gồm tích hợp cục bộ và PR qua Gitea riêng của run
 
 - [Chạy trên máy cá nhân](../factory/README.md) với SQLite và worker local.
 - [Cài cho nhóm](factory-operations.md) với Compose, MySQL và hai daemon Docker.
-- [Đối chiếu nghiệm thu](factory-release.md) theo sáu tab và tám kịch bản.
+- [Cấu hình agent và model](factory-agents.md) theo vai trò và dự án.
+- [Đối chiếu nghiệm thu bản 0.3.0](factory-release.md) theo sáu tab gốc và tám kịch bản.
 - [Kiểm tra hợp đồng](factory-contracts.md) về quyền, vòng đời và tính usage.
 
 ## Từ thao tác đến kết quả
 
 ```mermaid
 flowchart LR
-    UI[Web 6 tab] --> API[FastAPI]
+    UI[Web 7 tab] --> API[FastAPI]
     API --> DB[(SQLite hoặc MySQL)]
     API --> Git[(Mirror mỗi project)]
     Worker[Worker nhiều slot] <--> DB
@@ -45,6 +46,7 @@ thái nghiệm thu cần bằng chứng tương ứng. Bảng tiến độ chỉ
 | Git tree | DAG, branch, ahead/behind, diff theo commit, checkout, trạng thái nguồn và yêu cầu đồng bộ |
 | Sessions | Slot, generation, ID phiên, turn, hoạt động, heartbeat, CPU/RAM và lý do xếp hàng |
 | Token burn | Input, output, cache, độ phủ, burn rate, phần dự trữ, chi phí khi có bảng giá và giới hạn từng cấp |
+| Agents & Models | Danh sách từ worker, model và quyền từng vai trò, cấu hình repo, quy tắc giao việc và giới hạn |
 | Conflicts | Khả năng đụng file, merge conflict xác nhận, tranh chấp giao việc, nhánh cũ, người xử lý và recheck |
 
 ## Vị trí triển khai
