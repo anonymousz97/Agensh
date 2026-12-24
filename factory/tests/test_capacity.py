@@ -187,3 +187,30 @@ def test_counts_distinct_observed_codex_sessions_and_stale_runtime(client, proje
         db.get(Control, 1).runner_heartbeat -= 90
     final = capacity(client, project, run)["sessions"]
     assert final["open"] is None and final["observed"] == 1
+
+
+def test_worker_renewing_during_capacity_read_is_still_active(client, project, monkeypatch):
+    """Under READ COMMITTED a heartbeat can advance after the report starts."""
+    from agensh_factory import capacity as observer
+    from agensh_factory.models import Attempt, Control
+
+    current = dispatch(client, project, task(client, project)).json()
+    admission = observer.Admission
+
+    def renew_during_read(db, capacity):
+        scheduler = admission(db, capacity)
+        item = db.get(Attempt, current["id"])
+        item.heartbeat_at = time.time()
+        db.flush()
+        return scheduler
+
+    with client.app.state.sessions.begin() as db:
+        db.get(Control, 1).runner_heartbeat = time.time()
+        row = db.get(Attempt, current["id"])
+        row.status, row.generation, row.slot = "running", "active", 1
+        db.flush()
+        monkeypatch.setattr(observer, "Admission", renew_during_read)
+        result = observer.report(db, project["id"], None, 2)
+        [slot] = result["slots"]
+        assert slot["health"] == "active"
+        assert slot["heartbeat_at"] <= result["observed_at"]

@@ -71,12 +71,9 @@ def report(db, project_id, run_id, capacity):
     if run_id:
         scoped_run(db, project_id, run_id)
         scope.append(Attempt.run_id == run_id)
-    now = time.time()
     scheduler = Admission(db, capacity)
-    online = fresh(scheduler.budgets.factory.runner_heartbeat, now)
     policy = allocation(db, project_id)
     snapshot = db.get(WorkerSnapshot, 1)
-    usable = snapshot and fresh(snapshot.observed_at, now) and online
     live = db.execute(
         select(Attempt, SessionTrace)
         .outerjoin(
@@ -85,7 +82,11 @@ def report(db, project_id, run_id, capacity):
         )
         .where(*scope, Attempt.status.in_(["running", "unknown"]))
         .order_by(Attempt.slot, Attempt.id)
-    )
+    ).all()
+    # A concurrent renewal can commit while these rows are being read.
+    now = time.time()
+    online = fresh(scheduler.budgets.factory.runner_heartbeat, now)
+    usable = snapshot and fresh(snapshot.observed_at, now) and online
     slots = []
     active_threads = set()
     confirmed = online
