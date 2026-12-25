@@ -68,7 +68,10 @@ export function useSessionHistory(
         // Poll only to the previous head, even for bursts larger than a page.
         // Manual refresh revalidates the whole loaded horizon atomically.
         do {
-          const params = new URLSearchParams({ limit: "50" });
+          const params = new URLSearchParams({
+            limit: "50",
+            with_task_title: "true",
+          });
           if (runId) params.set("run_id", runId);
           if (cursor) params.set("cursor", cursor);
           const page = await api<AttemptPage>(
@@ -105,7 +108,7 @@ export function useSessionHistory(
             .map((row) => row.id);
           for (let i = 0; i < ids.length; i += 100) {
             const group = ids.slice(i, i + 100);
-            const params = new URLSearchParams();
+            const params = new URLSearchParams({ with_task_title: "true" });
             if (runId) params.set("run_id", runId);
             for (const id of group) params.append("ids", id);
             const updated = await api<Attempt[]>(

@@ -52,6 +52,7 @@ export type Attempt = {
   id: string;
   created_at: number;
   task_id: string;
+  task_title?: string | null;
   status: string;
   runtime: string;
   generation: string | null;

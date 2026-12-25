@@ -1,6 +1,6 @@
 import { AssignmentInfo } from "./AssignmentInfo";
 import { CapacityPanel, queueReason } from "./CapacityPanel";
-import type { Capacity, Attempt } from "./types";
+import type { Capacity } from "./types";
 import { api } from "./api";
 import { Badge, date, Empty, Panel, short } from "./components";
 import type { ViewProps } from "./Views";
@@ -8,7 +8,6 @@ import type { SessionHistory } from "./useSessionHistory";
 
 export function SessionsView({
   project,
-  data,
   system,
   action,
   inspect,
@@ -19,17 +18,7 @@ export function SessionsView({
   const waiting = new Map(capacity?.waiting.map((q) => [q.id, q.reason]));
   return (
     <>
-      <CapacityPanel
-        data={capacity}
-        filtered={!!run}
-        open={(id) =>
-          action(async () =>
-            inspect(
-              await api<Attempt>("/projects/" + project.id + "/attempts/" + id),
-            ),
-          )
-        }
-      />
+      <CapacityPanel data={capacity} filtered={!!run} open={inspect} />
       <Panel
         title="Sessions & attempts"
         note={`Đã tải ${history.items.length} attempts trong phạm vi ${run ? "run đã chọn" : "dự án"} · Chỉ số phía trên tính toàn phạm vi`}
@@ -83,8 +72,7 @@ export function SessionsView({
                         {short(a.generation ?? a.id)}
                       </button>
                       <p className="cell-note">
-                        {data.tasks.find((t) => t.id === a.task_id)?.title ??
-                          short(a.task_id)}
+                        {a.task_title ?? short(a.task_id)}
                       </p>
                     </td>
                     <td>

@@ -92,6 +92,37 @@ def test_keyset_history_ties_inserts_and_legacy_compatibility(client, project, h
     assert len(client.get(legacy_path, params=scope).json()) == 100
 
 
+def test_history_and_live_can_include_scoped_task_titles(client, project, history, repository):
+    _, runs, _ = history
+    scope = {"run_id": runs[0], "limit": 100}
+    original = page(client, project, **scope)
+    titled = page(client, project, with_task_title=True, **scope)
+    assert titled["next_cursor"] == original["next_cursor"]
+    assert titled["items"] == [{**row, "task_title": "History"} for row in original["items"]]
+    assert all("task_title" not in row for row in original["items"])
+    more = page(client, project, **scope, with_task_title=True, cursor=titled["next_cursor"])
+    assert more["items"] and all(row["task_title"] == "History" for row in more["items"])
+    other = page(client, project, run_id=runs[1], limit=1)["items"][0]
+    ids = [more["items"][0]["id"], other["id"]]
+    url = f"/api/projects/{project['id']}/attempts/live"
+    live = client.get(url, params={"run_id": runs[0], "ids": ids, "with_task_title": True})
+    assert live.status_code == 200 and live.json() == more["items"][:1]
+
+    # A mismatched historical reference must not pull in another project's title.
+    other_project = client.post(
+        "/api/projects",
+        json={"name": "Other project", "repository": str(repository), "checks": project["checks"]},
+    ).json()
+    with client.app.state.sessions.begin() as db:
+        task = Task(project_id=other_project["id"], title="Other title", criteria="Test")
+        db.add(task)
+        db.flush()
+        db.get(Attempt, ids[0]).task_id = task.id
+    fresh = page(client, project, **scope, with_task_title=True, cursor=titled["next_cursor"])
+    assert fresh["items"][0]["id"] == ids[0] and fresh["items"][0]["task_title"] is None
+    assert client.get(url, params={"ids": ids[0], "with_task_title": True}).json() == fresh["items"][:1]
+
+
 def test_empty_exact_limit_and_empty_continuation(client, project, history):
     rows, runs, _ = history
     empty_run = client.post(

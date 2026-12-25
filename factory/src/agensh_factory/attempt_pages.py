@@ -8,13 +8,23 @@ from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import and_, or_, select
 
 from .domain import get_project
-from .models import Attempt, present
+from .models import Attempt, Task, present
 from .runs import scoped_run
 
 CURSOR_SALT = "factory-attempt-page-v1"
 
 
-def attempt_page(db, signing_key, project_id, run_id, limit, cursor):
+def history_items(db, query, *, with_task_title):
+    if not with_task_title:
+        return [present(db, row) for row in db.scalars(query)]
+    # Fetch only a title, without dropping historical rows missing a matching task.
+    joined = query.add_columns(Task.title).outerjoin(
+        Task, and_(Task.id == Attempt.task_id, Task.project_id == Attempt.project_id)
+    )
+    return [{**present(db, row), "task_title": title} for row, title in db.execute(joined)]
+
+
+def attempt_page(db, signing_key, project_id, run_id, limit, cursor, *, with_task_title=False):
     get_project(db, project_id)
     if run_id is not None:
         scoped_run(db, project_id, run_id)
@@ -46,12 +56,13 @@ def attempt_page(db, signing_key, project_id, run_id, limit, cursor):
             )
         )
 
-    rows = list(db.scalars(query.order_by(Attempt.created_at.desc(), Attempt.id.desc()).limit(limit + 1)))
+    query = query.order_by(Attempt.created_at.desc(), Attempt.id.desc()).limit(limit + 1)
+    rows = history_items(db, query, with_task_title=with_task_title)
     items = rows[:limit]
     next_cursor = None
     if len(rows) > limit:
         last = items[-1]
         next_cursor = signer.dumps(
-            {"project_id": project_id, "run_id": run_id, "created_at": last.created_at, "id": last.id}
+            {"project_id": project_id, "run_id": run_id, "created_at": last["created_at"], "id": last["id"]}
         )
-    return {"items": [present(db, row) for row in items], "next_cursor": next_cursor}
+    return {"items": items, "next_cursor": next_cursor}

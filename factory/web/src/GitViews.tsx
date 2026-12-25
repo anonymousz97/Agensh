@@ -1,19 +1,11 @@
-import { api } from "./api";
 import { date, Empty, short } from "./components";
 import type { ViewProps } from "./Views";
-import type { Attempt } from "./types";
 import { GitCheckouts } from "./GitCheckouts";
 import { GitHistory } from "./GitHistory";
 import { PinnedDiff } from "./PinnedDiff";
 import { SourceSync } from "./SourceSync";
 
 export function GitView({ project, data, action, inspect, run }: ViewProps) {
-  const open = (id: string) =>
-    action(async () =>
-      inspect(
-        await api<Attempt>("/projects/" + project.id + "/attempts/" + id),
-      ),
-    );
   const g = data.git;
   if (!g)
     return (
@@ -39,11 +31,11 @@ export function GitView({ project, data, action, inspect, run }: ViewProps) {
       <GitHistory
         key={g.snapshot}
         initial={g}
-        open={open}
+        open={inspect}
         project={project}
         action={action}
       />
-      <GitCheckouts project={project.id} run={run?.id} open={open} git={g} />
+      <GitCheckouts project={project.id} run={run?.id} open={inspect} git={g} />
     </>
   );
 }

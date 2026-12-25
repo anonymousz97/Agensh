@@ -129,7 +129,10 @@ trả tên model. Xem [kiểm chứng Codex](factory-smoke.md).
 trả `{items, next_cursor}`, giới hạn 1–100. Cursor có chữ ký, ràng buộc
 project và run, theo thứ tự thời gian rồi ID giảm dần. Cursor sai phạm
 vi trả 422. `next_cursor=null` kết thúc lịch sử. Endpoint `/attempts` cũ
-vẫn trả tối đa 100 dòng. Dữ liệu đang chạy và số liệu tổng hợp truy vấn
+vẫn trả tối đa 100 dòng. Tab Sessions dùng `with_task_title=true` trên
+`/attempts/page` và `/attempts/live` để nhận thêm `task_title` trong cùng
+truy vấn. Nếu thiếu task tương ứng trong dự án, API trả null cho trường này
+và giao diện dùng mã ngắn của task. Dữ liệu đang chạy và số liệu tổng hợp truy vấn
 riêng. Backlog và Git dùng phạm vi project. Các tab có bộ lọc run ghi
 rõ phạm vi trên giao diện.
 

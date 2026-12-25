@@ -5,7 +5,7 @@ import { date, Badge, Panel, Empty, Metric, short, labels } from "./components";
 import { gitLink } from "./PinnedDiff";
 import { PagedList } from "./PagedList";
 import type { ViewProps } from "./Views";
-import type { Conflict, ConflictSummary, Attempt } from "./types";
+import type { Conflict, ConflictSummary } from "./types";
 
 const outcomes: Record<string, string> = {
   open: "Cần xử lý",
@@ -462,20 +462,7 @@ export function ConflictsView({ project, data, action, inspect }: ViewProps) {
                         {labels[item.when_rejected] ?? item.when_rejected} khi
                         đó.
                       </p>
-                      <button
-                        onClick={() =>
-                          action(async () =>
-                            inspect(
-                              await api<Attempt>(
-                                "/projects/" +
-                                  project.id +
-                                  "/attempts/" +
-                                  item.attempt_id,
-                              ),
-                            ),
-                          )
-                        }
-                      >
+                      <button onClick={() => inspect(item.attempt_id)}>
                         Xem lần chạy {short(item.attempt_id)} →
                       </button>
                     </article>

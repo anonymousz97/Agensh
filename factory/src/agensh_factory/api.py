@@ -335,11 +335,14 @@ def create_app(settings: Settings | None = None):
         run_id: str | None = Query(default=None, min_length=1, max_length=32),
         limit: int = Query(default=50, ge=1, le=100),
         cursor: str | None = Query(default=None, min_length=1, max_length=1024),
+        with_task_title: bool = False,
         db=DB,
         user=USER,
     ):
         """Read older history; refresh without a cursor to see newer inserts."""
-        return attempt_page(db, settings.signing_key, project_id, run_id, limit, cursor)
+        return attempt_page(
+            db, settings.signing_key, project_id, run_id, limit, cursor, with_task_title=with_task_title
+        )
 
     def attempt_for(db, project_id, attempt_id):
         row = db.get(Attempt, attempt_id)

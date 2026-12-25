@@ -9,6 +9,7 @@ from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import and_, func, or_, select
 
 from .agents import preview, routing_context
+from .attempt_pages import history_items
 from .domain import Rejected, get_project, get_task
 from .models import Attempt, Event, Run, Task, Usage, present
 from .runs import scoped_run
@@ -206,6 +207,7 @@ def register_history_routes(app, DB, USER, settings):
         project_id: str,
         ids: Annotated[list[str], Query(min_length=1, max_length=100)],
         run_id: str | None = None,
+        with_task_title: bool = False,
         db=DB,
         user=USER,
     ):
@@ -216,6 +218,6 @@ def register_history_routes(app, DB, USER, settings):
         if run_id is not None:
             scoped_run(db, project_id, run_id)
             query = query.where(Attempt.run_id == run_id)
-        return [present(db, row) for row in db.scalars(query)]
+        return history_items(db, query, with_task_title=with_task_title)
 
     app.include_router(router)

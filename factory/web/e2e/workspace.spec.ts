@@ -78,6 +78,11 @@ test("the compact sidebar keeps navigation, account and project actions", async 
   await expect(
     page.getByRole("region", { name: "Lịch sử thực thi" }),
   ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Lịch sử thực thi" })
+      .getByText("Task number 109", { exact: true }),
+  ).toBeVisible();
   await navigation(page).getByRole("link", { name: "Help" }).click();
   await expect(
     page
@@ -189,6 +194,55 @@ test("quick navigation respects editing, dialogs, composition, focus and browser
   await expect(
     page.getByRole("region", { name: "Kết quả tìm kiếm" }),
   ).toContainText("Ctrl+K");
+});
+
+test("opening another attempt while the previous detail is loading keeps the latest selection", async ({
+  page,
+}) => {
+  const project = await populatedWorkspace(page);
+  await navigation(page).getByRole("link", { name: "Tiến độ" }).click();
+  const pipeline = page.getByRole("region", { name: "Tiến độ công việc" });
+  const detail = page.getByRole("dialog");
+  const endpoint = new RegExp(
+    "/api/projects/" + project + "/attempts/[0-9a-f]{32}$",
+  );
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    endpoint,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const pending = page.waitForRequest(endpoint);
+  await pipeline
+    .getByRole("button", { name: "Task number 109", exact: true })
+    .click();
+  const first = await pending;
+  try {
+    await expect(detail.getByRole("status")).toContainText("Đang tải");
+    await page.keyboard.press("Escape");
+    await expect(detail).toHaveCount(0);
+    const next = page.waitForRequest(endpoint);
+    await pipeline
+      .getByRole("button", { name: "Task number 108", exact: true })
+      .click();
+    const second = await next;
+    expect(first.url()).not.toBe(second.url());
+    const shortId = second.url().split("/").pop()!.slice(0, 8);
+    await expect(detail).toHaveAccessibleName("Attempt " + shortId);
+    await expect(detail).toContainText("Chờ nghiệm thu");
+    release();
+    await first.response();
+    await expect(detail).toHaveAccessibleName("Attempt " + shortId);
+    await expect(detail).toContainText("Chờ nghiệm thu");
+  } finally {
+    release();
+  }
 });
 
 test("login, all eight views and sheets follow live appearance changes without horizontal page scroll", async ({

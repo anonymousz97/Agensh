@@ -1,8 +1,7 @@
 import { BudgetPanel } from "./BudgetPanel";
 import { EfficiencyPanel } from "./EfficiencyPanel";
-import { api } from "./api";
 import { date, Empty, Metric, Panel, short, number } from "./components";
-import type { Attempt, Usage } from "./types";
+import type { Usage } from "./types";
 import type { UsageFilter } from "./useWorkspaceData";
 import type { ViewProps } from "./Views";
 
@@ -190,7 +189,6 @@ export function UsageView({
   project,
   run,
   system,
-  action,
   inspect,
   selection,
   refresh,
@@ -199,12 +197,6 @@ export function UsageView({
 }: Props) {
   const u = data.usage;
   const { attempt, minutes } = selection;
-  const inspectAttempt = (id: string) =>
-    action(async () =>
-      inspect(
-        await api<Attempt>("/projects/" + project.id + "/attempts/" + id),
-      ),
-    );
   const coverage =
     u?.coverage === "partial"
       ? "Một phần"
@@ -304,7 +296,7 @@ export function UsageView({
           {u.efficiency && (
             <EfficiencyPanel
               data={u.efficiency}
-              inspect={inspectAttempt}
+              inspect={inspect}
               balance={
                 attempt
                   ? undefined
@@ -427,7 +419,7 @@ export function UsageView({
                                 <button
                                   onClick={() =>
                                     attempt
-                                      ? inspectAttempt(id)
+                                      ? inspect(id)
                                       : select({ ...selection, attempt: id })
                                   }
                                 >

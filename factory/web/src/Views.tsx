@@ -17,7 +17,7 @@ export type ViewProps = {
   data: Data;
   system: System | null;
   action: (work: () => Promise<unknown>) => void;
-  inspect: (item: Attempt) => void;
+  inspect: (item: Attempt | string) => void;
   edit: (item: Task) => void;
   filter: string;
   filterBy: (value: string) => void;
@@ -269,7 +269,8 @@ export function TasksView({
 export { ProgressView } from "./ProgressView";
 
 export function AttemptDetail({
-  item: initial,
+  id,
+  initial,
   project,
   inspect,
   close,
@@ -279,7 +280,8 @@ export function AttemptDetail({
 }: {
   busy: boolean;
   error: string;
-  item: Attempt;
+  id: string;
+  initial?: Attempt;
   inspect: (item: Attempt) => void;
   project: Project;
   close: () => void;
@@ -303,7 +305,7 @@ export function AttemptDetail({
     async function read() {
       try {
         const next = await api<Attempt & { command: DispatchCommand }>(
-          `/projects/${project.id}/attempts/${initial.id}`,
+          `/projects/${project.id}/attempts/${id}`,
         );
         if (active) {
           setLive(next);
@@ -321,8 +323,23 @@ export function AttemptDetail({
       active = false;
       clearTimeout(timer);
     };
-  }, [project.id, initial.id]);
+  }, [project.id, id]);
   const item = live ?? initial;
+  if (!item) {
+    return (
+      <Modal title={`Attempt ${short(id)}`} close={close}>
+        <div className="detail">
+          {detailError ? (
+            <p className="error" role="alert">
+              {detailError}
+            </p>
+          ) : (
+            <p role="status">Đang tải chi tiết lượt chạy…</p>
+          )}
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal title={`Attempt ${short(item.id)}`} close={close}>
       <div className="detail">

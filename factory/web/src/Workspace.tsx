@@ -44,7 +44,10 @@ function Content({
   const error = issue || readError;
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<Task | true | null>(null);
-  const [detail, setDetail] = useState<Attempt | null>(null);
+  const [detail, setDetail] = useState<{
+    id: string;
+    preview?: Attempt;
+  } | null>(null);
   const history = useSessionHistory(project.id, run?.id, tab === "sessions");
   const at = tab === "sessions" ? history.at : refreshed;
   const stale = readError || (tab === "sessions" && history.error);
@@ -53,6 +56,14 @@ function Content({
     setForm(null);
     setDetail(null);
   }, [tab]);
+  // The keyed dialog owns its reads. Opening it must not start a workspace
+  // refresh or compete with the lock used for mutations.
+  function inspect(item: Attempt | string) {
+    setError("");
+    setDetail(
+      typeof item === "string" ? { id: item } : { id: item.id, preview: item },
+    );
+  }
   async function action(work: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true);
@@ -73,7 +84,7 @@ function Content({
     data,
     system,
     action,
-    inspect: setDetail,
+    inspect,
     edit: setForm,
     filter,
     filterBy,
@@ -191,8 +202,9 @@ function Content({
           key={detail.id}
           busy={busy}
           error={error}
-          item={detail}
-          inspect={setDetail}
+          id={detail.id}
+          initial={detail.preview}
+          inspect={inspect}
           project={project}
           close={() => setDetail(null)}
           action={action}

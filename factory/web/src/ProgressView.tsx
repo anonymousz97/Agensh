@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { api } from "./api";
 import { Badge, date, Empty, labels, Metric, Panel, short } from "./components";
 import { PagedList } from "./PagedList";
-import type { Attempt, Event } from "./types";
+import type { Event } from "./types";
 import type { ViewProps } from "./Views";
 
 type Item = {
@@ -41,7 +40,6 @@ export function ProgressView({
   project,
   system,
   inspect,
-  action,
 }: ViewProps) {
   const [filter, setFilter] = useState("");
   const p = data.progress;
@@ -53,8 +51,6 @@ export function ProgressView({
     "progress/page?limit=25" +
     scope +
     (filter ? "&status=" + filter : "");
-  const open = (id: string) =>
-    action(async () => inspect(await api<Attempt>(root + "attempts/" + id)));
   const count = (status: string) => p.counts[status] ?? 0;
   return (
     <>
@@ -168,7 +164,7 @@ export function ProgressView({
                               {id ? (
                                 <button
                                   className="text-button"
-                                  onClick={() => open(id)}
+                                  onClick={() => inspect(id)}
                                 >
                                   {item.title}
                                 </button>
@@ -207,7 +203,7 @@ export function ProgressView({
                               {id ? (
                                 <button
                                   className="text-button mono"
-                                  onClick={() => open(id)}
+                                  onClick={() => inspect(id)}
                                 >
                                   {item.pull
                                     ? "PR #" + item.pull
@@ -263,7 +259,7 @@ export function ProgressView({
                           <button
                             className="text-button mono"
                             onClick={() =>
-                              event.attempt_id && open(event.attempt_id)
+                              event.attempt_id && inspect(event.attempt_id)
                             }
                           >
                             · Xem lượt {short(event.attempt_id)}
