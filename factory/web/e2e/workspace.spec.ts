@@ -102,10 +102,18 @@ test("quick navigation respects editing, dialogs, composition, focus and browser
   await page.keyboard.press("Control+k");
   await expect(search).toBeFocused();
   await expect(popup.getByRole("option")).toHaveCount(8);
+  const current = popup.getByRole("option", { name: "Giao việc", exact: true });
+  const scan = await new AxeBuilder({ page }).analyze();
+  expect(
+    scan.violations.map(({ id, nodes }) => [id, nodes.map((n) => n.target)]),
+  ).toEqual([]);
+  await expect(current).toHaveAttribute("aria-current", "page");
   await search.press("ArrowDown");
   await expect(
     popup.getByRole("option", { selected: true }),
   ).toHaveAccessibleName("Tiến độ");
+  await expect(current).toHaveAttribute("aria-selected", "false");
+  await expect(current).toHaveAttribute("aria-current", "page");
   await search.press("ArrowUp");
   await expect(
     popup.getByRole("option", { selected: true }),

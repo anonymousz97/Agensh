@@ -342,6 +342,7 @@ select.topbar-project {
   font-weight: 600;
 }
 .navigator small {
+  display: flex;
   margin-left: auto;
 }
 .navigator p {

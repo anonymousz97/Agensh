@@ -29,6 +29,7 @@ include = [
   "/deploy/env.example", "/deploy/stack.sh", "/deploy/worker_profile.py",
   "/tests/*.py", "/web/index.html", "/web/package.json", "/web/package-lock.json",
   "/web/tsconfig.json", "/web/*.config.ts", "/web/e2e/*.ts",
+  "/web/public/assets/factory.svg",
   "/web/src/*.ts", "/web/src/*.tsx", "/web/src/*.css",
 ]
 

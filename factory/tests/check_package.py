@@ -22,6 +22,7 @@ def main():
     unexpected = {name for name in files if name.startswith(generated)}
     assert not unexpected, f"Generated web files in source archive: {sorted(unexpected)[:5]}"
     assert {"web/package-lock.json", "web/src/main.tsx", "deploy/Dockerfile", "uv.lock"} <= files
+    assert "web/public/assets/factory.svg" in files, "Missing Factory icon in source archive"
     runtime = {
         path.relative_to(ROOT / "src").as_posix()
         for path in (ROOT / "src" / "agensh_factory").rglob("*")

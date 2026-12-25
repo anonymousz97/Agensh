@@ -150,14 +150,18 @@ export function QuickNavigator({ current }: { current: string }) {
             <div
               key={id}
               role="option"
-              aria-label={title}
+              aria-current={current === id ? "page" : undefined}
               aria-selected={i === index}
               id={"dest-" + id}
               onClick={() => choose(id)}
             >
               <Icon name={id} />
               {title}
-              {current === id && <small>Đang mở</small>}
+              {current === id && (
+                <small title="Đang mở">
+                  <Icon name="check" />
+                </small>
+              )}
             </div>
           ))}
         </div>

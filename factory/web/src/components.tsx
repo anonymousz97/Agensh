@@ -161,6 +161,7 @@ const paths: Record<string, ReactNode> = {
       <path d="M3 7h2m6 0h10M3 17h10m6 0h2" />
     </>
   ),
+  check: <path d="m4 12 5 5L20 6" />,
   pause: (
     <>
       <circle cx="12" cy="12" r="9" />

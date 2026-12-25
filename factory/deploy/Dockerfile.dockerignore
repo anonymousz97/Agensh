@@ -12,6 +12,7 @@
 !factory/web/tsconfig.json
 !factory/web/vite.config.ts
 !factory/web/index.html
+!factory/web/public/assets/factory.svg
 !factory/web/src/*.ts
 !factory/web/src/*.tsx
 !factory/web/src/*.css
