@@ -14,9 +14,18 @@ async function checkAccessibility(page: Page) {
 
 test("a new member can get help before connecting a project", async ({
   page,
+  browserName,
 }) => {
   page.setDefaultTimeout(5000);
-  await page.context().grantPermissions([]);
+  if (browserName === "chromium") {
+    await page.context().grantPermissions([]);
+  } else {
+    // Firefox and WebKit can allow writes on user gestures even with an
+    // empty permission list. Exercise the clipboard-unavailable fallback.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: undefined });
+    });
+  }
   await page.goto("/#/help?topic=setup");
   await page.getByText("Trợ giúp đăng nhập", { exact: true }).click();
   await expect(
@@ -100,10 +109,13 @@ async function loginOperator(page: Page) {
 
 test("an operator can follow the Help baseline recipe on a real Git checkout", async ({
   page,
+  browserName,
 }) => {
   test.setTimeout(60_000);
   page.setDefaultTimeout(6500);
-  await page.context().grantPermissions(["clipboard-write"]);
+  if (browserName === "chromium") {
+    await page.context().grantPermissions(["clipboard-write"]);
+  }
   const repository_root = await loginOperator(page);
   await page.goto("/");
   await navigation(page).getByRole("link", { name: "Help" }).click();
