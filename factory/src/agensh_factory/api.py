@@ -134,6 +134,7 @@ def create_app(settings: Settings | None = None):
     from .run_api import register_run_routes
     from .session_queries import register_sessions
     from .source_sync import register_source_routes
+    from .task_logs import register_task_logs
 
     register_agents(app, DB, USER, settings)
     register_budget_routes(app, DB, USER, settings)
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None):
     register_progress(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)
+    register_task_logs(app, DB, USER, settings)
     register_permissions(app, DB, USER, settings)
 
     @app.get("/healthz")

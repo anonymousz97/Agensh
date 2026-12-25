@@ -17,13 +17,17 @@ export async function api<T>(
     headers: { "Content-Type": "application/json", "X-Factory-Request": "1" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const result = await response.json();
+  // Even a non-JSON authentication failure must invalidate private views.
+  const result = await response.json().catch((error: unknown) => {
+    if (!response.ok) throw new ApiError(response.status, response.statusText);
+    throw error;
+  });
   if (!response.ok)
     throw new ApiError(
       response.status,
-      typeof result.detail === "string"
+      typeof result?.detail === "string"
         ? result.detail
-        : JSON.stringify(result.detail),
+        : JSON.stringify(result?.detail),
     );
   return result as T;
 }

@@ -1,0 +1,81 @@
+import { date, labels } from "./components";
+import type { LogEvent } from "./useTaskLogs";
+
+const names: Record<string, string> = {
+  "attempt.queued": "Đã xếp hàng",
+  "attempt.granted": "Đã cấp slot",
+  "attempt.received": "Runner đã nhận việc",
+  "attempt.retried": "Đã yêu cầu chạy lại",
+  "attempt.cancel_requested": "Đã yêu cầu hủy",
+  "attempt.cancelled": "Đã hủy lượt chạy",
+  "attempt.stale": "Lượt chạy đã cũ",
+  "attempt.unknown": "Chưa rõ trạng thái lượt chạy",
+  "attempt.recovered": "Đã đối soát lượt chạy",
+  "source.sync_requested": "Yêu cầu đồng bộ nguồn",
+  "source.conflict": "Xung đột khi đồng bộ",
+  "session.begin": "Bắt đầu phiên",
+  "session.native": "Đã ghi nhận phiên",
+  "session.end": "Kết thúc phiên",
+  "turn.begin": "Bắt đầu lượt xử lý",
+  "turn.end": "Kết thúc lượt xử lý",
+  "tool.begin": "Bắt đầu dùng công cụ",
+  "tool.end": "Kết thúc dùng công cụ",
+  "model.usage": "Ghi nhận token",
+  "model.usage_warning": "Cảnh báo số liệu token",
+  "optimization.warning": "Cảnh báo hiệu suất",
+  "optimization.baseline": "Kiểm tra bản gốc",
+  "delivery.queued": "Chờ tích hợp",
+  "delivery.published": "Đã gửi bản bàn giao",
+  "delivery.accepted": "Đã nghiệm thu",
+  "delivery.rejected": "Yêu cầu sửa",
+  "integration.requested": "Yêu cầu tích hợp",
+  "integration.blocked": "Tích hợp bị chặn",
+  "integration.unknown": "Chưa rõ kết quả tích hợp",
+  "integration.withdraw_requested": "Yêu cầu rút bản bàn giao",
+  "integration.withdrawn": "Đã rút bản bàn giao",
+  "budget.stop_requested": "Yêu cầu dừng do hạn mức",
+  "retention.requested": "Yêu cầu dọn dữ liệu",
+  "retention.applied": "Đã áp dụng chính sách lưu trữ",
+};
+
+function source(kind: string) {
+  if (/^(attempt|source)\./.test(kind)) return "Giao việc";
+  if (/^(delivery|integration|review)\./.test(kind)) return "Nghiệm thu";
+  if (/^(checks?|ci)\./.test(kind) || kind === "optimization.baseline")
+    return "Kiểm thử";
+  if (/^(acp\.|codex\.)?tool\./.test(kind)) return "Công cụ";
+  if (/^(acp|codex|turn|agent)\./.test(kind)) return "Agent";
+  return "Factory";
+}
+
+export function eventRow(event: LogEvent) {
+  const { kind, turn, seq, slot, tool, status, stop, reason } = event;
+  const title = names[kind.replace(/^(acp|codex)\./, "")] ?? kind;
+  const details = [
+    seq != null && "#" + seq,
+    slot != null && "Slot " + slot,
+    turn != null && "Lượt " + turn,
+    tool,
+    status && (labels[status] ?? status),
+    stop && "Dừng · " + stop,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const category = source(kind);
+  const time = date(event.at);
+  return {
+    id: event.id,
+    time,
+    category,
+    title,
+    details,
+    kind,
+    reason,
+    failed:
+      [status, stop].some((value) => value === "failed" || value === "error") ||
+      kind === "integration.blocked",
+    search: [category, time, title, kind, details, status, reason]
+      .join(" ")
+      .toLowerCase(),
+  };
+}

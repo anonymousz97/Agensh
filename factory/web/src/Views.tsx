@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DiffText, gitLink, readPatch } from "./PinnedDiff";
 import { EvidencePanel, useEvidence } from "./EvidencePanel";
+import { TaskLogs } from "./TaskLogs";
 import { DeliveryPanel } from "./DeliveryPanel";
 import { AttemptNavigation, AttemptSummary } from "./AttemptSummary";
 import type { DispatchCommand } from "./types";
@@ -70,6 +71,7 @@ export function TasksView({
   filter,
   filterBy,
 }: ViewProps) {
+  const [logs, openLogs] = useState<Attempt | null>(null);
   const tasks = data.tasks;
   const codex =
     system?.codex_available == null
@@ -276,6 +278,15 @@ export function TasksView({
                               Xem attempt
                             </button>
                           )}
+                          {attempt && project.role === "owner" && (
+                            <button
+                              className="logs-trigger"
+                              onClickCapture={focusAttemptTrigger}
+                              onClick={() => openLogs(attempt)}
+                            >
+                              Logs
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -286,6 +297,13 @@ export function TasksView({
           </div>
         )}
       </Panel>
+      {logs && project.role === "owner" && (
+        <Modal title="Nhật ký công việc" close={() => openLogs(null)}>
+          <div className="detail">
+            <TaskLogs project={project} item={logs} />
+          </div>
+        </Modal>
+      )}
       <p className="footnote">
         Kiểm tra baseline chỉ chạy acceptance commands. Giao Codex cho phép
         agent sửa code trong clone riêng; không push upstream.

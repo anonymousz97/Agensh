@@ -347,6 +347,11 @@ export const topics: Topic[] = [
         body: "Trong **Tiến độ**, mở task cần review, hoặc chọn **Xem attempt** ở Giao việc. Đối chiếu tiêu chí với diff, SHA của bản gốc (base) và bản đề xuất (head). Chủ dự án có thể mở log từng check trong **Bằng chứng kiểm thử**. Kiểm tra mã thoát và tệp ngoài phạm vi. Có thể cần kiểm tra thủ công ngay cả khi tất cả lệnh PASS.",
       },
       {
+        title: "Xem Logs của từng công việc",
+        body: "Chủ dự án chọn **Logs** trên hàng công việc trong **Giao việc**, hoặc vào **Xem attempt → Logs → Xem nhật ký công việc**. Chọn lượt chạy theo mã, thời gian và tên Project Run. Xem lượt khác không đổi lượt đang duyệt.",
+        note: "Khi lượt đang chạy, dùng **Tạm dừng theo dõi** để đọc hoặc **Làm mới** để cập nhật. Lọc theo nguồn, tải thêm sự kiện cũ và mở log kiểm thử hoặc báo cáo agent trước khi tìm. Chỉ tìm trong sự kiện đã tải và nội dung đang mở. Dữ liệu đã lọc có thể chỉ còn 4.000 ký tự cuối hoặc đã hết hạn.",
+      },
+      {
         title: "Duyệt bản nội bộ",
         body: "Chủ dự án nhập **Lý do nghiệm thu** từ 5 ký tự rồi chọn **Nghiệm thu revision** đúng SHA. Nếu chưa đạt, nhập lý do và chọn **Yêu cầu sửa**. Sửa yêu cầu trước khi giao lượt mới. Bản được chấp nhận nằm trong mirror và task chuyển sang Đã nghiệm thu.",
       },

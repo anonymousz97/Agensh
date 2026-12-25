@@ -1,48 +1,23 @@
-import { useState } from "react";
-import { api } from "./api";
+import { useRef, useState } from "react";
+import { api, ApiError } from "./api";
 import { useObserved } from "./useObserved";
 import { SessionTrace } from "./SessionTrace";
-import { date, short } from "./components";
+import { TaskLogs } from "./TaskLogs";
+import { date, focusAttemptTrigger, short } from "./components";
 import type { Attempt, Project } from "./types";
-
-type Artifact = {
-  id: string | null;
-  state: "expired" | "missing" | "corrupt" | "available";
-  size: number | null;
-  digest: string | null;
-  captured_at: number | null;
-  trust: "agent" | "runner" | "stale";
-};
-type Check = Artifact & {
-  kind: "base" | "head";
-  position: number;
-  head_sha: string | null;
-  source: string;
-  exit_code: number;
-};
-type Manifest = {
-  attempt_id: string;
-  head_sha: string | null;
-  can_read: boolean;
-  checks: Check[];
-  agent: Artifact | null;
-  archive: { events: number; closed_at: number | null } | null;
-};
-const unavailable = {
-  missing: "Chưa có trích đoạn",
-  expired: "Đã hết hạn lưu",
-  corrupt: "Dữ liệu không khớp checksum",
-};
+import { unavailable, type Artifact, type Manifest } from "./evidence";
 
 function Excerpt({
   base,
   item,
   canRead,
+  deny,
   label,
 }: {
   base: string;
   item: Artifact;
   canRead: boolean;
+  deny: (value: boolean) => void;
   label: string;
 }) {
   const [log, show] = useState<string | null>(null);
@@ -73,11 +48,15 @@ function Excerpt({
             const result = await api<{ text: string; digest: string }>(
               base + "/" + item.id,
             );
-            if (result.digest !== item.digest)
-              throw new Error("Bằng chứng đã đổi. Vui lòng mở lại.");
+            if (result.digest !== item.digest) {
+              fail("Bằng chứng đã đổi. Vui lòng mở lại.");
+              return;
+            }
             show(result.text);
           } catch (e) {
-            fail(String(e));
+            if (e instanceof ApiError && [401, 403].includes(e.status))
+              deny(true);
+            else fail("Không đọc được trích đoạn. Hãy mở lại để kiểm tra.");
           } finally {
             setPending(false);
           }
@@ -100,6 +79,7 @@ export function useEvidence(
   item: Attempt | null,
   observed: number,
 ) {
+  const [denied, deny] = useState(false);
   const path = item
     ? `/projects/${project.id}/attempts/${item.id}/evidence`
     : "";
@@ -117,7 +97,9 @@ export function useEvidence(
     manifest,
     path,
     observed,
-    allowed: manifest?.can_read === true && project.role === "owner",
+    denied,
+    deny,
+    allowed: !denied && manifest?.can_read === true && project.role === "owner",
     stalePositions,
     error:
       error ||
@@ -127,7 +109,7 @@ export function useEvidence(
 
 export type Evidence = ReturnType<typeof useEvidence>;
 
-export function AgentReport({ manifest, allowed, path }: Evidence) {
+export function AgentReport({ manifest, allowed, path, deny }: Evidence) {
   const report = manifest?.agent;
   if (!allowed || report?.state !== "available") return null;
   return (
@@ -137,6 +119,7 @@ export function AgentReport({ manifest, allowed, path }: Evidence) {
         key={report.id + ":" + report.digest}
         item={report}
         canRead={allowed}
+        deny={deny}
         base={path}
         label="báo cáo agent"
       />
@@ -147,12 +130,14 @@ export function AgentReport({ manifest, allowed, path }: Evidence) {
 export function EvidencePanel({
   project,
   item,
-  evidence: { manifest, error, path, observed, allowed },
+  evidence: { manifest, error, path, observed, allowed, denied, deny },
 }: {
   project: Project;
   item: Attempt;
   evidence: Evidence;
 }) {
+  const [expanded, expand] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
     <section aria-label="Bằng chứng kiểm thử" id="attempt-tests" tabIndex={-1}>
       <h3>Bằng chứng kiểm thử</h3>
@@ -196,6 +181,39 @@ export function EvidencePanel({
       <h3 id="attempt-logs" tabIndex={-1}>
         Logs
       </h3>
+      {allowed && (
+        <div
+          className="inline-logs"
+          onKeyDown={(event) => {
+            if (expanded && event.key === "Escape") {
+              event.preventDefault();
+              expand(false);
+              trigger.current?.focus();
+            }
+          }}
+        >
+          <button
+            ref={trigger}
+            aria-expanded={expanded}
+            onClickCapture={focusAttemptTrigger}
+            onClick={() => expand(!expanded)}
+          >
+            {expanded ? "Thu gọn nhật ký công việc" : "Xem nhật ký công việc"}
+          </button>
+          {expanded && (
+            <TaskLogs
+              project={project}
+              item={item}
+              onDenied={() => deny(true)}
+            />
+          )}
+        </div>
+      )}
+      {denied && (
+        <p role="alert" className="error">
+          Không còn quyền đọc nhật ký.
+        </p>
+      )}
       {item.error && (
         <p role="alert" className="error">
           {item.error}
@@ -225,6 +243,7 @@ export function EvidencePanel({
             <Excerpt
               item={manifest.agent}
               canRead={allowed}
+              deny={deny}
               base={path}
               label="báo cáo agent"
             />
@@ -235,7 +254,7 @@ export function EvidencePanel({
         return (
           <div
             className="check log-row"
-            key={name + ":" + c.id + ":" + c.digest}
+            key={name + ":" + c.id + ":" + c.digest + ":" + allowed}
           >
             <strong>
               {name} · {short(c.head_sha)}
@@ -243,6 +262,7 @@ export function EvidencePanel({
             <Excerpt
               item={c}
               canRead={allowed}
+              deny={deny}
               base={path}
               label={"log " + name}
             />
