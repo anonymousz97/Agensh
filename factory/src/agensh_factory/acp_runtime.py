@@ -14,7 +14,7 @@ def load_core(root, name, relative):
     return module
 
 
-def adapter(root, config):
+def adapter(root, config, *, activity=None):
     core = load_core(root, "factory_core_codex", "core/agent/codex/acp.py")
 
     class FactoryAdapter(core.Adapter):
@@ -84,6 +84,8 @@ def adapter(root, config):
         def on_event(self, method, parameters):
             current = parameters.get("threadId") == self.session_id
             turn = parameters.get("turnId")
+            if activity and current and self.prompt_active and turn and turn == self.turn_id:
+                activity.observe(self.session_id, method, parameters)
             if current and method == "model/rerouted" and turn and parameters.get("toModel"):
                 self.reroutes[turn] = parameters["toModel"]
             if current and method == "thread/tokenUsage/updated":
@@ -130,9 +132,11 @@ def adapter(root, config):
     return FactoryAdapter()
 
 
-def serve(root, config):
+def serve(root, config, directory):
+    from .activity import Recorder
+
     # The installed version is supplied by preflight; no registry lookup on session initialization.
     os.environ["AGENT_HARNESS"] = "codex"
     os.environ["HARNESS_VERSION"] = config["version"]
     sys.path.insert(0, str(root / "core/agent"))
-    adapter(root, config).run()
+    adapter(root, config, activity=Recorder(directory, config)).run()

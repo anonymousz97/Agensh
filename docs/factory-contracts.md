@@ -108,6 +108,36 @@ usage cuối lượt. Dữ liệu hiển thị trên web loại bỏ nội dung 
 tool và transcript. Không suy đoán model từ cấu hình nếu CLI không
 trả tên model. Xem [kiểm chứng Codex](factory-smoke.md).
 
+## Hoạt động của agent
+
+Các yêu cầu dưới đây chỉ đọc, yêu cầu quyền owner của dự án và dùng cùng
+đường dẫn gốc `/api/projects/{project_id}/tasks/{task_id}/logs/{attempt_id}/activity`.
+
+- `GET` tại đường dẫn gốc trả các cập nhật công khai mới nhất trước, trạng thái
+  dữ liệu và phần cuối lệnh kiểm thử hiện thời khi đọc được. Chỉ ghi thông báo
+  công khai đã hoàn tất, kế hoạch, thông tin sửa file và kết quả lệnh.
+  Dấu `[PLAN]` trong cập nhật là các bước đề xuất. `[DECISION]` là
+  giải thích công khai. Trạng thái bước từ công cụ lập kế hoạch do agent cung cấp.
+  API không đọc transcript, suy nghĩ riêng hoặc lệnh shell đầy đủ.
+- `GET …/changes` liệt kê tối đa 250 file, bỏ qua đường dẫn nhạy cảm.
+  `live` chỉ dùng clone có lease còn hiệu lực, đối chiếu với SHA gốc.
+  Bao gồm file chưa được Git theo dõi nếu chưa bị ignore. Di chuyển file
+  có thể hiện thành một file xóa và một file thêm. Khi có đủ SHA, `revision`
+  lấy cả hai phiên bản từ mirror. `unavailable` nghĩa là chưa thể so sánh.
+- `GET …/changes/{file_id}` chỉ nhận mã từ danh sách cùng lượt. API xác minh
+  danh sách lại khi mở file. Không đọc qua liên kết trong clone. Giới hạn
+  1 MiB mỗi bản văn và 150.000 byte mỗi bản so sánh, lọc nội dung trước khi
+  tính diff. Thống kê của phần xem trước chỉ đếm các dòng hiển thị.
+
+Đầu ra từ một số lệnh kiểm tra thông dụng được lọc trước khi giới hạn 3.000
+ký tự cuối. Với kiểm thử đang chạy, chỉ đọc dòng hoàn chỉnh và hiển thị tối đa
+4.000 ký tự cuối. Bộ lọc không nhận biết mọi dạng bí mật. Chỉ chạy repo tin cậy.
+Mỗi lượt mới lưu tối đa 64 cập nhật trong `activity.json` riêng của worker, ưu tiên
+kế hoạch mới nhất. Dữ liệu này gắn với dự án, task, run, attempt, generation và
+phiên native. File thuộc chính sách dọn log và không có trong backup DB/mirror.
+Không dựng lại hoạt động từ transcript khi file thiếu, hỏng hoặc đã bị dọn.
+Sự kiện vận hành, bằng chứng kiểm thử và số đo token có nguồn riêng.
+
 ## Git và tích hợp
 
 - Mỗi attempt dùng clone tách biệt. Đọc DAG, refs và diff theo SHA trong

@@ -18,6 +18,7 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from . import baseline, maintenance
+from .activity import Recorder
 from .assignment import direct_command, identity, instructions, verify_read_only
 from .budget import interrupt_if_exhausted
 from .capacity import Processes
@@ -184,7 +185,9 @@ class Runner:
         if cancel or self.stopping.is_set():
             raise Cancelled("Cancellation requested before execution")
 
-    def process(self, attempt_id, arguments, directory, name, generation, *, archive=None, watch=None):
+    def process(
+        self, attempt_id, arguments, directory, name, generation, *, archive=None, watch=None, activity=None
+    ):
         self.checkpoint(attempt_id, generation)
         logs = self.settings.data / "attempts" / attempt_id
         logs.mkdir(parents=True, exist_ok=True)
@@ -239,7 +242,7 @@ class Runner:
                         elif row.runtime == "codex" and name == "agent":
                             from .codex_telemetry import ingest
 
-                            ingest(db, row, output, watch=watch)
+                            ingest(db, row, output, watch=watch, activity=activity)
                         timeout = run.timeout if run else self.settings.timeout
                         if name in ("agent", "agent-acp") and row.agent_profile:
                             timeout = min(timeout, row.agent_profile.get("timeout") or timeout)
@@ -263,15 +266,16 @@ class Runner:
                         process.stdin.close()
 
     @staticmethod
-    def capture_usage(db, row, output, *, reason="interrupted", watch=None):
+    def capture_usage(db, row, output, *, reason="interrupted", watch=None, activity=None):
         from .codex_telemetry import ingest
 
-        return ingest(db, row, output, reason, watch=watch)
+        return ingest(db, row, output, reason, watch=watch, activity=activity)
 
     def execute(self, attempt_id):
         generation = self.generations.get(attempt_id)
         directory = self.settings.data / "attempts" / attempt_id
         watch = None
+        activity = None
         phase = "assignment"
         try:
             with write(self.sessions) as db:
@@ -363,6 +367,7 @@ class Runner:
             elif row.runtime == "codex":
                 phase = "agent"
                 watch = ToolWatch(row.agent_profile)
+                activity = Recorder(directory, identity(row))
                 code, output = self.process(
                     attempt_id,
                     direct_command(self.settings, run, row, prompt),
@@ -370,11 +375,17 @@ class Runner:
                     "agent",
                     generation,
                     watch=watch,
+                    activity=activity,
                 )
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
                     success = self.capture_usage(
-                        db, active, output, reason="completed" if code == 0 else "failed", watch=watch
+                        db,
+                        active,
+                        output,
+                        reason="completed" if code == 0 else "failed",
+                        watch=watch,
+                        activity=activity,
                     )
                 if not success:
                     raise ValueError("Codex did not confirm a successful turn. Inspect private agent.log")
@@ -455,7 +466,7 @@ class Runner:
 
                     ingest(db, self.settings, active, finished=True)
                 elif active.runtime == "codex" and (directory / "agent.log").is_file():
-                    self.capture_usage(db, active, directory / "agent.log", watch=watch)
+                    self.capture_usage(db, active, directory / "agent.log", watch=watch, activity=activity)
                 message = (
                     type(error).__name__
                     if isinstance(error, (OSError, subprocess.SubprocessError))

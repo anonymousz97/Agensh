@@ -188,6 +188,21 @@ review. Muốn lưu mọi ref và bằng chứng, dùng [backup](../docs/factory
 uv run --project factory --locked factory export PROJECT_ID /path/to/new/delivery-checkout
 ```
 
+## Hoạt động của agent
+
+Chủ dự án có thể mở **Giao việc → Logs** rồi chọn lượt cần kiểm tra.
+Mục **Hoạt động** hiển thị kế hoạch, cập nhật công khai của agent, kết quả
+lệnh và thay đổi theo file. Với lượt cũ, xem thêm **Nhật ký** và báo cáo agent
+nếu còn lưu. Không có bước cài thêm hay khóa API mới. Sau khi nâng cấp,
+khởi động lại cả worker và API từ cùng bản phát hành.
+
+- Kế hoạch là thông tin do agent cung cấp. Bước đề xuất có thể chưa có tiến độ.
+  Không dùng kế hoạch hay đầu ra terminal để xác nhận task đã đạt.
+- Lúc agent làm việc, bản xem trước có thể thay đổi. Khi có SHA bàn giao,
+  đối chiếu lại file, kiểm thử và **Thay đổi code** trên đúng revision trước khi duyệt.
+- Chỉ một số lệnh build và test có đầu ra đã lọc. Không nhập khóa bí mật
+  trong task hoặc mã nguồn. Xem [phạm vi hiển thị và lưu trữ](../docs/factory-contracts.md#hoạt-động-của-agent).
+
 ## Usage từ Agensh
 
 Với runtime Agensh ACP, EventTap lifecycle và native Codex tokenUsage được thu

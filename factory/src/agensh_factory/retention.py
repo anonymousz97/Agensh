@@ -14,7 +14,7 @@ from .domain import Rejected, audit, get_project
 from .maintenance import writable
 from .models import Artifact, Attempt, Delivery, Run, SessionTrace, identifier
 
-LOG = re.compile(r"agent(?:-acp)?\.log|(?:base-)?check-[0-9]+\.log")
+LOG = re.compile(r"agent(?:-acp)?\.log|activity\.json|(?:base-)?check-[0-9]+\.log")
 ACP = {"activity", "assignment.json", "events.jsonl", "transcript.jsonl", "adapter.log"}
 FINAL = ("accepted", "failed", "cancelled", "rejected")
 

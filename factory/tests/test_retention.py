@@ -31,6 +31,7 @@ def test_cli_preview_apply_and_expire(settings, repository):
         for name in (
             "agent-acp.log",
             "agent.log",
+            "activity.json",
             "check-0.log",
             "base-check-3.log",
             "acp/events.jsonl",

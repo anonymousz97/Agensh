@@ -130,7 +130,7 @@ def project(db, row, feed, item, watch):
                     emit(db, row, feed, "optimization.warning", status=warning)
 
 
-def ingest(db, row, path, reason=None, *, watch=None):
+def ingest(db, row, path, reason=None, *, watch=None, activity=None):
     """Consume the current generation under the assignment lock. Only a confirmed turn can publish."""
     if not row.generation:
         if reason:
@@ -149,8 +149,12 @@ def ingest(db, row, path, reason=None, *, watch=None):
     for _, event in entries(batch):
         try:
             project(db, row, feed, event, watch)
+            if activity and feed.active_turn and not row.telemetry_error:
+                activity.observe(row.native_session, event.get("type"), event, defer=True)
         except ValueError:
             row.telemetry_error = "Inconsistent Codex thread or turn"
+    if activity:
+        activity.flush()
     if not reason:
         return False
     reconcile(db, row, complete)

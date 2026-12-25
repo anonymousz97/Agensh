@@ -184,7 +184,7 @@ def main():
     if args.adapter:
         from .acp_runtime import serve
 
-        serve(Path(config["agensh_root"]), config)
+        serve(Path(config["agensh_root"]), config, path.parent.parent)
     else:
         receive(config, path.parent, args.digest)
 

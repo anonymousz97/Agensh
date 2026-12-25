@@ -1,22 +1,19 @@
 """Owner-only task logs. Never parse private transcripts or accept a client filename."""
 
 import json
-import os
 import re
-import stat
 import time
-from contextlib import ExitStack
 
 from fastapi import APIRouter, HTTPException
 from itsdangerous import URLSafeSerializer
 from sqlalchemy import and_, or_, select
 
+from .activity import activity
+from .activity_changes import changes
+from .activity_io import ID, MAX_BYTES, regular
 from .evidence import _sets, _state, excerpt
 from .history import Cursor, Limit, _boundary
 from .models import Artifact, Attempt, Event, Run, Task
-
-_MAX_CHECK_BYTES = 1024 * 1024
-_ID = re.compile("[a-f0-9]{32}")
 
 
 def _attempt(db, project_id, task_id, attempt_id):
@@ -48,43 +45,15 @@ def _event(row):
 
 
 def _read_check(data, attempt, name, captured_at):
-    # Runner and API share the state volume. Pin every path component before the read.
-    # Do not follow symlinks, block on pipes, or read other users' or multiply linked files.
-    with ExitStack() as stack:
-        parent = None
-        for segment in (data, "attempts", attempt):
-            parent = os.open(segment, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY, dir_fd=parent)
-            stack.callback(os.close, parent)
-        fd = os.open(name, os.O_NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK, dir_fd=parent)
-        stack.callback(os.close, fd)
-        meta = os.fstat(fd)
-        if (
-            not stat.S_ISREG(meta.st_mode)
-            or meta.st_nlink != 1
-            or meta.st_uid != os.getuid()
-            or meta.st_size > _MAX_CHECK_BYTES
-            or max(meta.st_mtime, meta.st_ctime) > captured_at
-            or meta.st_mode & 0o022
-        ):
-            return None
-        with os.fdopen(fd, "rb", closefd=False) as stream:
-            raw = stream.read(meta.st_size + 1)
-        final = os.fstat(fd)
-        if (
-            len(raw) != meta.st_size
-            or final.st_mtime_ns != meta.st_mtime_ns
-            or final.st_nlink != 1
-            or final.st_ctime_ns != meta.st_ctime_ns
-        ):
-            return None
+    raw = regular(data, attempt, name, captured_at=captured_at)
     # Redact the whole bounded file before returning any portion, including multiline keys.
-    return excerpt(raw.decode("utf-8", "replace"), limit=_MAX_CHECK_BYTES)
+    return excerpt(raw.decode("utf-8", "replace"), limit=MAX_BYTES)
 
 
 def _extra_text(data, db, row, item):
     # Do not expand a missing, expired, unrecorded or stale excerpt. Only the
     # indexed excerpt is attested. Extra context is a convenience, not evidence.
-    if len(item.text) < 4000 or not _ID.fullmatch(row.id):
+    if len(item.text) < 4000 or not ID.fullmatch(row.id):
         return None
     for kind, sha, checks in _sets(db, row):
         if kind != item.kind or not (0 <= item.position < len(checks)):
@@ -191,5 +160,17 @@ def register_task_logs(app, DB, USER, settings):
             scope="filtered" if full is not None else "excerpt",
             text=full if full is not None else item.text,
         )
+
+    @router.get("/{attempt_id}/activity")
+    def agent_activity(project_id: str, task_id: str, attempt_id: str, db=DB, user=USER):
+        return activity(settings.data, _attempt(db, project_id, task_id, attempt_id))
+
+    @router.get("/{attempt_id}/activity/changes")
+    def activity_changes(project_id: str, task_id: str, attempt_id: str, db=DB, user=USER):
+        return changes(settings.data, _attempt(db, project_id, task_id, attempt_id))
+
+    @router.get("/{attempt_id}/activity/changes/{file_id}")
+    def activity_patch(project_id: str, task_id: str, attempt_id: str, file_id: str, db=DB, user=USER):
+        return changes(settings.data, _attempt(db, project_id, task_id, attempt_id), file_id)
 
     app.include_router(router)
