@@ -30,6 +30,28 @@ const priorities: Record<string, string> = {
   urgent: "Khẩn cấp",
 };
 
+function TaskNote({ task }: { task: Task }) {
+  const { criteria } = task;
+  const source = task.delivery?.sync_run_name ? task.title : null;
+  if (!source && criteria.length <= 90 && !criteria.includes("\n"))
+    return <p className="cell-note">{criteria}</p>;
+  return (
+    <details className="cell-note criteria">
+      <summary title={source ? "Tiêu chí nghiệm thu" : undefined}>
+        {source ?? (
+          <>
+            <span>
+              {criteria.length > 90 ? criteria.slice(0, 90) + "…" : criteria}
+            </span>
+            <b>Tiêu chí nghiệm thu</b>
+          </>
+        )}
+      </summary>
+      <p>{criteria}</p>
+    </details>
+  );
+}
+
 export function TasksView({
   project,
   data,
@@ -128,26 +150,11 @@ export function TasksView({
                                 ready ? edit(task) : attempt && inspect(attempt)
                               }
                             >
-                              {task.title}
+                              {attempt?.sync_run_name ?? task.title}
                             </button>
                           )}
                         </div>
-                        {task.criteria.length > 90 ||
-                        task.criteria.includes("\n") ? (
-                          <details className="cell-note criteria">
-                            <summary>
-                              <span>
-                                {task.criteria.length > 90
-                                  ? task.criteria.slice(0, 90) + "…"
-                                  : task.criteria}
-                              </span>
-                              <b>Tiêu chí nghiệm thu</b>
-                            </summary>
-                            <p>{task.criteria}</p>
-                          </details>
-                        ) : (
-                          <p className="cell-note">{task.criteria}</p>
-                        )}
+                        <TaskNote task={task} />
                         {task.dependencies.length > 0 && (
                           <small>
                             {task.dependencies.length} phụ thuộc{" "}

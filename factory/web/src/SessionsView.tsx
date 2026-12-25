@@ -71,8 +71,15 @@ export function SessionsView({
                       >
                         {short(a.generation ?? a.id)}
                       </button>
-                      <p className="cell-note">
-                        {a.task_title ?? short(a.task_id)}
+                      <p
+                        className="cell-note"
+                        title={
+                          a.sync_run_name
+                            ? (a.task_title ?? undefined)
+                            : undefined
+                        }
+                      >
+                        {a.sync_run_name ?? a.task_title ?? short(a.task_id)}
                       </p>
                     </td>
                     <td>

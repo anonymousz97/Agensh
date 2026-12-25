@@ -7,6 +7,7 @@ import type { ViewProps } from "./Views";
 type Item = {
   id: string;
   title: string;
+  sync_run_name?: string | null;
   attempt_id: string | null;
   attempt_count: number;
   head_sha: string | null;
@@ -165,8 +166,11 @@ export function ProgressView({
                                 <button
                                   className="text-button"
                                   onClick={() => inspect(id)}
+                                  title={
+                                    item.sync_run_name ? item.title : undefined
+                                  }
                                 >
-                                  {item.title}
+                                  {item.sync_run_name ?? item.title}
                                 </button>
                               ) : (
                                 <strong>{item.title}</strong>

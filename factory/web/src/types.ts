@@ -53,6 +53,7 @@ export type Attempt = {
   created_at: number;
   task_id: string;
   task_title?: string | null;
+  sync_run_name?: string | null;
   status: string;
   runtime: string;
   generation: string | null;
@@ -206,6 +207,7 @@ export type Checkout = {
   id: string;
   task_id: string;
   title: string;
+  sync_run_name?: string | null;
   status: string;
   run_id: string | null;
   branch: string | null;

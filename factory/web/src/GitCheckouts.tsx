@@ -87,8 +87,11 @@ export function GitCheckouts({
                               <button
                                 className="text-button"
                                 onClick={() => open(row.id)}
+                                title={
+                                  row.sync_run_name ? row.title : undefined
+                                }
                               >
-                                {row.title}
+                                {row.sync_run_name ?? row.title}
                               </button>
                             </td>
                             <td>

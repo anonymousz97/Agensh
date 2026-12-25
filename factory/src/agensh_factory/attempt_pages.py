@@ -8,10 +8,26 @@ from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import and_, or_, select
 
 from .domain import get_project
-from .models import Attempt, Task, present
+from .models import Attempt, Run, Task, present
 from .runs import scoped_run
 
 CURSOR_SALT = "factory-attempt-page-v1"
+
+
+def with_sync_run(query):
+    """Name imports from their own run, even when it is outside the loaded run page."""
+    return query.add_columns(Run.name).outerjoin_from(
+        Attempt,
+        Run,
+        and_(Attempt.runtime == "sync", Run.id == Attempt.run_id, Run.project_id == Attempt.project_id),
+    )
+
+
+def attempt_summary(db, row, sync_run_name):
+    item = present(db, row)
+    if sync_run_name:
+        item["sync_run_name"] = sync_run_name
+    return item
 
 
 def history_items(db, query, *, with_task_title):
@@ -21,7 +37,10 @@ def history_items(db, query, *, with_task_title):
     joined = query.add_columns(Task.title).outerjoin(
         Task, and_(Task.id == Attempt.task_id, Task.project_id == Attempt.project_id)
     )
-    return [{**present(db, row), "task_title": title} for row, title in db.execute(joined)]
+    return [
+        {**attempt_summary(db, row, name), "task_title": title}
+        for row, title, name in db.execute(with_sync_run(joined))
+    ]
 
 
 def attempt_page(db, signing_key, project_id, run_id, limit, cursor, *, with_task_title=False):

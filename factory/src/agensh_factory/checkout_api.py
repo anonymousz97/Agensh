@@ -7,6 +7,7 @@ from fastapi import Query
 from itsdangerous import URLSafeSerializer
 from sqlalchemy import and_, or_, select
 
+from .attempt_pages import with_sync_run
 from .domain import get_project
 from .history import Cursor, Limit, _boundary
 from .models import Attempt, Delivery, Task
@@ -14,7 +15,7 @@ from .runs import scoped_run
 
 
 def _query(project_id):
-    return (
+    return with_sync_run(
         select(Attempt, Task.title, Delivery)
         .join(Task, and_(Task.id == Attempt.task_id, Task.project_id == project_id))
         .outerjoin(
@@ -29,7 +30,7 @@ def _query(project_id):
     )
 
 
-def _summary(row, title, delivery, branch_sha=None):
+def _summary(row, title, delivery, sync_run_name, branch_sha=None):
     sha = branch_sha or row.head_sha
     stale = bool(branch_sha and row.head_sha != branch_sha) or bool(delivery and delivery.head_sha != sha)
     passed = sum(
@@ -40,6 +41,7 @@ def _summary(row, title, delivery, branch_sha=None):
         "id": row.id,
         "task_id": row.task_id,
         "title": title,
+        "sync_run_name": sync_run_name,
         "status": row.status,
         "run_id": row.run_id,
         "branch": row.branch,
@@ -59,10 +61,10 @@ def attach_attempts(db, project_id, branches):
     refs = {b["name"]: b for b in branches}
     ids = [name.split("/")[1] for name in refs if re.fullmatch("factory/[a-f0-9]{32}", name)]
     if ids:
-        for row, title, delivery in db.execute(_query(project_id).where(Attempt.id.in_(ids))):
+        for row, title, delivery, name in db.execute(_query(project_id).where(Attempt.id.in_(ids))):
             branch = refs.get("factory/" + row.id)
             if branch and row.branch == branch["name"]:
-                branch["attempt"] = _summary(row, title, delivery, branch["sha"])
+                branch["attempt"] = _summary(row, title, delivery, name, branch["sha"])
 
 
 def register_checkouts(router, DB, USER, settings):

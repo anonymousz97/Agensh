@@ -9,7 +9,7 @@ from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import and_, func, or_, select
 
 from .agents import preview, routing_context
-from .attempt_pages import history_items
+from .attempt_pages import attempt_summary, history_items, with_sync_run
 from .domain import Rejected, get_project, get_task
 from .models import Attempt, Event, Run, Task, Usage, present
 from .runs import scoped_run
@@ -73,16 +73,12 @@ def _deliveries(db, project_id, items):
         )
         if key
     ]
-    deliveries = (
-        {
-            row.task_id: present(db, row)
-            for row in db.scalars(
-                select(Attempt).where(Attempt.id.in_(ids), Attempt.project_id == project_id)
-            )
+    deliveries = {}
+    if ids:
+        query = select(Attempt).where(Attempt.id.in_(ids), Attempt.project_id == project_id)
+        deliveries = {
+            row.task_id: attempt_summary(db, row, name) for row, name in db.execute(with_sync_run(query))
         }
-        if ids
-        else {}
-    )
     dependencies = {key for item in items for key in item["dependencies"]}
     complete = (
         set(

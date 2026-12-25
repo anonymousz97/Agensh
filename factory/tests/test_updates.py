@@ -42,6 +42,47 @@ def test_task_page_joins_only_latest_attempt_and_dependency_status(client, proje
     assert rows[0]["blocked_by"] == [] and rows[1]["delivery"]["id"] == newer.id
 
 
+def test_sync_names_follow_each_attempt_without_replacing_task_titles(client, project, repository):
+    path = "/api/projects/" + project["id"]
+    other = client.post("/api/projects", json={"name": "Other", "repository": str(repository)}).json()
+    original = "Đồng bộ main · 123456789a"
+    items = [task(client, project, title=original) for _ in range(5)]
+    with client.app.state.sessions.begin() as db:
+        first, second, outside = [
+            Run(project_id=p["id"], name=name, runtime="checks", checks=[])
+            for p, name in [(project, "Check toolbar"), (project, "Check titles"), (other, "Private run")]
+        ]
+        db.add_all([first, second, outside])
+        db.flush()
+        for i, run in enumerate([first, second, None, outside, first]):
+            db.add(
+                Attempt(
+                    task_id=items[i]["id"],
+                    project_id=project["id"],
+                    run_id=run.id if run else None,
+                    runtime="checks" if i == 4 else "sync",
+                    workspace="checkout",
+                    idempotency_key=f"example-sync-{i}",
+                )
+            )
+    expected = dict(
+        zip((item["id"] for item in items), [first.name, second.name, None, None, None], strict=True)
+    )
+    rows = client.get(path + "/tasks/page?with_delivery=true").json()["items"]
+    assert {r["id"]: r["delivery"].get("sync_run_name") for r in rows} == expected
+    assert all(r["title"] == original for r in rows)
+    recent = client.get(path + "/attempts/page?with_task_title=true").json()["items"]
+    live = client.get(
+        path + "/attempts/live", params={"ids": [r["id"] for r in recent], "with_task_title": True}
+    )
+    for attempts in (recent, live.json(), client.get(path + "/git/worktrees").json()["items"]):
+        assert {a["task_id"]: a.get("sync_run_name") for a in attempts} == expected
+    assert all(a["task_title"] == original for a in recent)
+    stages = client.get(path + "/progress/page").json()["items"]
+    assert {r["id"]: r.get("sync_run_name") for r in stages} == expected
+    assert "Private run" not in str(rows + stages + recent)
+
+
 def test_poll_by_attempt_ids_and_selected_run_cannot_cross_scope(client, project, repository):
     path = "/api/projects/" + project["id"]
     other = client.post("/api/projects", json={"name": "other", "repository": str(repository)}).json()

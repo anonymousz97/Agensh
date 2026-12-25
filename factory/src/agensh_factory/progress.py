@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 from itsdangerous import URLSafeSerializer
 from sqlalchemy import and_, case, func, or_, select
 
+from .attempt_pages import with_sync_run
 from .domain import get_project
 from .history import Cursor, Limit, _boundary
 from .models import Attempt, Delivery, Task
@@ -125,12 +126,13 @@ def _rows(db, project_id, run_id, rows):
     if run_id:
         attempts = attempts.where(Attempt.run_id == run_id)
     counts = dict(db.execute(attempts).all()) if rows else {}
-    for task, status, attempt, pull, delivery in rows:
+    for task, status, attempt, pull, delivery, sync_run_name in rows:
         checks = attempt.checks if attempt else []
         matching = [c for c in checks if attempt.head_sha and c.get("head_sha") == attempt.head_sha]
         yield {
             "id": task.id,
             "title": task.title,
+            "sync_run_name": sync_run_name,
             "status": status,
             "attempt_id": attempt.id if attempt else None,
             "attempt_count": counts.get(task.id, 0),
@@ -173,7 +175,7 @@ def register_progress(app, DB, USER, settings):
         user=USER,
     ):
         query, stage = _scope(db, project_id, run_id)
-        query = query.add_columns(Task, stage, Attempt, Delivery.pull, Delivery.state)
+        query = with_sync_run(query.add_columns(Task, stage, Attempt, Delivery.pull, Delivery.state))
         if status:
             query = query.where(stage == status)
         signer = URLSafeSerializer(
