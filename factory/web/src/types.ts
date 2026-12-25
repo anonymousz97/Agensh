@@ -322,7 +322,36 @@ export type Budget = {
   run?: Balance;
   observed_at: number;
 };
+export type TokenRank = { id: string; name: string; tokens: number };
+export type TokenEfficiency = {
+  attributed_records: number;
+  tokens: number | null;
+  records: number;
+  measured: number;
+  cached_records: number;
+  cached_tokens: number | null;
+  uncached_tokens: number | null;
+  cache_hit_rate: number | null;
+  failed_tokens: number | null;
+  cancelled_tokens: number | null;
+  retry_tokens: number | null;
+  accepted_tasks: number;
+  attempts_with_time: number;
+  mean_seconds: number | null;
+  tokens_per_accepted: number | null;
+  rate_version: string;
+  priced_records: number;
+  credits: number | null;
+  credit_models: { model: string; records: number; credits: number }[];
+  credits_per_accepted: number | null;
+  cost_per_accepted: { currency: string; amount: string } | null;
+  top_agents: TokenRank[];
+  top_projects: TokenRank[];
+  top_tasks: TokenRank[];
+  signals: { at: number; attempt_id: string; status: string }[];
+};
 export type Usage = {
+  efficiency?: TokenEfficiency;
   available: boolean;
   requests: number;
   measured_requests: number;

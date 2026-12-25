@@ -1,4 +1,10 @@
-import { origin, roleNames, runtimeName, type Assignment } from "./agents";
+import {
+  optimizationSummary,
+  origin,
+  roleNames,
+  runtimeName,
+  type Assignment,
+} from "./agents";
 import type { Attempt, Usage } from "./types";
 import { useObserved } from "./useObserved";
 
@@ -23,6 +29,9 @@ export function AssignmentInfo({
         {preview ? "Dự kiến" : "Đã giao"} · {runtimeName(profile.runtime)} ·{" "}
         {origin(profile.model_source)}
       </small>
+      {optimizationSummary(profile) && (
+        <small>{optimizationSummary(profile)}</small>
+      )}
       {profile.fallback_reason && (
         <small>
           Dự phòng cho {profile.requested_model || "model mặc định"}
@@ -88,6 +97,12 @@ export function AssignmentDetail({
         Factory v{profile.versions.global} · Dự án v{profile.versions.project} ·{" "}
         {profile.permissions === "read-only" ? "Chỉ đọc" : "Đọc và sửa"}
       </dd>
+      {optimizationSummary(profile) && (
+        <>
+          <dt>Tối ưu token</dt>
+          <dd>{optimizationSummary(profile)}</dd>
+        </>
+      )}
       {!!profile.token_limit && (
         <>
           <dt>Ngân sách lượt</dt>

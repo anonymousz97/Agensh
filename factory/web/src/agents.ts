@@ -1,3 +1,15 @@
+const notices: Record<string, string> = {
+  passed: "Kiểm tra mã gốc đạt",
+  failed: "Kiểm tra mã gốc thất bại, chưa gọi model",
+  cancelled: "Đã hủy kiểm tra mã gốc",
+  repeated_action: "3 lệnh liên tiếp cho cùng kết quả",
+  no_file_change: "12 lệnh chưa ghi nhận chỉnh sửa file",
+};
+
+export function optimizationNotice(status: string) {
+  return Object.hasOwn(notices, status) ? notices[status] : status;
+}
+
 export type AgentChoice = { model?: string | null; effort?: string | null };
 export type TaskAgent = AgentChoice & {
   role?: string | null;
@@ -9,6 +21,12 @@ export type AgentProfile = AgentChoice & {
   permissions?: "read-only" | "workspace-write";
   timeout?: number | null;
   token_limit?: number;
+  targeted_reads?: boolean;
+  compact_tools?: boolean;
+  tool_output_token_limit?: number;
+  baseline_checks?: boolean;
+  detect_repeated_actions?: boolean;
+  no_progress_warning?: boolean;
   max_concurrency?: number;
   fallback_model?: string | null;
   instructions?: string;
@@ -121,6 +139,20 @@ export function origin(source: string) {
     (names[scope] ?? scope) +
     (role === "rules" ? " · quy tắc" : role ? " · " + roleNames[role] : "")
   );
+}
+
+export function optimizationSummary(p: AgentProfile) {
+  return [
+    p.targeted_reads && "Đọc theo phạm vi",
+    p.compact_tools && "Tắt Apps, plugin và tìm kiếm web",
+    p.tool_output_token_limit &&
+      p.tool_output_token_limit.toLocaleString("vi-VN") + " token/kết quả",
+    p.baseline_checks && "Kiểm tra trước",
+    p.detect_repeated_actions && "Báo lặp",
+    p.no_progress_warning && p.permissions !== "read-only" && "Báo chưa sửa",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function inherited(

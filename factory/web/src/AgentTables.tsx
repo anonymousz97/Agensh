@@ -2,6 +2,7 @@ import type { AgentSettings, Policy, Scope } from "./agents";
 import {
   roleNames,
   inherited,
+  optimizationSummary,
   runtimeName,
   complexities,
   kinds,
@@ -101,6 +102,9 @@ export function Profiles({ settings, scope, edit }: Props) {
                         .filter(Boolean)
                         .join(" · ")}
                     </small>
+                    {optimizationSummary(effective) && (
+                      <small>{optimizationSummary(effective)}</small>
+                    )}
                   </td>
                   <td>
                     <div className="agent-config">

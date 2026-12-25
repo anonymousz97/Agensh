@@ -74,6 +74,7 @@ async function load(
     case "usage": {
       const query = new URLSearchParams({
         window_minutes: String(usage.minutes),
+        include_efficiency: "true",
       });
       if (run) query.set("run_id", run);
       if (usage.attempt) query.set("attempt_id", usage.attempt);

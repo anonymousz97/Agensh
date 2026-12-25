@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { optimizationNotice } from "./agents";
 import { date } from "./components";
 
 type Trace = {
@@ -126,7 +127,10 @@ export function SessionTrace({
                 {data.events.map((event) => (
                   <li key={event.id}>
                     #{event.seq ?? "?"} · {date(event.at)} · {event.event}{" "}
-                    {event.status ?? event.stop}
+                    {event.status &&
+                    event.event.endsWith(".optimization.warning")
+                      ? optimizationNotice(event.status)
+                      : (event.status ?? event.stop)}
                   </li>
                 ))}
               </ol>

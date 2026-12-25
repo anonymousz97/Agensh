@@ -103,7 +103,7 @@ def history_fixtures(app, settings, repo):
             return {"id": project.id, "base": base, "head": head, "feature": feature}
 
     @app.post("/__test__/metered-project")
-    def metered(zero: bool = False):
+    def metered(zero: bool = False, recent: bool = False):
         from agensh_factory.models import SessionTrace, SessionTurn, UsageFeed
         from agensh_factory.pricing import publish
         from agensh_factory.telemetry import record
@@ -169,6 +169,35 @@ def history_fixtures(app, settings, repo):
                     stop="end_turn",
                 )
             )
+            if recent:
+                from agensh_factory.models import Allocation
+
+                db.add(Allocation(project_id=p.id, token_limit=120_000))
+                record(
+                    db,
+                    p.id,
+                    "hot",
+                    {
+                        "agent": "agensh/codex",
+                        "model": "gpt-6.3-astra",
+                        "usage": {
+                            "input_tokens": 90000,
+                            "cached_input_tokens": 70000,
+                            "output_tokens": 10000,
+                        },
+                    },
+                    row.id,
+                )
+                db.add(
+                    Event(
+                        project_id=p.id,
+                        attempt_id=row.id,
+                        kind="acp.optimization.warning",
+                        actor="agensh",
+                        detail={"seq": 30, "turn": 1, "status": "repeated_action"},
+                    )
+                )
+                return {"project": p.id, "attempt": row.id}
             for seq in range(1, 31):
                 db.add(
                     Event(

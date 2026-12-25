@@ -27,6 +27,82 @@ type Props = {
   save: (change: Partial<Policy>) => Promise<void>;
 };
 
+const optimizationFields = {
+  targeted_reads: "Đọc code theo phạm vi",
+  compact_tools: "Tắt Apps, plugin và tìm kiếm web",
+  baseline_checks: "Kiểm tra trước khi gọi model",
+  detect_repeated_actions: "Cảnh báo lệnh lặp",
+  no_progress_warning: "Cảnh báo chưa có chỉnh sửa",
+} as const;
+
+function OptimizationFields({
+  current,
+  parent,
+}: {
+  current: AgentProfile;
+  parent: AgentProfile;
+}) {
+  return (
+    <fieldset className="agent-fields">
+      <legend>Tối ưu token</legend>
+      <div className="agent-grid">
+        {(
+          Object.keys(optimizationFields) as (keyof typeof optimizationFields)[]
+        ).map((key) => (
+          <label key={key}>
+            {optimizationFields[key]}
+            <select
+              name={key}
+              defaultValue={
+                current[key] === undefined ? "" : String(current[key])
+              }
+            >
+              <option value="">Kế thừa · {parent[key] ? "Bật" : "Tắt"}</option>
+              <option value="true">Bật</option>
+              <option value="false">Tắt</option>
+            </select>
+          </label>
+        ))}
+        <label>
+          Token mỗi kết quả công cụ
+          <input
+            type="number"
+            name="tool_output_token_limit"
+            min={0}
+            max={100000}
+            defaultValue={current.tool_output_token_limit ?? ""}
+            placeholder={
+              "Kế thừa · " +
+              (parent.tool_output_token_limit || "Codex mặc định")
+            }
+          />
+        </label>
+        <small>
+          Để trống để kế thừa. Số 0 dùng mặc định Codex. Giới hạn 512–100.000 áp
+          dụng cả cho log test và diff trong lịch sử. Mức quá thấp có thể làm
+          tăng số lượt đọc.
+        </small>
+        <small className="agent-wide">
+          Đọc theo phạm vi hướng dẫn agent tìm hàm liên quan và gộp các truy vấn
+          độc lập. Kiểm tra trước chạy bộ nghiệm thu trên mã gốc và chặn gọi
+          model nếu thất bại. Chỉ bật khi bộ kiểm tra đã chạy được trước bản
+          sửa.
+        </small>
+        <small className="agent-wide">
+          Chỉ tắt Apps, plugin và tìm kiếm web khi task không cần các tích hợp
+          này. Tùy chọn chỉ áp dụng trong phiên, không tắt máy chủ MCP cấu hình
+          riêng.
+        </small>
+        <small className="agent-wide">
+          Báo khi cùng lệnh cho cùng kết quả 3 lần liên tiếp hoặc sau 12 lệnh
+          chưa ghi nhận chỉnh sửa. Cảnh báo thứ hai chỉ áp dụng cho quyền sửa.
+          Cả hai đều không tự dừng phiên.
+        </small>
+      </div>
+    </fieldset>
+  );
+}
+
 function ProfileFields({
   settings,
   scope,
@@ -129,6 +205,7 @@ function ProfileFields({
           </small>
         </div>
       </fieldset>
+      <OptimizationFields current={current} parent={parent} />
       <label>
         Chỉ dẫn bổ sung cho agent
         <textarea
@@ -175,7 +252,16 @@ function ProfileFields({
 
 function profileFrom(form: FormData): AgentProfile {
   const data: Record<string, unknown> = { ...modelChoice(form) };
-  for (const key of ["timeout", "max_concurrency", "token_limit"])
+  for (const key of Object.keys(optimizationFields)) {
+    const value = form.get(key);
+    if (value === "true" || value === "false") data[key] = value === "true";
+  }
+  for (const key of [
+    "timeout",
+    "max_concurrency",
+    "token_limit",
+    "tool_output_token_limit",
+  ])
     if (form.get(key)) data[key] = Number(form.get(key));
   for (const key of [
     "permissions",
@@ -263,6 +349,14 @@ export function AgentEditor({ settings, scope, target, save, close }: Props) {
       if ("role" in target) {
         const profiles = { ...policy.profiles };
         const profile = profileFrom(form);
+        if (
+          action !== "reset" &&
+          profile.tool_output_token_limit &&
+          profile.tool_output_token_limit < 512
+        )
+          throw new Error(
+            "Đặt ít nhất 512 token mỗi kết quả, hoặc 0 để dùng mặc định Codex.",
+          );
         if (action === "reset" || !Object.keys(profile).length)
           delete profiles[target.role];
         else profiles[target.role] = profile;

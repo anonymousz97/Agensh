@@ -1,0 +1,150 @@
+.efficiency {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.efficiency .panel-header,
+.token-outcomes,
+.token-signals > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px 20px;
+}
+.efficiency .panel-header p,
+.efficiency small {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.token-accepted {
+  padding: 6px 10px;
+  border-radius: 5px;
+  color: var(--green);
+  background: #e7f4db;
+  font-weight: 600;
+  font-size: 11px;
+}
+.token-grid,
+.token-leaders {
+  display: grid;
+  gap: 21px;
+  padding: 18px 23px;
+  margin: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.token-grid dt,
+.token-ranking h3 {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0;
+}
+.token-grid dd {
+  margin: 6px 0;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.token-outcomes {
+  padding: 11px 23px;
+  font-size: 12px;
+  background: #f4f7f0;
+  justify-content: flex-start;
+}
+.token-outcomes b {
+  margin-left: 4px;
+}
+.token-leaders {
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 14px 32px;
+}
+.token-ranking ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.token-ranking li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: start;
+  font-size: 12px;
+  margin-top: 11px;
+}
+.token-ranking li strong {
+  font-weight: 600;
+  color: var(--green);
+}
+.token-ranking h3 {
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.rank-track {
+  grid-column: 1/-1;
+  height: 4px;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.rank-track i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+.token-method,
+.token-signals,
+.token-notice {
+  padding: 13px 23px;
+  line-height: 1.6;
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+}
+.token-signals > div {
+  padding: 7px 0;
+}
+.token-method summary,
+.token-signals summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--green);
+}
+.token-method a {
+  color: var(--green);
+  text-decoration: underline;
+}
+.token-notice {
+  background: #fff4e4;
+  color: #804010;
+}
+@media (max-width: 1050px) {
+  .token-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 590px) {
+  .token-grid,
+  .token-leaders,
+  .token-method,
+  .token-outcomes,
+  .token-signals,
+  .token-notice {
+    padding: 14px;
+  }
+  .token-grid dd {
+    font-size: 17px;
+  }
+  .token-grid {
+    gap: 13px;
+  }
+}
+@media (max-width: 360px) {
+  .token-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.token-grid dd.token-caption {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin: 0;
+}

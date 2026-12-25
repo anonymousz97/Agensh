@@ -58,6 +58,16 @@ test("model settings, assignment preview and role routing survive a reload", asy
   await dialog.getByLabel("Runtime").selectOption("codex");
   await dialog.getByLabel("Token tối đa mỗi lượt").fill("12500");
   await dialog.getByLabel("Số lượt song song").fill("1");
+  await dialog
+    .getByLabel("Đọc code theo phạm vi")
+    .selectOption("true", { timeout: 3200 });
+  await dialog
+    .getByLabel("Tắt Apps, plugin và tìm kiếm web")
+    .selectOption("true");
+  await dialog.getByLabel("Token mỗi kết quả công cụ").fill("2000");
+  await dialog.getByLabel("Kiểm tra trước khi gọi model").selectOption("true");
+  await dialog.getByLabel("Cảnh báo lệnh lặp").selectOption("true");
+  await dialog.getByLabel("Cảnh báo chưa có chỉnh sửa").selectOption("false");
   await dialog.getByLabel("Quyền trên repo").selectOption("read-only");
   await check();
   await dialog.getByRole("button", { name: "Lưu hồ sơ" }).click();
@@ -108,6 +118,14 @@ test("model settings, assignment preview and role routing survive a reload", asy
   const [attempt] = await (await page.request.get(path + "/attempts")).json();
   expect(attempt.status).toBe("queued");
   expect(attempt.agent_profile.token_limit).toBe(12500);
+  expect(attempt.agent_profile).toMatchObject({
+    targeted_reads: true,
+    compact_tools: true,
+    tool_output_token_limit: 2000,
+    baseline_checks: true,
+    detect_repeated_actions: true,
+    no_progress_warning: false,
+  });
   expect(attempt.agent_profile.permissions).toBe("read-only");
   await page.getByRole("link", { name: "Sessions" }).click();
   await expect(

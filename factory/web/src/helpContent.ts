@@ -211,6 +211,16 @@ export const topics: Topic[] = [
         body: "Chọn **Theo vai trò** và để model cùng reasoning của run ở **Kế thừa**. Tạo một task cho Main và một task cho Helper. Mỗi task có clone và session riêng. Main không tự mở agent phụ. Muốn chạy song song, chọn 2 worker khi host và dự án đủ slot. Nếu Helper cần kết quả của Main, đặt phụ thuộc và nghiệm thu Main trước.",
       },
       {
+        title: "Tối ưu token cho công việc trong repo",
+        body: "Vào **Agents & Models → Hồ sơ agent → Dự án**, bấm **Cấu hình** ở Helper rồi tìm **Tối ưu token**. Với việc chỉ cần file và test cục bộ, thử **Tắt Apps, plugin và tìm kiếm web**. Để tắt tùy chọn này nếu cần tích hợp. Máy chủ MCP cấu hình riêng vẫn theo thiết lập worker. Dùng **Đọc code theo phạm vi** khi mô tả có đường dẫn từ gốc repo và tên hàm. Agent nhận gợi ý vị trí từ commit gốc và có thể mở rộng khi cần.",
+        note: "Các tùy chọn mới mặc định tắt. Để trống để kế thừa. Số 0 ở **Token mỗi kết quả công cụ** dùng mặc định Codex. Chỉ thử giới hạn 512–100.000 khi output dài. Mức quá thấp cắt cả log test và diff, khiến agent phải đọc thêm. Đây là giới hạn cho từng kết quả trong lịch sử.",
+      },
+      {
+        title: "Kiểm tra mã gốc và theo dõi phiên",
+        body: "Bật **Kiểm tra trước khi gọi model** nếu lệnh nghiệm thu chạy được trên commit gốc. Khi kiểm tra lỗi, lượt dừng trước khi gọi model. Xem lỗi và sửa môi trường hoặc lệnh. Nếu task phải sửa test đang đỏ hoặc tạo file mà lệnh yêu cầu, hãy tắt kiểm tra trước. Factory vẫn kiểm tra kết quả sau khi sửa.",
+        note: "Bật **Cảnh báo lệnh lặp** và **Cảnh báo chưa có chỉnh sửa** để thấy 3 lệnh liên tiếp giống nhau cho cùng kết quả hoặc 12 lệnh chưa thấy sự kiện sửa file. Cảnh báo thứ hai chỉ dùng cho quyền sửa. Các tín hiệu phụ thuộc vào dữ liệu Codex gửi về. Xem phiên trong **Token burn** trước khi quyết định hủy.",
+      },
+      {
         title: "Chọn vai trò tự động",
         body: "Trong **Quy tắc định tuyến**, đặt điều kiện loại việc hoặc độ phức tạp. Ví dụ, gán việc Review đơn giản cho Helper. Khi task chọn Tự động, quy tắc khớp đầu tiên ở dự án được ưu tiên, sau đó đến Factory, cuối cùng là Main Agent. Vai trò chọn trực tiếp trên task luôn được ưu tiên.",
       },
@@ -296,6 +306,11 @@ export const topics: Topic[] = [
         title: "Đọc mức tiêu thụ",
         body: "Trong **Token burn**, chọn khoảng thời gian, dự án, run hoặc attempt cần xem. Tổng ngân sách dùng input cộng output. Cache đã nằm trong input, reasoning có thể nằm trong output. Final evaluation được tính riêng. Không cộng lại các số này.",
         note: "Thiếu telemetry khác với dùng 0 token. Codex exec có thể trả token nhưng thiếu tên model. Chỉ ước tính chi phí khi có dữ liệu và đơn giá được công bố bằng factory add-price.",
+      },
+      {
+        title: "So sánh hiệu quả giữa các lần chạy",
+        body: "Trong **Hiệu quả sử dụng token**, xem input chưa cache, tỷ lệ cache và credit Standard ước tính cho GPT-6.3 Astra hoặc GPT-6.2 Sol có số liệu phù hợp. Xem độ phủ trước khi so sánh. Mở **Cách tính và credit theo model** để xem từng model. Dấu gạch ngang nghĩa là chưa đủ dữ liệu. Đơn giá tiền tệ được quản lý riêng.",
+        note: "Mỗi task đã duyệt chịu cả phần token của các lượt lỗi, hủy và thử lại trong bộ lọc. Các nhóm này có thể trùng nhau. Bỏ bộ lọc run và lượt để xem tối đa 5 dự án có quyền xem tiêu thụ nhiều nhất. Khi có đủ dữ liệu, Factory cảnh báo nếu tốc độ hiện tại có thể chạm trần trong 5 phút tới. Dự báo chưa tính phần giữ chỗ.",
       },
       {
         title: "Đặt ngân sách",

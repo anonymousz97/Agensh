@@ -59,6 +59,10 @@ test("a new member can get help before connecting a project", async ({
   await expect(page).toHaveURL(/#\/help\?topic=agents&step=\d+$/);
   await page.reload();
   await expect(page.getByRole("article")).toContainText("Helper");
+  await expect(page.getByRole("article")).toContainText(
+    "Tắt Apps, plugin và tìm kiếm web",
+    { timeout: 2500 },
+  );
   const target = page
     .getByRole("listitem")
     .filter({ hasText: "model dự phòng" })

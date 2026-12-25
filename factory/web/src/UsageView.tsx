@@ -1,4 +1,5 @@
 import { BudgetPanel } from "./BudgetPanel";
+import { EfficiencyPanel } from "./EfficiencyPanel";
 import { api } from "./api";
 import { date, Empty, Metric, Panel, short, number } from "./components";
 import type { Attempt, Usage } from "./types";
@@ -293,6 +294,21 @@ export function UsageView({
               run={run}
               system={system}
               refresh={refresh}
+            />
+          )}
+          {u.efficiency && (
+            <EfficiencyPanel
+              data={u.efficiency}
+              inspect={inspectAttempt}
+              balance={
+                attempt
+                  ? undefined
+                  : run
+                    ? data.budget?.run
+                    : data.budget?.project
+              }
+              rate={u.coverage === "measured" ? u.burn_per_minute : null}
+              projects={!run && !attempt}
             />
           )}
           {u.available ? (
