@@ -185,21 +185,23 @@ function Dashboard({
             <h1>{current.title}</h1>
           </div>
           <div className="project-controls">
-            <Icon name="folder" />
-            <select
-              className="topbar-project"
-              title={project?.name}
-              aria-label="Chọn dự án"
-              value={selected}
-              onChange={(e) => selectProject(e.target.value)}
-            >
-              {!projects.length && <option value="">Chưa có dự án</option>}
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div className="project-picker">
+              <Icon name="folder" />
+              <select
+                className="topbar-project"
+                title={project?.name}
+                aria-label="Chọn dự án"
+                value={selected}
+                onChange={(e) => selectProject(e.target.value)}
+              >
+                {!projects.length && <option value="">Chưa có dự án</option>}
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             {admin && (
               <button
                 className="icon-button"

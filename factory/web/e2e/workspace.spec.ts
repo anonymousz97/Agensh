@@ -95,6 +95,42 @@ test("the compact sidebar keeps navigation, account and project actions", async 
   await expect(projectPicker(page)).toHaveValue(project);
 });
 
+test("the folder and project name share one focus ring and click target", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1175, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const project = await populatedWorkspace(page);
+  const picker = projectPicker(page);
+  const connect = page.getByRole("button", { name: "Kết nối dự án" });
+  await page.getByRole("button", { name: /thanh bên/ }).press("Tab");
+  await expect(picker).toBeFocused();
+  const folder = page.locator(".project-controls svg").first();
+  await expect(folder).toBeVisible();
+  const center = await folder.evaluate((icon) => {
+    const box = icon.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  expect(
+    await picker.evaluate(
+      (el, { x, y }) => document.elementFromPoint(x, y) === el,
+      center,
+    ),
+  ).toBe(true);
+  await expect(picker).toHaveCSS("outline-width", "2px");
+  // WebKit on macOS uses Option-Tab to include buttons in keyboard navigation.
+  const macWebKit = browserName === "webkit" && process.platform === "darwin";
+  await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab");
+  await expect(connect).toBeFocused();
+  await connect.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Kết nối dự án" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveValue(project);
+});
+
 test("quick navigation respects editing, dialogs, composition, focus and browser history", async ({
   page,
 }) => {
