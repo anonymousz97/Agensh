@@ -322,8 +322,13 @@ export const topics: Topic[] = [
       },
       {
         title: "Khi không còn đủ token",
-        body: "So sánh phần đã dùng và phần đang giữ chỗ. Mỗi lần giao có model dùng mức giữ chỗ lớn hơn giữa dự án và run. Có thể chờ lượt khác kết thúc. Nếu run đã pause vì chạm ngưỡng, chủ dự án có thể **Tăng ngân sách run** có lý do rồi **Resume run** sau khi kiểm tra các cấp còn lại.",
+        body: "Xem lý do tạm dừng bên dưới **Project Run**. Trong **Token burn**, so sánh phần đã dùng và phần đang giữ chỗ của từng cấp. Mỗi lượt gọi model giữ mức lớn hơn giữa dự án và run. Nếu chỉ thiếu chỗ tạm thời, có thể chờ lượt khác kết thúc.",
         note: "Ngưỡng token là ngưỡng mềm. Khi dữ liệu đến trễ hoặc trong lúc chờ dừng, tổng thực tế có thể vượt mức đặt.",
+      },
+      {
+        title: "Gỡ trần của run đang tạm dừng",
+        body: "Đợi trạng thái **Đã pause**. Chủ dự án chọn **Tăng ngân sách run**, nhập mức mới hoặc đánh dấu **Bỏ hạn mức token của run**. Ghi lý do và xác nhận. Số đã dùng vẫn được giữ. Kiểm tra thời hạn, hạn mức dự án, Factory và hồ sơ agent trước khi chọn **Resume run**.",
+        note: "Resume cho phép cấp việc tiếp từ hàng đợi. Nếu một lượt đã bị hủy sau thời gian chờ, kiểm tra phần việc còn lại rồi giao lại task. Run đã dừng hẳn cần tạo mới.",
       },
     ],
   },

@@ -144,8 +144,9 @@ các phiên của tài khoản tương ứng.
   --reason "$reason"`. Lệnh cần worker đang hoạt động để thấy đúng các PID.
 - Budget là giới hạn mềm. Token đã phát sinh có thể tới muộn, phần đang
   chạy có thể vượt mức. Kiểm tra phạm vi host, project, run, slot và phần
-  dự trữ. Nếu pause, đợi drain rồi owner tăng ngân sách và ghi lý do trước
-  khi Resume. Nếu stop, đợi xác nhận dừng và đối soát, tạo run mới theo
+  dự trữ. Nếu pause, đợi **Đã pause**. Chủ dự án có thể tăng hoặc gỡ trần
+  riêng của run trong **Tăng ngân sách run** và phải ghi lý do. Kiểm tra các
+  hạn mức khác trước khi Resume. Nếu stop, đợi xác nhận dừng và đối soát, tạo run mới theo
   quyết định của owner. Dữ liệu thiếu vẫn là unknown.
 - Khi dừng run, giữ lại DB Factory, Git mirror và volume Gitea. Theo dõi
   dung lượng cả thư mục host lẫn volume. Dùng [retention có xem trước](factory-backup.md)

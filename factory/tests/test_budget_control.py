@@ -71,6 +71,62 @@ def test_resume_requires_owner_decision_and_fresh_version(client, project, runne
     assert status(client, project, run)["run"]["used"] == 112
 
 
+def test_owner_can_explicitly_remove_only_a_paused_run_limit(client, project, runner):
+    run = create_run(client, project, token_limit=100)
+    queued = dispatch_run(client, project, run, task(client, project)).json()
+    assert grant(client, project, run, 0, remove_limit=True).status_code == 409
+    assert action(client, project, run, "start").status_code == 202
+    with runner.sessions.begin() as db:
+        usage(db, queued)
+    runner.tick()
+    paused = latest(client, project, run)
+    assert paused["state"] == "paused" and paused["reason"] == "tokens"
+    assert grant(client, project, run, 0, remove_limit=True).status_code == 409
+    assert grant(client, project, paused, 0, remove_limit="true").status_code == 422
+    assert grant(client, project, paused, 0, remove_limit=True, reason=" ").status_code == 422
+    assert grant(client, project, paused, 200, remove_limit=True).status_code == 409
+    assert (
+        grant(client, project, paused, 0, remove_limit=True, reason="Owner removed run cap").status_code
+        == 200
+    )
+    approved = latest(client, project, run)
+    assert approved["token_limit"] == 0 and approved["state"] == approved["desired_state"] == "paused"
+    assert approved["version"] == paused["version"] + 1
+    assert grant(client, project, approved, 0, remove_limit=True).status_code == 409
+    assert grant(client, project, approved, 200).status_code == 409
+    assert action(client, project, paused, "resume").status_code == 409
+    report = status(client, project, approved)["run"]
+    assert report["limit"] == 0 and report["used"] == 112 and report["warning"] is None
+    assert action(client, project, approved, "resume").status_code == 202
+    runner.tick()
+    drain(runner)
+    with runner.sessions() as db:
+        assert db.get(Attempt, queued["id"]).status == "review"
+        audit = db.scalars(select(Event).where(Event.kind == "run.budget_limit_removed")).one()
+        assert audit.actor == "operator" and audit.project_id == project["id"]
+        assert audit.detail == {
+            "run_id": run["id"],
+            "version": approved["version"],
+            "previous_limit": 100,
+            "token_limit": 0,
+            "reason": "Owner removed run cap",
+        }
+
+
+def test_removing_run_limit_does_not_clear_project_budget(client, project, runner):
+    assert set_limit(client, project, token_limit=100, reservation_tokens=0).status_code == 200
+    run = create_run(client, project, token_limit=100)
+    queued = dispatch_run(client, project, run, task(client, project)).json()
+    assert action(client, project, run, "start").status_code == 202
+    with runner.sessions.begin() as db:
+        usage(db, queued)
+    runner.tick()
+    paused = latest(client, project, run)
+    assert grant(client, project, paused, 0, remove_limit=True).status_code == 200
+    assert status(client, project, run)["project"]["limit"] == 100
+    assert action(client, project, latest(client, project, run), "resume").status_code == 409
+
+
 def test_stop_waits_for_process_and_keeps_uncommitted_work(client, project, runner, settings):
     run = create_run(client, project, token_limit=100, on_exhaustion="stop", timeout=30)
     with runner.sessions.begin() as db:
@@ -147,9 +203,11 @@ def test_grant_and_factory_spend_protected_from_operator(client, project):
     path = root(project)
     assert client.put(path + "/members/alice", json={"role": "operator"}).status_code == 200
     assert grant(peer, project, run, 7500).status_code == 403
+    assert grant(peer, project, run, 0, remove_limit=True).status_code == 403
     assert set_limit(peer, project).status_code == 403
     assert set(status(peer, project)["factory"]) == {"limit", "warning"}
     assert client.put(path + "/members/alice", json={"role": "viewer"}).status_code == 200
+    assert grant(peer, project, run, 0, remove_limit=True).status_code == 403
     assert set_limit(peer, project).status_code == 403
     assert "used" in status(peer, project)["project"]
     assert client.delete(path + "/members/alice").status_code == 200

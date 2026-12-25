@@ -55,6 +55,7 @@ export function BudgetDecision({
 }: DecisionProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [removeLimit, setRemoveLimit] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (pending) return;
@@ -67,7 +68,8 @@ export function BudgetDecision({
         {
           version: (run ?? policy).version,
           reason: f.get("reason"),
-          token_limit: Number(f.get("token_limit")),
+          token_limit: removeLimit ? 0 : Number(f.get("token_limit")),
+          ...(run && removeLimit ? { remove_limit: true } : {}),
           ...(policy
             ? {
                 max_workers: Number(f.get("max_workers")),
@@ -99,6 +101,7 @@ export function BudgetDecision({
             <input
               name="token_limit"
               type="number"
+              disabled={removeLimit}
               min={run ? Math.max(run.used_tokens, run.token_limit) + 1 : 0}
               max={2000000000}
               required
@@ -122,6 +125,23 @@ export function BudgetDecision({
             </>
           )}
         </div>
+        {run && (
+          <label className="form-check">
+            <input
+              type="checkbox"
+              checked={removeLimit}
+              onChange={(e) => setRemoveLimit(e.target.checked)}
+              aria-describedby="run-limit-note"
+            />
+            Bỏ hạn mức token của run
+          </label>
+        )}
+        {run && (
+          <p className="muted" id="run-limit-note">
+            Hạn mức của Factory, dự án và hồ sơ agent vẫn áp dụng. Lượt đã bị
+            hủy cần được giao lại.
+          </p>
+        )}
         <p>
           {run
             ? "Đã dùng " +
@@ -147,7 +167,13 @@ export function BudgetDecision({
           </p>
         )}
         <button className="primary" disabled={pending}>
-          {pending ? "Đang lưu…" : run ? "Duyệt hạn mức" : "Lưu hạn mức"}
+          {pending
+            ? "Đang lưu…"
+            : removeLimit
+              ? "Xác nhận bỏ hạn mức"
+              : run
+                ? "Duyệt hạn mức"
+                : "Lưu hạn mức"}
         </button>
       </form>
     </Modal>

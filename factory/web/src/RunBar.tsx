@@ -13,6 +13,30 @@ type Command = {
   state: string;
   error: string | null;
 };
+
+const runReasons: Record<string, string> = {
+  tokens: "Đã chạm hạn mức token của run",
+  project_tokens: "Đã chạm hạn mức token của dự án",
+  factory_tokens: "Đã chạm hạn mức token của Factory",
+  tokens_reservation: "Run không còn đủ token để giữ chỗ cho lượt tiếp theo",
+  project_tokens_reservation:
+    "Dự án không còn đủ token để giữ chỗ cho lượt tiếp theo",
+  factory_tokens_reservation:
+    "Factory không còn đủ token để giữ chỗ cho lượt tiếp theo",
+  deadline: "Đã hết thời hạn run",
+  operator: "Người điều phối đã yêu cầu dừng",
+};
+
+function reasonText(run: RunRecord) {
+  if (!run.reason) return "";
+  if (
+    run.token_limit === 0 &&
+    (run.reason === "tokens" || run.reason === "tokens_reservation")
+  )
+    return "Đã bỏ hạn mức token của run";
+  return runReasons[run.reason] ?? run.reason;
+}
+
 export function RunBar({
   project,
   runs,
@@ -180,7 +204,7 @@ export function RunBar({
           </div>
           <p className="footnote">
             Run {short(run.id)} · bắt đầu {date(run.started_at)}
-            {run.reason ? ` · ${run.reason}` : ""}
+            {run.reason && ` · ${reasonText(run)}`}
             {run.preflight?.harness_version
               ? ` · ${run.preflight.harness_version}`
               : ""}
@@ -339,6 +363,7 @@ function RunForm({
             <input
               name="budget"
               type="number"
+              aria-describedby="run-budget-note"
               min={0}
               max={2000000000}
               defaultValue={0}
@@ -363,11 +388,12 @@ function RunForm({
           Mức giữ chỗ lấy số lớn hơn giữa dự án và run. Lượt checks không giữ
           token.
         </p>
-        <p className="muted">
-          Hạn mức là ngưỡng mềm. Khi tạm dừng cấp việc, hàng đợi được giữ lại.
-          Lượt đang chạy vẫn có thể dùng token và sẽ bị yêu cầu hủy khi hết thời
-          gian chờ. Nếu dự án hoặc run chọn dừng ngay, worker yêu cầu hủy khi
-          phát hiện hết hạn mức.
+        <p className="muted" id="run-budget-note">
+          Để 0 nếu không muốn giới hạn token của run. Hạn mức ở các cấp khác vẫn
+          áp dụng. Tổng token bằng input (gồm cả cache) cộng output. Khi tạm
+          dừng cấp việc, hàng đợi được giữ lại. Lượt đang chạy vẫn có thể dùng
+          token và sẽ bị yêu cầu hủy khi hết thời gian chờ. Nếu dự án hoặc run
+          chọn dừng ngay, worker yêu cầu hủy khi phát hiện hết hạn mức.
         </p>
         {error && (
           <p className="error" role="alert">

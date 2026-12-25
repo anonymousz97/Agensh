@@ -77,12 +77,21 @@ Retry tạo một lệnh mới. Lượt chỉ kiểm tra và đồng bộ không
 ## Run, session và worker
 
 Run giữ cấu hình lúc tạo, gồm runtime, model, số slot, thời gian chờ,
-lệnh kiểm tra, thời hạn và kiểu bàn giao. Có thể tăng hạn mức có version
-và lý do. `preflight/start/pause/resume/stop` có lệnh và trạng thái riêng.
+lệnh kiểm tra, thời hạn và kiểu bàn giao.
+`preflight/start/pause/resume/stop` có lệnh và trạng thái riêng.
 Runner xác nhận trạng thái sau khi hoàn tất các bước cần thiết. Thời hạn
 tính cả lúc pause. Pause ngừng cấp việc và áp dụng grace period. Stop hủy
 việc chờ và yêu cầu dừng nhóm tiến trình. Khi còn publication chưa rõ
 kết quả, cần đối soát trước khi xác nhận dừng.
+
+Chủ dự án dùng `PUT /api/projects/{id}/runs/{run_id}/budget` khi cả trạng thái
+hiện tại và trạng thái yêu cầu đều là `paused`, run đang có hạn mức hữu hạn.
+Gửi `version` hiện tại, `reason` một dòng dài 5–500 ký tự và `token_limit`
+cao hơn, đủ cho lượt tiếp theo. Để bỏ trần, gửi đồng thời `token_limit: 0`
+và `remove_limit: true`. Số 0 đơn lẻ bị từ chối. Cập nhật tăng version,
+ghi `run.budget_increased` hoặc `run.budget_limit_removed` kèm người duyệt,
+lý do, mức cũ và mức mới. Run vẫn tạm dừng. Lệnh `resume` kiểm tra lại các
+hạn mức còn hiệu lực và thời hạn. Lượt đã bị hủy cần một lần giao việc mới.
 
 `attempt_id`, generation và ID phiên native là ba định danh riêng.
 Một attempt chạy checks hoặc sync có thể dùng slot mà không mở phiên

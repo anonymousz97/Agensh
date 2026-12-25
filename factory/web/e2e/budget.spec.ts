@@ -74,3 +74,59 @@ test("project reservation, stale edits and a distinct grant on a spent run", asy
   await expect(report).toContainText("900.000", { timeout: 8000 });
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
+
+test("removing a paused run's cap preserves usage and requires a separate resume", async ({
+  page,
+}) => {
+  const headers = { "x-factory-request": "1" };
+  await page.request.post("/api/login", {
+    headers,
+    data: { username: "operator", password: "browser-tests-only-123" },
+  });
+  const { project, run } = await (
+    await page.request.post("/__test__/metered-project", { headers })
+  ).json();
+  await page.goto("/#/usage");
+  await page
+    .getByRole("combobox", { name: "Chọn dự án" })
+    .selectOption(project);
+  await page.getByRole("combobox", { name: "Project Run" }).selectOption(run);
+  await expect(page.getByText(/Đã chạm hạn mức token của run/)).toBeVisible();
+  const grant = page.getByRole("button", { name: "Tăng ngân sách run" });
+  await grant.click();
+  const dialog = page.getByRole("dialog");
+  const remove = dialog.getByRole("checkbox", {
+    name: "Bỏ hạn mức token của run",
+  });
+  await expect(remove).not.toBeChecked();
+  await dialog.getByLabel("Hạn mức mới").fill("2000000");
+  await remove.check();
+  await expect(dialog.getByLabel("Hạn mức mới")).toBeDisabled();
+  await remove.uncheck();
+  await expect(dialog.getByLabel("Hạn mức mới")).toHaveValue("2000000");
+  await remove.check();
+  await expect(dialog).toContainText("dự án");
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const save = dialog.getByRole("button", { name: "Xác nhận bỏ hạn mức" });
+  await save.click();
+  await expect(dialog.getByLabel("Lý do thay đổi")).toBeFocused();
+  await dialog
+    .getByLabel("Lý do thay đổi")
+    .fill("Cho phép chạy tiếp tác vụ đã duyệt");
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(grant).toHaveCount(0);
+  await expect(page.getByText(/Đã bỏ hạn mức token của run/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resume run" })).toBeEnabled();
+  await expect(page.locator(".run-facts")).toContainText("1.1M / ∞");
+  await page.reload();
+  await expect(page.locator(".run-facts")).toContainText("1.1M / ∞");
+  const row = page
+    .getByRole("row")
+    .filter({ has: page.getByText("Run", { exact: true }) });
+  await expect(row).toContainText("Không giới hạn");
+  await expect(row).toContainText("1.100.000");
+  await expect(page.getByRole("button", { name: "Resume run" })).toBeVisible();
+});

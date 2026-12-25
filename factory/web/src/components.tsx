@@ -25,7 +25,7 @@ export const labels: Record<string, string> = {
   starting: "Đang khởi động",
   checking: "Đang kiểm tra",
   paused: "Đã pause",
-  pausing: "Đang chờ drain",
+  pausing: "Đang tạm dừng",
   stopped: "Đã dừng",
   stopping: "Đang dừng",
   blocked: "Bị chặn",

@@ -246,12 +246,20 @@ còn lại tại cả ba cấp trước khi giao việc. Trạng thái unknown g
 **Tạm dừng cấp việc** giữ hàng đợi. Run chờ hết thời gian đã cấu hình rồi
 hủy lượt chưa kết thúc. Việc đang chạy vẫn có thể dùng token trong lúc chờ.
 **Yêu cầu dừng ngay** gửi lệnh hủy khi worker phát hiện hết hạn mức và
-giữ clone cùng log để kiểm tra. Run chỉ chuyển sang stopped khi đã đối soát. Để tiếp tục
-một run paused đã hết hạn mức, owner dùng **Tăng ngân sách run**, nhập lý do,
-rồi người vận hành bấm **Resume run**. Cần còn hạn mức ở mọi cấp. API
+giữ clone cùng log để kiểm tra. Run chỉ chuyển sang stopped khi đã đối soát.
+
+Để chạy không đặt trần riêng, giữ **Soft token cap** ở mức mặc định 0.
+Nếu run có trần, xem lý do tạm dừng bên dưới **Project Run**. Đợi **Đã pause**
+rồi chủ dự án chọn **Tăng ngân sách run**, nhập mức cao hơn hoặc đánh dấu
+**Bỏ hạn mức token của run**, ghi lý do và xác nhận. Thao tác này giữ số đã
+dùng và hàng đợi. Kiểm tra thời hạn và các hạn mức khác rồi chọn **Resume run**.
+Lượt đã bị hủy cần được xem lại và giao lại.
+
+API
 `GET /api/projects/{id}/budget` nhận `run_id` tùy chọn. Cập nhật dự án bằng
-`PUT /api/projects/{id}/budget`, cấp thêm cho run bằng
-`PUT /api/projects/{id}/runs/{run_id}/budget`. Cả hai yêu cầu version hiện tại.
+`PUT /api/projects/{id}/budget`, thay đổi trần của run bằng
+`PUT /api/projects/{id}/runs/{run_id}/budget`. Cả hai yêu cầu version hiện tại
+và lý do. Xem [hợp đồng cập nhật](../docs/factory-contracts.md#run-session-và-worker).
 Runtime chưa bảo đảm được trần input sẽ từ chối strict. Xem thêm
 [chính sách proxy riêng](../core/proxy/README.md#dedicated-factory-proxy).
 
