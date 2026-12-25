@@ -8,6 +8,7 @@ kiểu bàn giao, gồm tích hợp cục bộ và PR qua Gitea riêng của run
 - [Chạy trên máy cá nhân](../factory/README.md) với SQLite và worker local.
 - [Cài cho nhóm](factory-operations.md) với Compose, MySQL và hai daemon Docker.
 - [Cấu hình agent và model](factory-agents.md) theo vai trò và dự án.
+- [Tối ưu token và đọc chi phí trên mỗi task đã duyệt](factory-token-optimization.md).
 - [Đối chiếu nghiệm thu bản 0.3.0](factory-release.md) theo sáu tab gốc và tám kịch bản.
 - [Kiểm tra hợp đồng](factory-contracts.md) về quyền, vòng đời và tính usage.
 

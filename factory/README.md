@@ -10,6 +10,7 @@ mã đã duyệt về repository nguồn.
 | Thử trên máy cá nhân | [Chạy cục bộ](#chạy-cục-bộ) với SQLite và một worker |
 | Làm theo từng bước trong giao diện | [Help trên máy cá nhân](http://127.0.0.1:8787/#/help) sau khi khởi động |
 | Chọn model cho Main, Helper và từng repo | [Agents & Models](../docs/factory-agents.md) |
+| Kiểm tra mã gốc, giảm công cụ và theo dõi token | [Tối ưu token theo vai trò](../docs/factory-token-optimization.md) |
 | Vận hành nhóm | [Compose, MySQL, phân quyền và nâng cấp](../docs/factory-operations.md) |
 | Xem quy tắc nghiệm thu | [PR, CI và review độc lập](../docs/factory-delivery.md) |
 | Xử lý phiên gián đoạn | [Recovery](../docs/factory-recovery.md) |

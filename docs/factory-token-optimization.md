@@ -1,0 +1,113 @@
+# Giảm token cho từng dự án và vai trò
+
+Mục tiêu là giảm mức tiêu thụ cho một task đã được nghiệm thu. So sánh cùng
+một commit gốc, yêu cầu, bộ kiểm tra và tiêu chuẩn review. Đối chiếu cả
+thời gian và số lần phải làm lại.
+
+## Cấu hình trên giao diện
+
+1. Chọn dự án rồi mở **Agents & Models → Hồ sơ agent → Dự án**. Bấm
+   **Cấu hình** ở vai trò muốn thử. Quản trị viên có thể đặt mặc định trong
+   **Toàn Factory**. Có thể thử trước trên một Helper.
+2. Giữ model cho Main phù hợp với việc khó. Với Helper làm test nhỏ,
+   chọn model và mức reasoning đã kiểm chứng trong **Model Registry**.
+   Chọn **Theo vai trò** khi tạo run và để model, reasoning của run và task
+   ở **Kế thừa**. Xem trước hồ sơ lúc giao và đối chiếu model ghi nhận
+   ở chi tiết lượt. Xem [thứ tự ưu tiên và định tuyến](factory-agents.md).
+3. Ở **Tối ưu token**, chỉ bật các tùy chọn phù hợp. Bấm **Lưu hồ sơ**.
+   Mỗi trường kế thừa riêng. Giá trị tắt và số 0 ghi đè cấp cha.
+   Lượt đã giao giữ cấu hình đã chụp. Check thuần và đồng bộ Git không gọi model.
+4. Dùng **Token burn** để xem kết quả. Muốn hoàn tác, chọn **Kế thừa** hoặc
+   tắt từng trường, lưu lại và kiểm tra hồ sơ của lần giao tiếp theo.
+
+### Chọn theo loại việc
+
+| Trường hồ sơ | Cách dùng |
+| --- | --- |
+| `compact_tools` | Tắt Apps, plugin và tìm kiếm web của Codex trong phiên. Thử trước cho task chỉ dùng file và lệnh ở repo. Giữ nguyên nếu công việc cần tích hợp hoặc kỹ năng của plugin. |
+| `targeted_reads` | Khuyến khích đọc theo phạm vi, gộp truy vấn độc lập, kiểm tra phần bị cắt. Ghi rõ đường dẫn từ gốc repo và tên hàm trong task để nhận gợi ý vị trí. |
+| `tool_output_token_limit` | 0 dùng cấu hình mặc định của Codex. Giá trị 512–100.000 giới hạn từng kết quả công cụ đưa vào lịch sử. Mức thấp có thể cắt log test và diff làm tăng lượt đọc. `token_limit` là ngưỡng mềm riêng cho tổng token mỗi lượt. |
+| `baseline_checks` | Chạy bộ lệnh nghiệm thu trên mã gốc trước khi gọi model. Chỉ bật khi bộ lệnh này dự kiến đạt trên mã gốc. |
+| `detect_repeated_actions` | Cảnh báo một lần sau 3 lệnh liên tiếp giống nhau với cùng thư mục nếu có, cùng output và mã thoát. |
+| `no_progress_warning` | Cảnh báo một lần sau 12 lệnh shell chưa ghi nhận sự kiện sửa file thành công. Chỉ áp dụng cho quyền sửa. |
+
+Mọi tùy chọn trên mặc định tắt hoặc bằng 0. Factory giữ nguyên sandbox,
+quyền, chỉ dẫn trong repo và bước nghiệm thu. Tắt tích hợp chỉ thay đổi
+cờ của tiến trình, không sửa cấu hình cá nhân và không chặn mạng. Máy chủ
+MCP khai báo riêng vẫn theo cấu hình của worker và runtime. Codex exec
+của Factory vốn chạy với `--ignore-user-config`. Xem
+[tham chiếu cấu hình Codex](https://learn.chatgpt.com/docs/config-file/config-reference).
+
+**Gợi ý vị trí** chỉ dùng đường dẫn hiện diện trong yêu cầu tại SHA gốc.
+Factory tra tối đa 6 đường dẫn Python, JS/TS, Go hoặc Rust dạng thông thường.
+Mỗi Git blob không quá 160 KiB, chỉ lấy tên khai báo được nhắc và số dòng
+cùng vài đường dẫn AGENTS.md liên quan. Gợi ý có thể thiếu hoặc không khớp
+sau khi sửa. Agent vẫn cần đọc chỉ dẫn và kiểm tra phạm vi thay đổi.
+
+**Kiểm tra trước** dùng lệnh của run hoặc của dự án nếu giao riêng. Với
+repo cục bộ, lệnh chạy trên bản sao riêng và phải để checkout sạch.
+Với PR Gitea, lệnh chạy trên bản xuất của commit trong CI cách ly như khi
+nghiệm thu. Lệnh thiếu, lỗi hoặc làm bẩn checkout cục bộ khiến lượt thất
+bại trước khi gọi model. Xem lỗi và log riêng `baseline-N.log` trên worker.
+Tính thêm thời gian chạy kiểm tra khi đặt timeout. Nếu sửa test đỏ hoặc
+lệnh cần file sắp được tạo, tắt kiểm tra trước ở vai trò phù hợp. Kiểm tra
+sau khi sửa và duyệt đúng commit vẫn bắt buộc để nghiệm thu thay đổi.
+
+**Cảnh báo** phụ thuộc vào sự kiện Codex gửi. Sửa qua shell có thể không
+phát sinh sự kiện sửa file. Trong **Token burn**, bấm **Mở lượt** để kiểm
+tra phiên và quyết định có hủy hay không. Hệ thống chỉ lưu mã cảnh báo và
+liên kết với lượt. Phần so sánh lệnh dùng dấu băm trong bộ nhớ, không đưa
+lệnh hoặc nội dung kết quả vào cảnh báo.
+
+## Cách đọc số liệu
+
+- Ngân sách nhóm bằng input cộng output và tách phần đánh giá cuối. Cache
+  nằm trong input, reasoning có thể nằm trong output. Giảm credit chưa
+  chắc giảm token hoặc thời gian. Tỷ lệ cache là tổng input đọc từ cache
+  chia tổng input của các bản ghi có báo bộ đếm này. Input chưa cache dùng
+  cùng tập bản ghi. Số 0 có nghĩa là đã đo được 0. Dấu gạch ngang là thiếu
+  dữ liệu hoặc không có mẫu phù hợp.
+- **Token / task đã duyệt** chia tổng token nhóm trong bộ lọc cho số task
+  có lượt đã duyệt và có số đo trong đó. Tính cả chi phí lượt lỗi, hủy và
+  thử lại. Lượt thử lại được xác định theo lịch sử giao agent của cùng task,
+  kể cả ở run khác. Các nhóm có thể trùng nhau. Thời gian trung bình lấy
+  toàn bộ thời lượng mỗi lượt đã kết thúc có số đo trong bộ lọc, mỗi lượt một lần.
+- Nếu dữ liệu nhóm thiếu hoặc không gắn đủ với lượt, Factory ẩn bình quân
+  token và chi phí. Tổng có thể chỉ phản ánh phần đo được. Bình quân tiền
+  cần đủ đơn giá đã gắn theo phiên bản trong cùng một loại tiền.
+- Credit là ước tính theo [bảng giá Codex Standard](https://learn.chatgpt.com/docs/pricing)
+  ngày 25/12/2026. Số credit trên một triệu token input chưa cache, input
+  đọc cache và output lần lượt là 200, 10, 1.000 cho GPT-6.3 Astra và
+  50, 2,5, 250 cho GPT-6.2 Sol. Chỉ dùng provider Codex, tên model ghi nhận
+  và bộ đếm cache đầy đủ. Codex exec có thể không trả model. Khi thiếu,
+  bảng vẫn hiện token và số bản ghi quy đổi được. Hóa đơn và hạn mức
+  thuê bao có thể khác.
+- Tối đa 5 mục mỗi bảng xếp hạng và 10 tín hiệu gần nhất. Bỏ lọc run và
+  lượt để so sánh các dự án tài khoản được xem trong cùng khoảng thời gian.
+  Khi đủ số đo và tốc độ trong 5 phút gần đây cho thấy dự án hoặc run
+  đang chọn có thể chạm trần trong 5 phút tiếp theo, giao diện cảnh báo.
+  Dự báo chưa trừ phần giữ chỗ và không thay đổi cách cấp việc.
+
+## API và ví dụ
+
+Đọc và cập nhật hồ sơ theo [hợp đồng Agents & Models](factory-agents.md#api-và-nâng-cấp).
+Ví dụ phần bổ sung vào `profiles.helper` cho một repo có bộ test chạy được
+trên commit gốc. Giữ các trường khác và phiên bản khi PUT vì API thay cả cấu hình.
+
+```json
+{
+  "compact_tools": true,
+  "targeted_reads": true,
+  "tool_output_token_limit": 0,
+  "baseline_checks": true,
+  "detect_repeated_actions": true,
+  "no_progress_warning": true
+}
+```
+
+Gọi `GET /api/projects/{id}/usage?include_efficiency=true`. Có thể thêm
+`run_id`, `attempt_id`, `window_minutes` từ 0 đến 10.080. Giá trị 0 lấy
+toàn bộ lịch sử. Đọc `efficiency` cùng `coverage`, `missing_usage` và
+`partial_attempts`. Nếu bỏ cờ, cấu trúc usage cũ được giữ nguyên.
+Nâng cấp web, API, worker và `tasks/software_factory` cùng bản. Các trường
+mới dùng snapshot JSON hiện có, giữ nguyên schema 0022.

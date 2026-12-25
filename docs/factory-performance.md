@@ -129,3 +129,31 @@ SHA, số phiên và token theo từng project. Số đo bao gồm đọc JSON, 
 p95 theo thứ tự mẫu, không bao gồm thời gian vẽ trang. Mục tiêu là phát
 hiện nhầm dữ liệu khi mở nhiều phiên. Đây là hai project nhỏ, không thể
 suy ra thông lượng tối đa hoặc độ trễ khi chạy nhiều agent từ bảng này.
+
+## Bảng hiệu quả trong Token burn
+
+Ngày 25/12/2026, cùng cấu hình máy và cùng kịch bản 4 tài khoản đăng nhập.
+Mỗi bảng có 20.000 bản ghi, tổng 12 triệu token. Script yêu cầu
+`include_efficiency=true` qua tham số HTTP và kiểm tra cả tổng token nhóm,
+bảng xếp hạng task và dự án. Mỗi dòng dưới đây gồm 100 lần đọc hoàn tất sau
+khởi động. Các số đo cũ ở trên dùng API trước khi bổ sung phần hiệu quả.
+
+| Dữ liệu | p50 ms | p95 ms |
+| --- | ---: | ---: |
+| SQLite WAL | 276,95 | 360,29 |
+| MySQL 8.4, lượt 1 | 871,59 | 983,20 |
+| MySQL 8.4, lượt 2 | 893,18 | 945,54 |
+
+Lần đầu đo trên MySQL, p95 là 1.816,35 ms. Sau khi gom dữ liệu theo lượt
+và vai trò một lần cho thời gian, trạng thái và hai bảng xếp hạng, hai
+lượt đo sát ngưỡng 1.000 ms, một lượt vượt 6,51 ms. Bản cuối còn dùng
+lại tổng token của dự án đang xem, chỉ truy vấn các dự án khác mà tài
+khoản được phép xem. Bảng giá tiền của toàn kỳ được dùng lại nếu không
+có bản ghi đánh giá cuối. Bảng trên cho thấy thời gian vẫn có thể sát
+ngưỡng trên MySQL. Với nhiều dự án lớn hoặc tải ghi cao, cần đo lại và
+ưu tiên lọc theo run, lượt hoặc khoảng thời gian.
+
+Đây là thời gian của API qua TestClient trên host thử nghiệm, không gồm
+kết nối từ máy người dùng. Dữ liệu tải mô phỏng có một dự án, một bản ghi
+mỗi lượt và một bảng giá. Kiểm thử chức năng riêng kiểm tra dữ liệu nhiều
+dự án, nhiều agent trong một lượt và các phần bị thiếu.

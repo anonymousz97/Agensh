@@ -78,6 +78,13 @@ lại lượt gọi có thể đã sửa file hay tiêu token. Đổi model khô
 ngân sách của dự án. Chỉ chạy repo và lệnh nghiệm thu tin cậy. Với run nội
 bộ, lệnh nghiệm thu có quyền của tài khoản worker kể cả khi agent chỉ đọc.
 
+## Tối ưu token
+
+Mở **Hồ sơ agent → Cấu hình → Tối ưu token**. Có thể tắt các tích hợp
+không dùng, gợi ý vị trí mã, đặt dung lượng mỗi kết quả công cụ, kiểm tra
+mã gốc trước khi gọi model và cảnh báo lệnh lặp hoặc phiên chưa ghi nhận
+chỉnh sửa. Xem [cách cấu hình và đo trên từng task](factory-token-optimization.md).
+
 ## API và nâng cấp
 
 Dùng cookie đăng nhập và header `X-Factory-Request: 1` với lệnh ghi.
