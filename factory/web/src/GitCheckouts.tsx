@@ -1,4 +1,11 @@
-import { Badge, date, Empty, Panel, short } from "./components";
+import {
+  Badge,
+  date,
+  Empty,
+  Panel,
+  short,
+  focusAttemptTrigger,
+} from "./components";
 import { PagedList } from "./PagedList";
 import { gitLink } from "./PinnedDiff";
 import type { Checkout, GitData } from "./types";
@@ -86,6 +93,7 @@ export function GitCheckouts({
                               </small>
                               <button
                                 className="text-button"
+                                onClickCapture={focusAttemptTrigger}
                                 onClick={() => open(row.id)}
                                 title={
                                   row.sync_run_name ? row.title : undefined

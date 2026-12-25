@@ -354,9 +354,22 @@ def create_app(settings: Settings | None = None):
     def attempt_detail(project_id: str, attempt_id: str, db=DB, user=USER):
         from .leases import command_status
 
-        row = attempt_for(db, project_id, attempt_id)
+        result = db.execute(
+            select(Attempt, Task.title, Task.status, Task.accepted_attempt_id, Run.name)
+            .outerjoin_from(
+                Attempt, Task, (Task.id == Attempt.task_id) & (Task.project_id == Attempt.project_id)
+            )
+            .outerjoin_from(Attempt, Run, (Run.id == Attempt.run_id) & (Run.project_id == Attempt.project_id))
+            .where(Attempt.id == attempt_id, Attempt.project_id == project_id)
+        ).one_or_none()
+        if result is None or result[0].project_id != project_id:
+            raise Rejected("Attempt not found in project")
+        row, task_title, task_status, accepted_id, run_name = result
         return {
             **present(db, row),
+            "task_title": task_title,
+            "run_name": run_name,
+            "task_accepted": row.status == "accepted" and task_status == "done" and accepted_id == row.id,
             "command": command_status(db, row),
             "delivery": approval.view(db, row, user),
         }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { DeliverySummary } from "./GitCheckouts";
 import { api } from "./api";
 import { useObserved } from "./useObserved";
-import { date, Empty, Panel, short } from "./components";
+import { date, Empty, Panel, short, focusAttemptTrigger } from "./components";
 import { gitLink } from "./PinnedDiff";
 import type { Branch, GitData } from "./types";
 import type { ViewProps } from "./Views";
@@ -203,6 +203,7 @@ export function GitHistory({
                       <>
                         <button
                           className="text-button"
+                          onClickCapture={focusAttemptTrigger}
                           onClick={() => b.attempt && open(b.attempt.id)}
                         >
                           Xem lượt {short(b.attempt.id)}

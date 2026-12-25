@@ -1,4 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 export const number = (value: number) =>
   new Intl.NumberFormat("en", {
@@ -16,6 +21,7 @@ export const labels: Record<string, string> = {
   review: "Chờ nghiệm thu",
   done: "Đã nghiệm thu",
   accepted: "Đã chấp nhận",
+  accepting: "Đang tích hợp",
   synced: "Đã đồng bộ",
   rejected: "Yêu cầu sửa",
   failed: "Thất bại",
@@ -74,17 +80,24 @@ export function Metric({
     </div>
   );
 }
+// WebKit does not focus clicked buttons. Give showModal() a return target.
+export function focusAttemptTrigger(event: MouseEvent<HTMLButtonElement>) {
+  event.currentTarget.focus({ preventScroll: true });
+}
+
 export function Modal({
   title,
+  navigation,
   close,
   children,
 }: {
   title: string;
+  navigation?: ReactNode;
   close: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
@@ -93,6 +106,7 @@ export function Modal({
     <dialog ref={ref} onCancel={close} aria-labelledby="dialog-title">
       <div className="modal-header">
         <h2 id="dialog-title">{title}</h2>
+        {navigation}
         <button className="icon-button" onClick={close} aria-label="Đóng">
           <Icon name="close" />
         </button>

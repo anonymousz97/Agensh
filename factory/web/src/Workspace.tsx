@@ -204,9 +204,15 @@ function Content({
           error={error}
           id={detail.id}
           initial={detail.preview}
-          inspect={inspect}
+          inspect={(next) =>
+            setDetail((current) =>
+              current === detail ? { id: next.id, preview: next } : current,
+            )
+          }
           project={project}
-          close={() => setDetail(null)}
+          close={() =>
+            setDetail((current) => (current === detail ? null : current))
+          }
           action={action}
         />
       )}

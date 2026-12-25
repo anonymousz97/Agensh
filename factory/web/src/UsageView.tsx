@@ -1,6 +1,14 @@
 import { BudgetPanel } from "./BudgetPanel";
 import { EfficiencyPanel } from "./EfficiencyPanel";
-import { date, Empty, Metric, Panel, short, number } from "./components";
+import {
+  date,
+  Empty,
+  Metric,
+  Panel,
+  short,
+  number,
+  focusAttemptTrigger,
+} from "./components";
 import type { Usage } from "./types";
 import type { UsageFilter } from "./useWorkspaceData";
 import type { ViewProps } from "./Views";
@@ -417,6 +425,9 @@ export function UsageView({
                             {id ? (
                               <>
                                 <button
+                                  onClickCapture={
+                                    attempt ? focusAttemptTrigger : undefined
+                                  }
                                   onClick={() =>
                                     attempt
                                       ? inspect(id)

@@ -1,4 +1,4 @@
-import { Metric, date, short } from "./components";
+import { Metric, date, short, focusAttemptTrigger } from "./components";
 import type { Capacity, Slot } from "./types";
 
 const reasons: Record<string, string> = {
@@ -27,7 +27,11 @@ function LiveSlot({ slot, open }: { slot: Slot; open: (id: string) => void }) {
   }[slot.health];
   return (
     <li className="worker-slot">
-      <button className="text-button" onClick={() => open(slot.id)}>
+      <button
+        className="text-button"
+        onClickCapture={focusAttemptTrigger}
+        onClick={() => open(slot.id)}
+      >
         Slot {slot.number ?? "—"} · {short(slot.generation)}
       </button>
       <span>{health}</span>

@@ -1,4 +1,4 @@
-import { date, short } from "./components";
+import { date, short, focusAttemptTrigger } from "./components";
 import { optimizationNotice, roleNames } from "./agents";
 import type { Balance, TokenEfficiency, TokenRank } from "./types";
 import "./efficiency.css";
@@ -109,7 +109,11 @@ export function EfficiencyPanel({
               <span>
                 {optimizationNotice(s.status)} <small>· {date(s.at)}</small>
               </span>
-              <button type="button" onClick={() => inspect(s.attempt_id)}>
+              <button
+                type="button"
+                onClickCapture={focusAttemptTrigger}
+                onClick={() => inspect(s.attempt_id)}
+              >
                 Mở lượt {short(s.attempt_id)}
               </button>
             </div>

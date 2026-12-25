@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { api } from "./api";
+import { useObserved } from "./useObserved";
 import { optimizationNotice } from "./agents";
 import { date } from "./components";
 
@@ -43,41 +42,17 @@ export function SessionTrace({
   project,
   attempt,
   direct,
+  observed,
 }: {
+  observed: number;
   project: string;
   direct: boolean;
   attempt: string;
 }) {
-  const [data, setData] = useState<Trace | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let alive = true,
-      timer: number;
-    async function read() {
-      if (!document.hidden) {
-        try {
-          const next = await api<Trace>(
-            "/projects/" + project + "/attempts/" + attempt + "/session",
-          );
-          if (alive) {
-            setData(next);
-            setError("");
-          }
-        } catch (e) {
-          if (alive) {
-            setData(null);
-            setError(String(e));
-          }
-        }
-      }
-      if (alive) timer = window.setTimeout(read, 4000);
-    }
-    void read();
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [project, attempt]);
+  const { data, error } = useObserved<Trace>(
+    "/projects/" + project + "/attempts/" + attempt + "/session",
+    observed,
+  );
   return (
     <section aria-label="Diễn biến phiên" className="session-trace">
       <h3>Diễn biến phiên</h3>

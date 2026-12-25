@@ -2,7 +2,14 @@ import { AssignmentInfo } from "./AssignmentInfo";
 import { CapacityPanel, queueReason } from "./CapacityPanel";
 import type { Capacity } from "./types";
 import { api } from "./api";
-import { Badge, date, Empty, Panel, short } from "./components";
+import {
+  Badge,
+  date,
+  Empty,
+  Panel,
+  short,
+  focusAttemptTrigger,
+} from "./components";
 import type { ViewProps } from "./Views";
 import type { SessionHistory } from "./useSessionHistory";
 
@@ -67,6 +74,7 @@ export function SessionsView({
                     <td>
                       <button
                         className="text-button mono"
+                        onClickCapture={focusAttemptTrigger}
                         onClick={() => inspect(a)}
                       >
                         {short(a.generation ?? a.id)}
@@ -128,7 +136,12 @@ export function SessionsView({
                             : "Yêu cầu hủy"}
                         </button>
                       ) : (
-                        <button onClick={() => inspect(a)}>Chi tiết →</button>
+                        <button
+                          onClickCapture={focusAttemptTrigger}
+                          onClick={() => inspect(a)}
+                        >
+                          Chi tiết →
+                        </button>
                       )}
                     </td>
                   </tr>

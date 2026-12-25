@@ -94,11 +94,14 @@ def register_git(app, DB, USER, settings):
         head: str = Query(min_length=1, max_length=1024),
         expected_base: str | None = Query(None, pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$"),
         expected_head: str | None = Query(None, pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$"),
+        stat_only: bool = False,
         db=DB,
         user=USER,
     ):
         project = get_project(db, project_id)
-        return diff(mirror_path(settings, project), base, head, expected_base, expected_head)
+        return diff(
+            mirror_path(settings, project), base, head, expected_base, expected_head, stat_only=stat_only
+        )
 
     register_checkouts(router, DB, USER, settings)
     app.include_router(router)

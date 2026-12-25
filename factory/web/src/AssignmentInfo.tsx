@@ -6,7 +6,6 @@ import {
   type Assignment,
 } from "./agents";
 import type { Attempt, Usage } from "./types";
-import { useObserved } from "./useObserved";
 
 export function AssignmentInfo({
   value,
@@ -46,34 +45,29 @@ export function AssignmentInfo({
 
 export function AssignmentDetail({
   item,
-  project,
+  data,
+  error,
+  reported,
 }: {
   item: Attempt;
-  project: string;
+  data?: Usage;
+  error?: string;
+  reported: string[];
 }) {
   const profile = item.agent_profile!;
-  const { data, error } = useObserved<Usage>(
-    item.generation
-      ? "/projects/" + project + "/usage?attempt_id=" + item.id
-      : "",
-    item.ended_at ?? 0,
-  );
-  const reported = Array.from(
-    new Set(
-      data?.groups
-        .filter((g) => g.measured > 0 && g.model !== "unknown")
-        .map((g) => g.model),
-    ),
-  );
   return (
     <>
       <dt>Vai trò</dt>
       <dd>
-        {roleNames[item.agent_role!]} · {origin(profile.role_source)}
+        {item.agent_role
+          ? (roleNames[item.agent_role] ?? item.agent_role)
+          : "Chưa rõ"}
+        {profile.role_source && " · " + origin(profile.role_source)}
       </dd>
       <dt>Model đã giao</dt>
       <dd>
-        {profile.model || "Mặc định worker"} · {origin(profile.model_source)}
+        {profile.model || "Mặc định worker"}
+        {profile.model_source && " · " + origin(profile.model_source)}
         {profile.fallback_reason && (
           <small>
             {" "}
@@ -93,12 +87,18 @@ export function AssignmentDetail({
       </dd>
       <dt>Reasoning</dt>
       <dd>
-        {profile.effort || "Theo runtime"} · {origin(profile.effort_source)}
+        {profile.effort || "Theo runtime"}
+        {profile.effort_source && " · " + origin(profile.effort_source)}
       </dd>
       <dt>Hồ sơ</dt>
       <dd>
-        Factory v{profile.versions.global} · Dự án v{profile.versions.project} ·{" "}
-        {profile.permissions === "read-only" ? "Chỉ đọc" : "Đọc và sửa"}
+        Factory v{profile.versions?.global ?? "—"} · Dự án v
+        {profile.versions?.project ?? "—"} ·{" "}
+        {profile.permissions === "read-only"
+          ? "Chỉ đọc"
+          : profile.permissions === "workspace-write"
+            ? "Đọc và sửa"
+            : "Chưa rõ quyền"}
       </dd>
       {optimizationSummary(profile) && (
         <>

@@ -1,7 +1,16 @@
 import { useObserved } from "./useObserved";
 import { useState, useRef } from "react";
 import { api } from "./api";
-import { date, Badge, Panel, Empty, Metric, short, labels } from "./components";
+import {
+  date,
+  Badge,
+  Panel,
+  Empty,
+  Metric,
+  short,
+  labels,
+  focusAttemptTrigger,
+} from "./components";
 import { gitLink } from "./PinnedDiff";
 import { PagedList } from "./PagedList";
 import type { ViewProps } from "./Views";
@@ -462,7 +471,10 @@ export function ConflictsView({ project, data, action, inspect }: ViewProps) {
                         {labels[item.when_rejected] ?? item.when_rejected} khi
                         đó.
                       </p>
-                      <button onClick={() => inspect(item.attempt_id)}>
+                      <button
+                        onClickCapture={focusAttemptTrigger}
+                        onClick={() => inspect(item.attempt_id)}
+                      >
                         Xem lần chạy {short(item.attempt_id)} →
                       </button>
                     </article>

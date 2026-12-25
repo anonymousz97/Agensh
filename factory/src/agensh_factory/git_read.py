@@ -204,8 +204,8 @@ def worktrees(repo):
     return result
 
 
-def diff(repo, base, head, expected_base=None, expected_head=None):
-    refs = branches(repo)
+def diff(repo, base, head, expected_base=None, expected_head=None, *, stat_only=False):
+    refs = {} if SHA.fullmatch(base) and SHA.fullmatch(head) else branches(repo)
     left, right = pin(repo, refs, base, expected_base), pin(repo, refs, head, expected_head)
     args = [
         "diff",
@@ -216,6 +216,18 @@ def diff(repo, base, head, expected_base=None, expected_head=None):
         "--submodule=short",
     ]
     stat = read(repo, *args, "--shortstat", left, right, "--", limit=2048)
+    if stat_only:
+        # bounded() fixes LC_ALL=C. Git omits zero counts and prints nothing for equal trees.
+        files = added = deleted = 0
+        if stat.strip():
+            counts = re.fullmatch(
+                rb"(\d+) files? changed(?:, (\d+) insertions?\(\+\))?(?:, (\d+) deletions?\(-\))?",
+                stat.strip(),
+            )
+            if not counts:
+                raise GitError("Unrecognized Git shortstat")
+            files, added, deleted = map(int, counts.groups(default=b"0"))
+        return dict(base_sha=left, head_sha=right, files=files, added=added, deleted=deleted)
     raw, clipped, status = bounded(repo, *args, "--unified=3", left, right, "--", limit=150000, truncate=True)
     if status not in (None, 0):
         raise GitError("Cannot read patch for the selected revisions")

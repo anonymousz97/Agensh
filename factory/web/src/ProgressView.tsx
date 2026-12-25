@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { Badge, date, Empty, labels, Metric, Panel, short } from "./components";
+import {
+  Badge,
+  date,
+  Empty,
+  labels,
+  Metric,
+  Panel,
+  short,
+  focusAttemptTrigger,
+} from "./components";
 import { PagedList } from "./PagedList";
 import type { Event } from "./types";
 import type { ViewProps } from "./Views";
@@ -165,6 +174,7 @@ export function ProgressView({
                               {id ? (
                                 <button
                                   className="text-button"
+                                  onClickCapture={focusAttemptTrigger}
                                   onClick={() => inspect(id)}
                                   title={
                                     item.sync_run_name ? item.title : undefined
@@ -207,6 +217,7 @@ export function ProgressView({
                               {id ? (
                                 <button
                                   className="text-button mono"
+                                  onClickCapture={focusAttemptTrigger}
                                   onClick={() => inspect(id)}
                                 >
                                   {item.pull
@@ -262,6 +273,7 @@ export function ProgressView({
                         {event.attempt_id && (
                           <button
                             className="text-button mono"
+                            onClickCapture={focusAttemptTrigger}
                             onClick={() =>
                               event.attempt_id && inspect(event.attempt_id)
                             }

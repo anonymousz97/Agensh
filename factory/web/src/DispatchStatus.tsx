@@ -1,4 +1,3 @@
-import { date, short } from "./components";
 import type { DispatchCommand } from "./types";
 
 const states = {
@@ -20,28 +19,20 @@ export function DispatchStatus({ command: c }: { command: DispatchCommand }) {
     c.cancel_requested && ["accepted", "pending", "running"].includes(c.state);
   return (
     <section className="dispatch-status" aria-label="Lệnh giao việc">
-      <header>
-        <strong>Lệnh {short(c.id)}</strong>
-        <span>
+      <span>
+        Người giao · <strong>{c.actor ?? "Chưa rõ"}</strong>
+      </span>
+      <span>
+        Lệnh ·{" "}
+        <strong>
           {cancelling
             ? "Đang yêu cầu hủy"
             : expired
               ? "Lease đã hết hạn"
               : states[c.state]}
-        </span>
-      </header>
-      <p>
-        {c.actor ?? "Chưa rõ người giao"} · Phiên bản {c.version ?? "—"} · Slot{" "}
-        {c.slot ?? "—"}
-      </p>
-      <small>
-        Gửi {date(c.requested_at)} · Nhận {date(c.received_at)}
-        {c.ended_at
-          ? " · Kết thúc " + date(c.ended_at)
-          : c.lease_until
-            ? " · Hạn lease " + date(c.lease_until)
-            : ""}
-      </small>
+        </strong>
+      </span>
+      <span>Slot {c.slot ?? "—"}</span>
     </section>
   );
 }

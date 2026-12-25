@@ -1,14 +1,21 @@
 import { useEffect, useState } from "react";
 import { DiffText, gitLink, readPatch } from "./PinnedDiff";
-import { EvidencePanel } from "./EvidencePanel";
+import { EvidencePanel, useEvidence } from "./EvidencePanel";
 import { DeliveryPanel } from "./DeliveryPanel";
-import { SessionTrace } from "./SessionTrace";
-import { DispatchStatus } from "./DispatchStatus";
+import { AttemptNavigation, AttemptSummary } from "./AttemptSummary";
 import type { DispatchCommand } from "./types";
-import { api } from "./api";
-import { AssignmentInfo, AssignmentDetail } from "./AssignmentInfo";
+import { api, ApiError } from "./api";
+import { AssignmentInfo } from "./AssignmentInfo";
 import { runtimeName } from "./agents";
-import { Badge, date, Empty, Modal, Panel, short, labels } from "./components";
+import {
+  Badge,
+  Empty,
+  Modal,
+  Panel,
+  short,
+  labels,
+  focusAttemptTrigger,
+} from "./components";
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
 
 export type ViewProps = {
@@ -125,7 +132,10 @@ export function TasksView({
               </thead>
               <tbody>
                 {tasks.map((task) => {
-                  const attempt = task.delivery;
+                  const attempt = task.delivery && {
+                    ...task.delivery,
+                    task_title: task.title,
+                  };
                   const ready =
                     project.role !== "viewer" &&
                     attempt?.runtime !== "sync" &&
@@ -146,8 +156,11 @@ export function TasksView({
                           ) : (
                             <button
                               className="text-button task-title"
+                              onClickCapture={
+                                attempt ? focusAttemptTrigger : undefined
+                              }
                               onClick={() =>
-                                ready ? edit(task) : attempt && inspect(attempt)
+                                attempt ? inspect(attempt) : edit(task)
                               }
                             >
                               {attempt?.sync_run_name ?? task.title}
@@ -185,6 +198,11 @@ export function TasksView({
                             )}
                           {ready && (
                             <>
+                              {attempt && (
+                                <button onClick={() => edit(task)}>
+                                  Sửa công việc
+                                </button>
+                              )}
                               <button
                                 disabled={
                                   blocked ||
@@ -251,7 +269,10 @@ export function TasksView({
                             </>
                           )}
                           {attempt && (
-                            <button onClick={() => inspect(attempt)}>
+                            <button
+                              onClickCapture={focusAttemptTrigger}
+                              onClick={() => inspect(attempt)}
+                            >
                               Xem attempt
                             </button>
                           )}
@@ -310,20 +331,39 @@ export function AttemptDetail({
     let active = true;
     let timer: number;
     async function read() {
+      if (document.hidden) {
+        timer = window.setTimeout(read, 3000);
+        return;
+      }
+      let delay = 3000;
       try {
         const next = await api<Attempt & { command: DispatchCommand }>(
           `/projects/${project.id}/attempts/${id}`,
         );
+        if (next.id !== id)
+          throw new Error("Phản hồi không khớp với lượt đã chọn.");
         if (active) {
           setLive(next);
+          if (
+            ["failed", "accepted", "cancelled", "rejected"].includes(
+              next.status,
+            )
+          )
+            delay = 12000;
           if (next.status !== "review" || next.delivery?.error)
             setSubmitted(false);
           setDetailError("");
         }
       } catch (error) {
-        if (active) setDetailError(String(error));
+        if (active) {
+          if (error instanceof ApiError && [401, 403].includes(error.status)) {
+            setLive(null);
+            setPatch(null);
+          }
+          setDetailError(String(error));
+        }
       }
-      if (active) timer = window.setTimeout(read, 3000);
+      if (active) timer = window.setTimeout(read, delay);
     }
     void read();
     return () => {
@@ -331,7 +371,13 @@ export function AttemptDetail({
       clearTimeout(timer);
     };
   }, [project.id, id]);
-  const item = live ?? initial;
+  const item = live ?? (detailError ? undefined : initial);
+  // Sample ancillary reads at most once per interval, and again on completion.
+  const observed = Math.max(
+    Math.floor((live?.command.observed_at ?? 0) / 12) * 12,
+    live?.ended_at ?? 0,
+  );
+  const evidence = useEvidence(project, live, observed);
   if (!item) {
     return (
       <Modal title={`Attempt ${short(id)}`} close={close}>
@@ -348,18 +394,25 @@ export function AttemptDetail({
     );
   }
   return (
-    <Modal title={`Attempt ${short(item.id)}`} close={close}>
+    <Modal
+      title={`Attempt ${short(item.id)}`}
+      navigation={<AttemptNavigation />}
+      close={close}
+    >
       <div className="detail">
-        {(error || diffError || detailError) && (
+        <AttemptSummary
+          item={item}
+          command={live?.command}
+          project={project.id}
+          evidence={evidence}
+        />
+        {(error || detailError) && (
           <p className="error" role="alert">
-            {error || diffError || detailError}
+            {detailError
+              ? "Chưa cập nhật được lượt này · " + detailError
+              : error}
           </p>
         )}
-        <div className="detail-heading">
-          <Badge status={item.status} />
-          <span>{item.runtime}</span>
-        </div>
-        {live && <DispatchStatus command={live.command} />}
         {live?.delivery && (
           <DeliveryPanel delivery={live.delivery} attempt={live} />
         )}
@@ -371,7 +424,7 @@ export function AttemptDetail({
             {live.command.retry_version != null && (
               <button
                 className="primary"
-                disabled={busy}
+                disabled={busy || !!detailError}
                 onClick={() =>
                   action(async () => {
                     const next = await api<Attempt>(
@@ -394,7 +447,7 @@ export function AttemptDetail({
             )}
             {["queued", "running"].includes(item.status) && (
               <button
-                disabled={item.cancel_requested || busy}
+                disabled={item.cancel_requested || busy || !!detailError}
                 onClick={() =>
                   action(async () => {
                     await api(
@@ -413,85 +466,53 @@ export function AttemptDetail({
             )}
           </div>
         )}
-        <dl>
-          {item.agent_profile && (
-            <AssignmentDetail item={item} project={project.id} />
+        <section id="attempt-changes" aria-label="Thay đổi code" tabIndex={-1}>
+          <h3>Thay đổi code</h3>
+          {diffError && (
+            <p className="error" role="alert">
+              {diffError}
+            </p>
           )}
-          <dt>Generation</dt>
-          <dd className="mono">{item.generation ?? "Chưa bắt đầu"}</dd>
-          <dt>Branch</dt>
-          <dd>{item.branch ?? "—"}</dd>
-          {item.source_sha && (
-            <>
-              <dt>Commit nguồn</dt>
-              <dd className="mono">{item.source_sha}</dd>
-            </>
+          {item.base_sha && item.head_sha ? (
+            <p className="mono muted">
+              {short(item.base_sha)} → {short(item.head_sha)}
+            </p>
+          ) : (
+            <p className="muted">Chưa đủ hai SHA để so sánh.</p>
           )}
-          <dt>Project Run</dt>
-          <dd className="mono">{item.run_id ?? "Trực tiếp / legacy"}</dd>
-          <dt>Native session</dt>
-          <dd className="mono">
-            {item.native_session ??
-              (item.runtime === "checks" || item.runtime === "sync"
-                ? "Không dùng agent"
-                : "Chưa ghi nhận phiên")}
-          </dd>
-          <dt>Revision</dt>
-          <dd className="mono">
-            {short(item.base_sha)} → {short(item.head_sha)}
-          </dd>
-          <dt>Heartbeat</dt>
-          <dd>{date(item.heartbeat_at)}</dd>
-        </dl>
-        {item.error && (
-          <p role="alert" className="error">
-            {item.error}
-          </p>
-        )}
-        {(item.runtime === "agensh" || item.runtime === "codex") &&
-          item.generation && (
-            <SessionTrace
-              key={item.id}
-              project={project.id}
-              attempt={item.id}
-              direct={item.runtime === "codex"}
-            />
+          {item.base_sha && item.head_sha && (
+            <button
+              onClick={async () => {
+                setDiffError("");
+                try {
+                  if (item.base_sha && item.head_sha)
+                    setPatch(
+                      await readPatch(project.id, item.base_sha, item.head_sha),
+                    );
+                } catch (e) {
+                  setDiffError(String(e));
+                }
+              }}
+            >
+              Xem diff bàn giao
+            </button>
           )}
-        <EvidencePanel project={project} item={item} />
-        {item.telemetry_error && (
-          <p className="warning">Telemetry partial: {item.telemetry_error}</p>
-        )}
-        {item.base_sha && item.head_sha && (
-          <button
-            onClick={async () => {
-              setDiffError("");
-              try {
-                if (item.base_sha && item.head_sha)
-                  setPatch(
-                    await readPatch(project.id, item.base_sha, item.head_sha),
-                  );
-              } catch (e) {
-                setDiffError(String(e));
-              }
-            }}
-          >
-            Xem diff bàn giao
-          </button>
-        )}
-        {patch &&
-          patch.head_sha === item.head_sha &&
-          patch.base_sha === item.base_sha && (
-            <>
-              <DiffText patch={patch} />
-              <a
-                className="text-button"
-                href={gitLink(project.id, patch.base_sha, patch.head_sha)}
-                onClick={close}
-              >
-                Mở trên Git tree
-              </a>
-            </>
-          )}
+          {patch &&
+            patch.head_sha === item.head_sha &&
+            patch.base_sha === item.base_sha && (
+              <>
+                <DiffText patch={patch} />
+                <a
+                  className="text-button"
+                  href={gitLink(project.id, patch.base_sha, patch.head_sha)}
+                  onClick={close}
+                >
+                  Mở trên Git tree
+                </a>
+              </>
+            )}
+        </section>
+        <EvidencePanel project={project} item={item} evidence={evidence} />
         {project.role === "owner" &&
           live?.delivery?.state === "unknown" &&
           item.status === "accepting" && (
@@ -523,7 +544,9 @@ export function AttemptDetail({
                 />
               </label>
               <button
-                disabled={busy || !!detailError || reason.trim().length < 5}
+                disabled={
+                  busy || !live || !!detailError || reason.trim().length < 5
+                }
               >
                 Đóng PR nếu chưa merge
               </button>
@@ -592,7 +615,9 @@ export function AttemptDetail({
             </button>
             <button
               type="button"
-              disabled={busy || !!detailError || reason.trim().length < 5}
+              disabled={
+                busy || !live || !!detailError || reason.trim().length < 5
+              }
               onClick={() =>
                 action(async () => {
                   await api(

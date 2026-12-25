@@ -1,7 +1,7 @@
 import { useObserved } from "./useObserved";
 import { useState } from "react";
 import { api } from "./api";
-import { Badge, date, short } from "./components";
+import { Badge, date, short, focusAttemptTrigger } from "./components";
 import type { Attempt, Project } from "./types";
 import type { ViewProps } from "./Views";
 
@@ -115,7 +115,12 @@ export function SourceSync({
           {latest && (
             <>
               <Badge status={latest.status} />
-              <button onClick={() => inspect(latest)}>Xem lượt đồng bộ</button>
+              <button
+                onClickCapture={focusAttemptTrigger}
+                onClick={() => inspect(latest)}
+              >
+                Xem lượt đồng bộ
+              </button>
             </>
           )}
         </div>

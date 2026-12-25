@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "./api";
+import { useObserved } from "./useObserved";
+import { SessionTrace } from "./SessionTrace";
 import { date, short } from "./components";
 import type { Attempt, Project } from "./types";
 
@@ -19,6 +21,8 @@ type Check = Artifact & {
   exit_code: number;
 };
 type Manifest = {
+  attempt_id: string;
+  head_sha: string | null;
   can_read: boolean;
   checks: Check[];
   agent: Artifact | null;
@@ -49,9 +53,12 @@ function Excerpt({
   if (!canRead) return <p>Chỉ chủ dự án có thể xem nội dung.</p>;
   return (
     <>
-      <small>
-        {date(item.captured_at)} · {item.size} B · SHA-256 {short(item.digest)}
-      </small>
+      {(item.trust !== "agent" || log !== null) && (
+        <small>
+          {date(item.captured_at)} · {item.size} B · SHA-256{" "}
+          {short(item.digest)}
+        </small>
+      )}
       <button
         className="text-button"
         disabled={pending}
@@ -88,43 +95,66 @@ function Excerpt({
   );
 }
 
+export function useEvidence(
+  project: Project,
+  item: Attempt | null,
+  observed: number,
+) {
+  const path = item
+    ? `/projects/${project.id}/attempts/${item.id}/evidence`
+    : "";
+  const { data, error } = useObserved<Manifest>(path, observed);
+  const manifest =
+    data && data.attempt_id === item?.id && data.head_sha === item.head_sha
+      ? data
+      : undefined;
+  const stalePositions = new Set(
+    manifest?.checks
+      .filter((c) => c.kind === "head" && c.trust === "stale")
+      .map((c) => c.position),
+  );
+  return {
+    manifest,
+    path,
+    observed,
+    allowed: manifest?.can_read === true && project.role === "owner",
+    stalePositions,
+    error:
+      error ||
+      (data && !manifest ? "Bằng chứng chưa khớp với lượt hiện tại." : ""),
+  };
+}
+
+export type Evidence = ReturnType<typeof useEvidence>;
+
+export function AgentReport({ manifest, allowed, path }: Evidence) {
+  const report = manifest?.agent;
+  if (!allowed || report?.state !== "available") return null;
+  return (
+    <div className="agent-report">
+      <small>Agent tự báo cáo · Chưa xác minh</small>
+      <Excerpt
+        key={report.id + ":" + report.digest}
+        item={report}
+        canRead={allowed}
+        base={path}
+        label="báo cáo agent"
+      />
+    </div>
+  );
+}
+
 export function EvidencePanel({
   project,
   item,
+  evidence: { manifest, error, path, observed, allowed },
 }: {
   project: Project;
   item: Attempt;
+  evidence: Evidence;
 }) {
-  const path = "/projects/" + project.id + "/attempts/" + item.id + "/evidence";
-  const [manifest, setManifest] = useState<Manifest | null>(null);
-  const [error, fail] = useState("");
-  useEffect(() => {
-    let active = true;
-    let timer: number;
-    async function read() {
-      try {
-        const data = await api<Manifest>(path);
-        if (active) {
-          setManifest(data);
-          fail("");
-        }
-      } catch (e) {
-        if (active) {
-          fail(String(e));
-          setManifest(null);
-        }
-      }
-      if (active) timer = window.setTimeout(read, 10000);
-    }
-    void read();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [path, item.status, item.checks.length, project.role]);
-  const allowed = manifest?.can_read === true && project.role === "owner";
   return (
-    <section aria-label="Bằng chứng kiểm thử">
+    <section aria-label="Bằng chứng kiểm thử" id="attempt-tests" tabIndex={-1}>
       <h3>Bằng chứng kiểm thử</h3>
       {error && (
         <p role="alert" className="error">
@@ -132,21 +162,13 @@ export function EvidencePanel({
         </p>
       )}
       {!manifest && !error && <small role="status">Đang tải bằng chứng…</small>}
-      {manifest?.archive && (
-        <p className="muted">
-          {manifest.archive.events} sự kiện{" "}
-          {item.runtime === "codex" ? "Codex exec" : "ACP"} ·{" "}
-          {manifest.archive.closed_at
-            ? "Đóng lúc " + date(manifest.archive.closed_at)
-            : "Chưa xác nhận kết thúc"}
-        </p>
-      )}
       {manifest?.checks.length === 0 && (
         <p className="muted">Chưa có kết quả kiểm chứng.</p>
       )}
       {manifest?.checks.map((c) => {
         const name = c.kind + " " + (c.position + 1);
-        const cmd = item.checks[c.position]?.command.join(" ");
+        const cmd =
+          c.kind === "head" && item.checks[c.position]?.command?.join(" ");
         return (
           <div className="check" key={c.id ?? name}>
             <strong
@@ -168,6 +190,56 @@ export function EvidencePanel({
             <small className="mono">
               SHA {short(c.head_sha)} · Exit {c.exit_code} {cmd && "· " + cmd}
             </small>
+          </div>
+        );
+      })}
+      <h3 id="attempt-logs" tabIndex={-1}>
+        Logs
+      </h3>
+      {item.error && (
+        <p role="alert" className="error">
+          {item.error}
+        </p>
+      )}
+      {item.telemetry_error && (
+        <p className="warning">Thiếu dữ liệu đo · {item.telemetry_error}</p>
+      )}
+      {error && <p className="warning">Chưa tải được danh sách log.</p>}
+      {!manifest && !error && <small>Đang tải danh sách log…</small>}
+      {manifest && !manifest.agent && !manifest.checks.length && (
+        <p className="muted">Chưa có log kiểm thử.</p>
+      )}
+      {manifest?.archive && (
+        <p className="muted">
+          {manifest.archive.events} sự kiện{" "}
+          {item.runtime === "codex" ? "Codex exec" : "ACP"} ·{" "}
+          {manifest.archive.closed_at
+            ? "Đóng lúc " + date(manifest.archive.closed_at)
+            : "Chưa xác nhận kết thúc"}
+        </p>
+      )}
+      {manifest?.agent &&
+        (!allowed || manifest.agent.state !== "available") && (
+          <div className="check">
+            <strong>Báo cáo agent</strong>
+            <Excerpt
+              item={manifest.agent}
+              canRead={allowed}
+              base={path}
+              label="báo cáo agent"
+            />
+          </div>
+        )}
+      {manifest?.checks.map((c) => {
+        const name = c.kind + " " + (c.position + 1);
+        return (
+          <div
+            className="check log-row"
+            key={name + ":" + c.id + ":" + c.digest}
+          >
+            <strong>
+              {name} · {short(c.head_sha)}
+            </strong>
             <Excerpt
               item={c}
               canRead={allowed}
@@ -177,24 +249,23 @@ export function EvidencePanel({
           </div>
         );
       })}
-      {manifest?.agent && (
-        <div className="check">
-          <strong>Agent tự báo cáo · Chưa xác minh</strong>
-          <Excerpt
-            key={manifest.agent.id}
-            item={manifest.agent}
-            canRead={allowed}
-            base={path}
-            label="báo cáo agent"
-          />
-        </div>
-      )}
       {allowed && (
         <small>
           Nội dung được lọc và giới hạn 4.000 ký tự cuối. Nhật ký gốc chỉ lưu
           trên máy runner.
         </small>
       )}
+      {(item.runtime === "agensh" || item.runtime === "codex") &&
+        item.generation &&
+        path && (
+          <SessionTrace
+            key={item.generation}
+            observed={observed}
+            project={project.id}
+            attempt={item.id}
+            direct={item.runtime === "codex"}
+          />
+        )}
     </section>
   );
 }
