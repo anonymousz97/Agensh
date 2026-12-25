@@ -142,6 +142,13 @@ test("Sessions pages past 100, preserves and refreshes the loaded horizon, retri
   await expect(slots).toContainText("Slot 1");
   await expect(slots).toContainText("Chưa có số đo CPU/RAM");
   await expect(slots).toContainText("125 lượt");
+  const slotInset = () =>
+    slots
+      .getByRole("listitem")
+      .first()
+      .evaluate((row) => getComputedStyle(row).paddingInlineStart);
+  const activeInset = await slotInset();
+  expect(parseFloat(activeInset)).toBeGreaterThan(0);
 
   // A failed load-more leaves the first page and cursor intact.
   const failMore = async (route: Route) => {
@@ -196,6 +203,7 @@ test("Sessions pages past 100, preserves and refreshes the loaded horizon, retri
   ).toHaveText("Thất bại");
   await expect(runningMetric.locator("strong")).toHaveText("0");
   await expect(slots).toContainText("Không có slot đang sử dụng");
+  expect(await slotInset()).toBe(activeInset);
   const updated = await expectedIds(page, fixture);
   expect(await ids(page)).toEqual(updated);
   expect(new Set(await ids(page)).size).toBe(185);

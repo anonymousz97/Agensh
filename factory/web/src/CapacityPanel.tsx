@@ -138,7 +138,9 @@ export function CapacityPanel({
                 <LiveSlot slot={s} key={s.id} open={open} />
               ))}
               {!data.slots.length && (
-                <li>Không có slot đang sử dụng trong {scope}.</li>
+                <li className="worker-slot">
+                  Không có slot đang sử dụng trong {scope}.
+                </li>
               )}
             </ul>
             {data.containers.length > 0 && (
@@ -155,7 +157,7 @@ export function CapacityPanel({
                 <ul className="worker-slots" aria-label="Dịch vụ của run">
                   {data.containers.map(
                     ({ run_id, service, health, resources, sampled_at }) => (
-                      <li key={run_id}>
+                      <li className="worker-slot" key={run_id}>
                         <strong>
                           {service} · {short(run_id)}
                         </strong>
