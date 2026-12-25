@@ -8,7 +8,7 @@ import type { DispatchCommand } from "./types";
 import { api } from "./api";
 import { AssignmentInfo, AssignmentDetail } from "./AssignmentInfo";
 import { runtimeName } from "./agents";
-import { Badge, date, Empty, Modal, Panel, short } from "./components";
+import { Badge, date, Empty, Modal, Panel, short, labels } from "./components";
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
 
 export type ViewProps = {
@@ -21,6 +21,13 @@ export type ViewProps = {
   edit: (item: Task) => void;
   filter: string;
   filterBy: (value: string) => void;
+};
+
+const priorities: Record<string, string> = {
+  low: "Thấp",
+  normal: "Bình thường",
+  high: "Cao",
+  urgent: "Khẩn cấp",
 };
 
 export function TasksView({
@@ -66,7 +73,9 @@ export function TasksView({
           >
             <option value="all">Tất cả trạng thái</option>
             {[...groups, "failed", "cancelled", "blocked"].map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>
+                {labels[s] ?? s}
+              </option>
             ))}
           </select>
         }
@@ -76,11 +85,17 @@ export function TasksView({
             Tạo task với tiêu chí nghiệm thu để bắt đầu dây chuyền.
           </Empty>
         ) : (
-          <div tabIndex={0} className="table-scroll">
-            <table>
+          <div
+            tabIndex={0}
+            className="table-scroll"
+            role="region"
+            aria-label="Bảng công việc"
+          >
+            <table className="task-table">
               <thead>
                 <tr>
                   <th>Công việc</th>
+                  <th>Agent / Model</th>
                   <th>Ưu tiên</th>
                   <th>Trạng thái</th>
                   <th>Thực thi</th>
@@ -102,26 +117,37 @@ export function TasksView({
                   return (
                     <tr key={task.id}>
                       <td>
-                        <small className="mono">TASK / {short(task.id)}</small>
-                        {!ready && !attempt ? (
-                          <strong>{task.title}</strong>
+                        <div className="task-heading">
+                          <small className="mono">{short(task.id)}</small>
+                          {!ready && !attempt ? (
+                            <strong>{task.title}</strong>
+                          ) : (
+                            <button
+                              className="text-button task-title"
+                              onClick={() =>
+                                ready ? edit(task) : attempt && inspect(attempt)
+                              }
+                            >
+                              {task.title}
+                            </button>
+                          )}
+                        </div>
+                        {task.criteria.length > 90 ||
+                        task.criteria.includes("\n") ? (
+                          <details className="cell-note criteria">
+                            <summary>
+                              <span>
+                                {task.criteria.length > 90
+                                  ? task.criteria.slice(0, 90) + "…"
+                                  : task.criteria}
+                              </span>
+                              <b>Tiêu chí nghiệm thu</b>
+                            </summary>
+                            <p>{task.criteria}</p>
+                          </details>
                         ) : (
-                          <button
-                            className="text-button task-title"
-                            onClick={() =>
-                              ready ? edit(task) : attempt && inspect(attempt)
-                            }
-                          >
-                            {task.title}
-                          </button>
+                          <p className="cell-note">{task.criteria}</p>
                         )}
-                        <p className="cell-note">{task.criteria}</p>
-                        {task.assignment && attempt?.runtime !== "sync" ? (
-                          <AssignmentInfo value={task.assignment} preview />
-                        ) : (
-                          attempt && <AssignmentInfo value={attempt} />
-                        )}
-
                         {task.dependencies.length > 0 && (
                           <small>
                             {task.dependencies.length} phụ thuộc{" "}
@@ -130,8 +156,15 @@ export function TasksView({
                         )}
                       </td>
                       <td>
+                        {task.assignment && attempt?.runtime !== "sync" ? (
+                          <AssignmentInfo value={task.assignment} preview />
+                        ) : (
+                          attempt && <AssignmentInfo value={attempt} />
+                        )}
+                      </td>
+                      <td>
                         <span className={`priority ${task.priority}`}>
-                          {task.priority}
+                          {priorities[task.priority] ?? task.priority}
                         </span>
                       </td>
                       <td>
@@ -174,7 +207,7 @@ export function TasksView({
                                 Kiểm tra baseline
                               </button>
                               <button
-                                className="primary small"
+                                className="dispatch"
                                 disabled={
                                   blocked ||
                                   !!task.assignment?.error ||

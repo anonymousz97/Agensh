@@ -23,7 +23,12 @@ export function Profiles({ settings, scope, edit }: Props) {
       title={scope === "global" ? "Hồ sơ chung" : "Hồ sơ theo dự án"}
       note="Mỗi task có một vai trò và một phiên riêng. Các vai trò có thể làm việc song song trong cùng run."
     >
-      <div className="table-scroll" tabIndex={0}>
+      <div
+        className="table-scroll"
+        role="region"
+        aria-label="Bảng vai trò"
+        tabIndex={0}
+      >
         <table className="profile-table">
           <thead>
             <tr>
@@ -164,7 +169,12 @@ export function Rules({
           Khi không có điều kiện khớp, task được giao cho Main Agent.
         </Empty>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
+        <div
+          className="table-scroll"
+          role="region"
+          aria-label="Bảng quy tắc"
+          tabIndex={0}
+        >
           <table>
             <thead>
               <tr>

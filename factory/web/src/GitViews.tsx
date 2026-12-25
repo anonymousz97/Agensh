@@ -22,8 +22,8 @@ export function GitView({ project, data, action, inspect, run }: ViewProps) {
   return (
     <>
       <div className="git-summary">
-        <span className="mono">BASE / {project.base_branch}</span>
-        <strong>{short(g.base_sha)}</strong>
+        <span className="mono">Nhánh gốc · {project.base_branch}</span>
+        <code>{short(g.base_sha)}</code>
         <span>
           Mirror riêng · {g.branch_count} branches · {date(g.observed_at)}
         </span>

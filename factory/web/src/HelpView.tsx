@@ -1,3 +1,4 @@
+import { normalize } from "./navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./components";
 import { topics, type Step, type Topic } from "./helpContent";
@@ -14,15 +15,6 @@ type Props = {
 
 function link(topic: string, step?: number) {
   return "#/help?topic=" + topic + (step ? "&step=" + step : "");
-}
-
-function normalize(text: string) {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replaceAll("đ", "d")
-    .replaceAll("**", "");
 }
 
 // Index the same step text and examples the operator sees. Each result opens its exact step.

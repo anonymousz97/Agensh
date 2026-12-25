@@ -124,6 +124,10 @@ export const topics: Topic[] = [
         },
         note: "Đã có tài khoản nhưng quên mật khẩu? Xem Quyền và vận hành. Với triển khai cho nhóm, làm theo docs/factory-operations.md trên máy chủ.",
       },
+      {
+        title: "Chuyển nhanh giữa các màn hình",
+        body: "Chọn **Chuyển nhanh** hoặc nhấn **⌘K** hay **Ctrl+K** khi ở ngoài ô nhập và hộp thoại. Gõ tên có dấu hoặc không dấu, dùng ↑ ↓ để chọn, Enter để mở hoặc Esc để quay lại. Trên máy tính, nút cạnh tiêu đề thu gọn hoặc mở rộng thanh bên.",
+      },
     ],
   },
   {

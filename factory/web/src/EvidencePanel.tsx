@@ -149,7 +149,15 @@ export function EvidencePanel({
         const cmd = item.checks[c.position]?.command.join(" ");
         return (
           <div className="check" key={c.id ?? name}>
-            <strong>
+            <strong
+              className={
+                c.trust === "stale"
+                  ? "warning"
+                  : c.exit_code === 0
+                    ? "success"
+                    : "error"
+              }
+            >
               {c.trust === "stale"
                 ? "LỆCH SHA"
                 : c.exit_code === 0

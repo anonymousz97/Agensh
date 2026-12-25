@@ -24,11 +24,9 @@
   flex-wrap: wrap;
 }
 .agent-banner {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 12px 18px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 .agent-nav,
 .agent-toggle,
@@ -40,36 +38,31 @@
 }
 .agent-nav,
 .agent-toggle {
-  gap: 4px;
+  gap: 2px;
+  padding: 3px;
+  background: var(--line);
+  border-radius: 9px;
 }
 .agent-nav button,
 .agent-toggle button {
-  transition: none;
-  white-space: normal;
-  font-size: 12px;
+  flex: auto;
+  background: transparent;
   border-color: transparent;
+  box-shadow: none;
+  padding: 4px 10px;
+  min-height: 30px;
 }
-.agent-nav button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--surface);
+.agent-nav button[aria-pressed="true"],
+.agent-toggle button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow);
+  font-weight: 600;
 }
 .agent-connection {
   display: grid;
-  gap: 4px;
-  font-size: 12px;
-}
-.agent-toggle {
-  padding: 3px;
-  background: var(--line);
-  border-radius: var(--radius);
-}
-.agent-toggle button {
-  padding: 7px 10px;
-  background: transparent;
-}
-.agent-toggle button[aria-pressed="true"] {
-  background: var(--surface);
-  font-weight: 600;
+  gap: 2px;
+  font-size: 13px;
 }
 .agent-order {
   font-size: 12px;
@@ -77,21 +70,15 @@
   color: var(--muted);
 }
 .agent-order strong {
-  color: var(--green);
+  color: var(--accent);
   font-weight: 600;
-}
-.agent-space .panel-header p {
-  font-size: 12px;
-}
-.agent-space .panel-header {
-  flex-wrap: wrap;
 }
 .agent-space table {
   min-width: 760px;
 }
 .agent-space td,
 .agent-space th {
-  padding: 14px 16px;
+  padding: 10px 14px;
 }
 .agent-space td:first-child {
   min-width: 160px;
@@ -99,24 +86,24 @@
 .agent-space .profile-table td:first-child {
   min-width: 182px;
 }
-.agent-space .profile-table tr:first-child {
-  background: #f8faf3;
+.agent-space .profile-table tbody tr:first-child {
+  background: var(--canvas);
 }
 .agent-role > span {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
-  background: #edf2e8;
-  color: var(--green);
-  font-size: 11px;
+  background: var(--inset);
+  color: var(--accent);
+  font-size: 12px;
   font-weight: 600;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   flex-shrink: 0;
 }
 .profile-table tr:nth-child(2) .agent-role > span {
-  background: var(--accent);
+  background: var(--selection);
 }
 .agent-role small {
   display: block;
@@ -124,20 +111,20 @@
 }
 .agent-config {
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
 }
 .agent-config button {
-  padding: 7px 11px;
+  padding: 7px 12px;
   font-size: 12px;
 }
 .agent-chip,
 .agent-feedback {
-  background: #eaf4ed;
-  color: var(--green);
+  background: var(--success-bg);
+  color: var(--success);
   border-radius: var(--radius);
 }
 .agent-chip {
-  font-size: 11px;
+  font-size: 12px;
   padding: 4px 7px;
   display: inline-block;
 }
@@ -198,50 +185,37 @@
   max-width: 100%;
 }
 .agent-summary {
-  font-size: 11px;
+  font-size: 12px;
   display: grid;
   gap: 3px;
-  margin: 8px 0 4px;
-  color: var(--green);
+  margin: 0;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .agent-summary b {
   font-weight: 600;
 }
 @media (max-width: 700px) {
-  .agent-nav button {
-    padding: 8px;
-    font-size: 11px;
+  .agent-nav button,
+  .agent-toggle button {
+    min-height: 44px;
   }
-  .agent-banner {
-    padding: 12px;
+  .agent-nav,
+  .agent-toggle {
+    width: 100%;
   }
   .agent-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .agent-nav,
   .agent-order {
     gap: 4px;
   }
-  .agent-space .panel-header p {
-    display: block;
-    line-height: 1.6;
-  }
-  .agent-space .panel-header button {
-    white-space: normal;
-  }
-  .agent-form .row-actions button {
-    white-space: normal;
-  }
 }
-@media (max-width: 380px) {
-  .sidebar nav a {
-    padding-inline: 5px;
-  }
-  .agent-banner .agent-nav {
-    align-items: stretch;
+@media (max-width: 480px) {
+  .agent-nav,
+  .agent-toggle {
     flex-direction: column;
-    width: 100%;
+    align-items: stretch;
   }
 }
 @media (max-width: 900px) {

@@ -92,14 +92,14 @@ function Chart({ usage: u }: { usage: Usage }) {
                     width={width}
                     y={180 - input}
                     height={input}
-                    fill="var(--green)"
+                    fill="var(--chart-input)"
                   />
                   <rect
                     x={x}
                     width={width}
                     y={180 - input - output}
                     height={output}
-                    fill="#b06327"
+                    fill="var(--chart-output)"
                   />
                 </g>
               );
@@ -139,7 +139,12 @@ function Cost({ usage: u }: { usage: Usage }) {
       }
     >
       {cost && (
-        <div tabIndex={0} className="table-scroll">
+        <div
+          tabIndex={0}
+          className="table-scroll"
+          role="region"
+          aria-label="Bảng chi phí"
+        >
           <table>
             <thead>
               <tr>
@@ -352,7 +357,12 @@ export function UsageView({
               title="Nguồn usage"
               note="Tình trạng hiện tại của tối đa 50 nguồn gần nhất. Snapshot chỉ dùng để đối chiếu."
             >
-              <div tabIndex={0} className="table-scroll">
+              <div
+                tabIndex={0}
+                className="table-scroll"
+                role="region"
+                aria-label="Bảng nguồn usage"
+              >
                 <table>
                   <thead>
                     <tr>
@@ -387,7 +397,12 @@ export function UsageView({
                 (u.groups_truncated ? " · hiển thị 100 nhóm mới nhất" : "")
               }
             >
-              <div tabIndex={0} className="table-scroll">
+              <div
+                tabIndex={0}
+                className="table-scroll"
+                role="region"
+                aria-label="Bảng usage theo lượt"
+              >
                 <table>
                   <thead>
                     <tr>

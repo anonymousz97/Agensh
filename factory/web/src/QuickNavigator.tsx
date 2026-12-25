@@ -1,0 +1,169 @@
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "./components";
+import { normalize, tabs } from "./navigation";
+
+function isShortcut(event: KeyboardEvent) {
+  const target =
+    event.target instanceof Element ? event.target : document.activeElement;
+  return (
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.repeat &&
+    event.metaKey !== event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === "k" &&
+    !(
+      target instanceof HTMLElement &&
+      (target.isContentEditable ||
+        target.closest(
+          'input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"]',
+        ))
+    ) &&
+    !document.querySelector(
+      'dialog[open], [role="dialog"], [role="alertdialog"]',
+    )
+  );
+}
+
+export function QuickNavigator({ current }: { current: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const previous = useRef<HTMLElement | null>(null);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const term = normalize(query).trim();
+  const matches = tabs.filter((tab) => normalize(tab.title).includes(term));
+  const active = matches[index];
+
+  function open(origin: HTMLElement | null) {
+    setIndex(0);
+    setQuery("");
+    previous.current = origin;
+    dialog.current?.showModal();
+    dialog.current?.querySelector("input")?.focus();
+  }
+  function choose(id: string) {
+    dialog.current?.close();
+    location.hash = "/" + id;
+  }
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (!isShortcut(event)) return;
+      event.preventDefault();
+      open(
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null,
+      );
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+  useEffect(() => {
+    if (dialog.current?.open)
+      dialog.current
+        .querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: "nearest" });
+  }, [index, query]);
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        className="quick-trigger"
+        aria-label="Chuyển nhanh"
+        title="Chuyển nhanh (⌘K hoặc Ctrl+K)"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+k Control+k"
+        onClick={(e) => open(e.currentTarget)}
+      >
+        <Icon name="search" />
+        <span>Chuyển nhanh</span>
+        <kbd
+          aria-hidden="true"
+          data-keys={navigator.platform.startsWith("Mac") ? "⌘K" : "Ctrl K"}
+        />
+      </button>
+      <dialog
+        ref={dialog}
+        className="navigator"
+        aria-label="Chuyển nhanh"
+        onClose={() => {
+          if (dialog.current?.open) return;
+          const origin = previous.current;
+          (origin?.isConnected && origin !== document.body
+            ? origin
+            : trigger.current
+          )?.focus({ preventScroll: true });
+        }}
+      >
+        <div className="navigator-search">
+          <Icon name="search" />
+          <input
+            role="combobox"
+            aria-label="Tìm màn hình"
+            aria-expanded="true"
+            aria-controls="destinations"
+            aria-autocomplete="list"
+            aria-activedescendant={active && "dest-" + active.id}
+            placeholder="Tìm màn hình…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setIndex(0);
+            }}
+            onKeyDown={(e) => {
+              if (
+                e.nativeEvent.isComposing ||
+                e.keyCode === 229 ||
+                e.metaKey ||
+                e.ctrlKey ||
+                e.altKey ||
+                e.shiftKey
+              )
+                return;
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const count = matches.length;
+                if (count)
+                  setIndex(
+                    (index + count + (e.key === "ArrowDown" ? 1 : -1)) % count,
+                  );
+              } else if (e.key === "Enter" && active) {
+                e.preventDefault();
+                choose(active.id);
+              }
+            }}
+          />
+          <button
+            className="icon-button"
+            aria-label="Đóng"
+            onClick={() => dialog.current?.close()}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <div role="listbox" aria-label="Màn hình" id="destinations">
+          {matches.map(({ id, title }, i) => (
+            <div
+              key={id}
+              role="option"
+              aria-label={title}
+              aria-selected={i === index}
+              id={"dest-" + id}
+              onClick={() => choose(id)}
+            >
+              <Icon name={id} />
+              {title}
+              {current === id && <small>Đang mở</small>}
+            </div>
+          ))}
+        </div>
+        {!active && <p role="status">Không tìm thấy màn hình phù hợp.</p>}
+        <footer>↑ ↓ Chọn · Enter Mở · Esc Đóng</footer>
+      </dialog>
+    </>
+  );
+}

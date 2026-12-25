@@ -51,7 +51,7 @@ export function Empty({
 }) {
   return (
     <div className="empty">
-      <span className="empty-mark">∷</span>
+      <Icon name="tray" />
       <h3>{title}</h3>
       <p>{children}</p>
     </div>
@@ -85,15 +85,16 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    ref.current?.showModal();
-    return () => ref.current?.close();
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
   }, []);
   return (
     <dialog ref={ref} onCancel={close} aria-labelledby="dialog-title">
       <div className="modal-header">
         <h2 id="dialog-title">{title}</h2>
         <button className="icon-button" onClick={close} aria-label="Đóng">
-          ×
+          <Icon name="close" />
         </button>
       </div>
       {children}
@@ -124,56 +125,103 @@ export function Panel({
     </section>
   );
 }
+const paths: Record<string, ReactNode> = {
+  close: <path d="M6 6l12 12M6 18 18 6" />,
+  tray: <path d="M3 13l3-8h12l3 8v6H3zm0 0h6l1 3h4l1-3h6" />,
+  sidebar: (
+    <>
+      <rect x="2.5" y="4" width="19" height="16" rx="3" />
+      <path d="M9 4v16M5.5 8h.5m-.5 3h.5m-.5 3h.5" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="10" cy="10" r="7" />
+      <path d="m15 15 6 6" />
+    </>
+  ),
+  folder: (
+    <path d="M2 7Q2 5 4 5h5l2 2h9q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Zm0 3h20" />
+  ),
+  logout: (
+    <path d="M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6m-1-8h11m-5-5 5 5-5 5" />
+  ),
+  plus: <path d="M5 12h14M12 5v14" />,
+  refresh: <path d="M20 11a8 8 0 1 0-2 7M20 5v6h-6" />,
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8h.01M11 11h1v5m-1 0h2" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="8" cy="7" r="3" />
+      <circle cx="16" cy="17" r="3" />
+      <path d="M3 7h2m6 0h10M3 17h10m6 0h2" />
+    </>
+  ),
+  pause: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 9v6m4-6v6" />
+    </>
+  ),
+  play: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m10 8 6 4-6 4z" />
+    </>
+  ),
+  tasks: (
+    <>
+      <path d="m3 6 1.5 1.5L7 4m4 2h10M3 12l1.5 1.5L7 10m4 2h10M3 18l1.5 1.5L7 16m4 2h10" />
+    </>
+  ),
+  progress: (
+    <>
+      <path d="M4 19V5M4 19h17M8 15l4-5 4 2 5-8" />
+    </>
+  ),
+  git: (
+    <>
+      <circle cx="7" cy="5" r="3" />
+      <circle cx="7" cy="19" r="3" />
+      <circle cx="18" cy="7" r="3" />
+      <path d="M7 8v8m11-6c0 5-11 1-11 6" />
+    </>
+  ),
+  sessions: (
+    <>
+      <rect x="3" y="4" width="18" height="15" rx="2" />
+      <path d="m7 9 3 3-3 3m6 0h4" />
+    </>
+  ),
+  usage: (
+    <>
+      <path d="M4 20h16M6 16v-5m6 5V4m6 12V8" />
+    </>
+  ),
+  agents: (
+    <>
+      <rect x="4" y="7" width="16" height="13" rx="3" />
+      <path d="M12 7V3m-2 0h4M9 12v2m6-2v2m-5 3h4M2 12v3m20-3v3" />
+    </>
+  ),
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9 9a3 3 0 1 1 4.4 2.65c-1.1.6-1.4 1-1.4 2.35M12 17h.01" />
+    </>
+  ),
+  conflicts: (
+    <>
+      <path d="m12 3 10 18H2L12 3zm0 6v5m0 3v1" />
+    </>
+  ),
+};
+
 export function Icon({ name }: { name: string }) {
-  const paths: Record<string, ReactNode> = {
-    tasks: (
-      <>
-        <rect x="4" y="3" width="16" height="18" rx="2" />
-        <path d="M8 8h8M8 12h8M8 16h5" />
-      </>
-    ),
-    progress: (
-      <>
-        <path d="M4 19V5M4 19h17M8 15l4-5 4 2 5-8" />
-      </>
-    ),
-    git: (
-      <>
-        <circle cx="7" cy="5" r="3" />
-        <circle cx="7" cy="19" r="3" />
-        <circle cx="18" cy="7" r="3" />
-        <path d="M7 8v8m11-6c0 5-11 1-11 6" />
-      </>
-    ),
-    sessions: (
-      <>
-        <rect x="3" y="4" width="18" height="15" rx="2" />
-        <path d="m7 9 3 3-3 3m6 0h4" />
-      </>
-    ),
-    usage: (
-      <>
-        <path d="M4 20h16M6 16v-5m6 5V4m6 12V8" />
-      </>
-    ),
-    agents: (
-      <>
-        <rect x="4" y="7" width="16" height="13" rx="3" />
-        <path d="M12 7V3m-2 0h4M9 12v2m6-2v2m-5 3h4M2 12v3m20-3v3" />
-      </>
-    ),
-    help: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M9 9a3 3 0 1 1 4.4 2.65c-1.1.6-1.4 1-1.4 2.35M12 17h.01" />
-      </>
-    ),
-    conflicts: (
-      <>
-        <path d="m12 3 10 18H2L12 3zm0 6v5m0 3v1" />
-      </>
-    ),
-  };
   return (
     <svg
       aria-hidden="true"

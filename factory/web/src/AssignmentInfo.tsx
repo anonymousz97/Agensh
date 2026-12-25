@@ -30,7 +30,10 @@ export function AssignmentInfo({
         {origin(profile.model_source)}
       </small>
       {optimizationSummary(profile) && (
-        <small>{optimizationSummary(profile)}</small>
+        <details>
+          <summary>Tối ưu token</summary>
+          <small>{optimizationSummary(profile)}</small>
+        </details>
       )}
       {profile.fallback_reason && (
         <small>

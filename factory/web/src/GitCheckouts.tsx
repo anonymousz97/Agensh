@@ -60,7 +60,12 @@ export function GitCheckouts({
               !items.length ? (
                 <Empty title="Chưa có checkout trong phạm vi này" />
               ) : (
-                <div tabIndex={0} className="table-scroll">
+                <div
+                  tabIndex={0}
+                  className="table-scroll"
+                  role="region"
+                  aria-label="Danh sách checkout"
+                >
                   <table>
                     <thead>
                       <tr>

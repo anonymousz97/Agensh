@@ -8,7 +8,8 @@ import {
 } from "react";
 import { version } from "../package.json";
 import { api, ApiError } from "./api";
-import { Empty } from "./components";
+import { tabs } from "./navigation";
+import { Empty, Icon } from "./components";
 import { ProjectForm } from "./forms";
 import type { Project, System } from "./types";
 import { Login } from "./Login";
@@ -29,49 +30,6 @@ const HelpView = lazy(() =>
   })),
 );
 
-const tabs = [
-  {
-    id: "tasks",
-    title: "Giao việc",
-    subtitle: "Tổ chức công việc. Giao đúng người. Nghiệm thu đúng revision.",
-  },
-  {
-    id: "progress",
-    title: "Tiến độ",
-    subtitle: "Theo dõi dây chuyền từ yêu cầu đến kết quả được chấp nhận.",
-  },
-  {
-    id: "git",
-    title: "Git tree",
-    subtitle: "Nhánh, lịch sử và thay đổi trong không gian tích hợp riêng.",
-  },
-  {
-    id: "sessions",
-    title: "Sessions",
-    subtitle: "Quan sát worker, session generation và từng lần thực thi.",
-  },
-  {
-    id: "usage",
-    title: "Token burn",
-    subtitle: "Đo lượng tiêu thụ thực tế và kiểm soát ngân sách model.",
-  },
-  {
-    id: "agents",
-    title: "Agents & Models",
-    subtitle: "Chọn model, quyền và ngân sách cho từng vai trò trong dự án.",
-  },
-  {
-    id: "conflicts",
-    title: "Conflicts",
-    subtitle: "Phát hiện xung đột tích hợp, kiểm tra lại trước khi bàn giao.",
-  },
-  {
-    id: "help",
-    title: "Help",
-    subtitle:
-      "Hướng dẫn sử dụng Factory, từ kết nối repo đến nghiệm thu và lấy mã về.",
-  },
-];
 type Identity = { username: string; role: "owner" | "member" };
 
 export function App() {
@@ -110,6 +68,8 @@ function Dashboard({
   setAccount: (value: Identity | null) => void;
 }) {
   const identity = account.username;
+  const [compact, setCompact] = useState(false);
+  const toggleLabel = compact ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
   const [details, setDetails] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const key = "factory-project:" + identity;
@@ -125,6 +85,9 @@ function Dashboard({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [route, setRoute] = useState(() => location.hash.slice(2));
   const [tab, query] = route.split("?", 2);
+  useEffect(() => {
+    if (!query) window.scrollTo(0, 0);
+  }, [tab, query]);
   function selectProject(id: string) {
     if (gitTarget()) location.hash = "/git";
     setSelected(id);
@@ -186,6 +149,9 @@ function Dashboard({
     restored && visible ? { ...visible, role: "viewer" } : visible;
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
   const configure = admin || project?.role === "owner";
+  const controlLabel = system?.paused
+    ? "Tiếp tục cấp việc"
+    : "Tạm dừng cấp việc";
   const logout = async () => {
     try {
       await api("/logout", {});
@@ -195,25 +161,34 @@ function Dashboard({
     }
   };
   return (
-    <div className="app">
+    <div className={compact ? "app compact" : "app"}>
       <Sidebar
         identity={identity}
-        projects={projects}
-        selected={selected}
-        system={system}
-        tabs={tabs}
+        role={admin ? "Factory owner" : (project?.role ?? "Thành viên")}
+        system={error ? null : system}
         current={current.id}
-        onSelect={selectProject}
-        onAdd={admin ? () => setAddProject(true) : undefined}
         onLogout={logout}
       />
       <div className="main">
         <header className="topbar">
-          <div>
-            <span className="breadcrumb">WORKSPACE</span>
-            <span>/</span>
+          <div className="view-title">
+            <button
+              className="icon-button sidebar-toggle"
+              aria-controls="sidebar"
+              aria-expanded={!compact}
+              title={toggleLabel}
+              aria-label={toggleLabel}
+              onClick={() => setCompact(!compact)}
+            >
+              <Icon name="sidebar" />
+            </button>
+            <h1>{current.title}</h1>
+          </div>
+          <div className="project-controls">
+            <Icon name="folder" />
             <select
               className="topbar-project"
+              title={project?.name}
               aria-label="Chọn dự án"
               value={selected}
               onChange={(e) => selectProject(e.target.value)}
@@ -227,65 +202,80 @@ function Dashboard({
             </select>
             {admin && (
               <button
-                className="mobile-add"
-                aria-label="Kết nối dự án mới"
+                className="icon-button"
+                title="Kết nối dự án"
+                aria-label="Kết nối dự án"
                 onClick={() => setAddProject(true)}
               >
-                ＋
+                <Icon name="plus" />
               </button>
             )}
           </div>
-          <div className="topbar-right">
-            <span className="live-label">
-              <i /> {restored ? "CHỈ ĐỌC" : "LIVE DATA"}
-            </span>
-            <span className="mode-label">LOCAL FACTORY</span>
+          <span
+            className={
+              "live-label " +
+              (restored || error ? "warning" : system ? "success" : "")
+            }
+          >
+            <i />{" "}
+            {restored
+              ? "Chỉ đọc"
+              : error
+                ? "Chưa cập nhật"
+                : !system
+                  ? "Đang tải…"
+                  : project?.role === "viewer"
+                    ? "Trực tiếp · Chỉ đọc"
+                    : "Trực tiếp"}
+          </span>
+          <div className="heading-actions">
+            {project && (
+              <button
+                title="Chi tiết dự án"
+                aria-label="Chi tiết dự án"
+                onClick={() => setDetails(project.id)}
+              >
+                <Icon name="info" />
+                <span>Chi tiết dự án</span>
+              </button>
+            )}
+            {system && configure && (
+              <button
+                title="Cấu hình"
+                aria-label="Cấu hình"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <Icon name="settings" />
+                <span>Cấu hình</span>
+              </button>
+            )}
+            {system && admin && current.id !== "help" && (
+              <button
+                title={controlLabel}
+                aria-label={controlLabel}
+                onClick={async () => {
+                  try {
+                    await api(
+                      "/system",
+                      {
+                        paused: !system.paused,
+                        token_limit: system.token_limit,
+                      },
+                      "PUT",
+                    );
+                    reload();
+                  } catch (error) {
+                    setError(String(error));
+                  }
+                }}
+              >
+                <Icon name={system.paused ? "play" : "pause"} />
+                <span>{controlLabel}</span>
+              </button>
+            )}
           </div>
         </header>
         <main className="content">
-          <div className="page-heading">
-            <div>
-              <span className="eyebrow">
-                OPERATIONS /{" "}
-                {String(tabs.indexOf(current) + 1).padStart(2, "0")}
-              </span>
-              <h1>{current.title}</h1>
-              <p>{current.subtitle}</p>
-            </div>
-            <div className="heading-actions">
-              {project && (
-                <button onClick={() => setDetails(project.id)}>
-                  Chi tiết dự án
-                </button>
-              )}
-              {system && configure && (
-                <button onClick={() => setSettingsOpen(true)}>Cấu hình</button>
-              )}
-              {system && admin && current.id !== "help" && (
-                <button
-                  onClick={async () => {
-                    try {
-                      await api(
-                        "/system",
-                        {
-                          paused: !system.paused,
-                          token_limit: system.token_limit,
-                        },
-                        "PUT",
-                      );
-                      reload();
-                    } catch (error) {
-                      setError(String(error));
-                    }
-                  }}
-                >
-                  {system.paused
-                    ? "▶ Tiếp tục cấp việc"
-                    : "Ⅱ Tạm dừng cấp việc"}
-                </button>
-              )}
-            </div>
-          </div>
           {error && (
             <div role="alert" className="banner error">
               {error}
@@ -300,7 +290,7 @@ function Dashboard({
               bản sao <code>{restored.slice(0, 8)}</code>.
             </div>
           )}
-          {!restored && !system?.runner_online && (
+          {!restored && system?.runner_online === false && (
             <div className="banner warning">
               <strong>Runner chưa kết nối.</strong> Dữ liệu vẫn lưu; khởi động{" "}
               <code>factory worker</code> để nhận việc trong hàng đợi.
@@ -355,7 +345,7 @@ function Dashboard({
               agent.
               <br />
               <button className="primary" onClick={() => setAddProject(true)}>
-                ＋ Kết nối dự án
+                <Icon name="plus" /> Kết nối dự án
               </button>{" "}
               <a className="text-button" href="#/help">
                 Xem hướng dẫn
@@ -363,9 +353,6 @@ function Dashboard({
             </Empty>
           )}
           <footer className="page-footer">
-            <button className="logout-mobile" onClick={logout}>
-              Đăng xuất · {identity}
-            </button>
             <span>
               SWE-Agent-Factory <b>{version}</b>
             </span>

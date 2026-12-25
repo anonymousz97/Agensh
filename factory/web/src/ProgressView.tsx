@@ -141,7 +141,12 @@ export function ProgressView({
               !items.length ? (
                 <Empty title="Không có task trong phạm vi này" />
               ) : (
-                <div className="table-scroll" tabIndex={0}>
+                <div
+                  className="table-scroll"
+                  role="region"
+                  aria-label="Bảng tiến độ"
+                  tabIndex={0}
+                >
                   <table>
                     <thead>
                       <tr>

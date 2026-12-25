@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import { date } from "./components";
+import { date, Icon } from "./components";
 import { TaskForm } from "./forms";
 import { RunBar } from "./RunBar";
 import { ConflictsView, GitView } from "./GitViews";
@@ -47,6 +47,7 @@ function Content({
   const [detail, setDetail] = useState<Attempt | null>(null);
   const history = useSessionHistory(project.id, run?.id, tab === "sessions");
   const at = tab === "sessions" ? history.at : refreshed;
+  const stale = readError || (tab === "sessions" && history.error);
   useEffect(() => {
     setError("");
     setForm(null);
@@ -87,10 +88,10 @@ function Content({
   return (
     <>
       <div className="workspace-toolbar">
-        <span>
-          <span className="source-dot" /> FACTORY STATE{" "}
-          <small>· {at ? date(at) : "đang tải…"}</small>
-        </span>
+        <small className={stale ? "warning" : undefined}>
+          {stale ? "Chưa cập nhật" : "Cập nhật"} ·{" "}
+          {at ? date(at) : stale ? "—" : "đang tải…"}
+        </small>
         <div>
           {busy && <span role="status">Đang xử lý…</span>}
           <button
@@ -101,12 +102,14 @@ function Content({
             }}
             disabled={busy || (tab === "sessions" && !!history.pending)}
             aria-label="Làm mới dữ liệu"
+            title="Làm mới dữ liệu"
+            className="icon-button"
           >
-            ↻ Làm mới
+            <Icon name="refresh" />
           </button>
           {tab === "tasks" && project.role !== "viewer" && (
             <button className="primary" onClick={() => setForm(true)}>
-              ＋ Tạo công việc
+              <Icon name="plus" /> Tạo công việc
             </button>
           )}
         </div>
@@ -208,7 +211,11 @@ export function Workspace(props: {
     useRuns(props.project.id);
   const run = runs.find((r) => r.id === selected) ?? null;
   return (
-    <>
+    <div
+      className={
+        "workspace" + (!selected && props.tab !== "agents" ? " all-runs" : "")
+      }
+    >
       {props.tab !== "agents" && (
         <RunBar
           project={props.project}
@@ -231,6 +238,6 @@ export function Workspace(props: {
       ) : (
         <Content key={run?.id ?? "all"} {...props} run={run} />
       )}
-    </>
+    </div>
   );
 }

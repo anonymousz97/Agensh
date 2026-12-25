@@ -4,7 +4,7 @@ import { api } from "./api";
 import { OverrideFields, modelChoice } from "./ModelFields";
 import { runtimeName } from "./agents";
 import { BudgetDecision, ReservationFields } from "./BudgetPanel";
-import { Badge, date, labels, Modal, number, short } from "./components";
+import { Badge, Icon, date, labels, Modal, number, short } from "./components";
 import type { Project, RunRecord, System } from "./types";
 
 type Command = {
@@ -80,6 +80,7 @@ export function RunBar({
           Project Run
           <select
             aria-label="Project Run"
+            title={run?.name}
             disabled={busy}
             value={selected}
             onChange={(e) => select(e.target.value)}
@@ -102,7 +103,9 @@ export function RunBar({
           </button>
         )}
         {project.role !== "viewer" && (
-          <button onClick={() => setCreating(true)}>＋ Tạo run</button>
+          <button onClick={() => setCreating(true)}>
+            <Icon name="plus" /> Tạo run
+          </button>
         )}
         {project.role !== "viewer" && run && (
           <div className="row-actions">

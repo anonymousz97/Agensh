@@ -1,0 +1,799 @@
+/* Shared data views */
+.panel,
+.metrics,
+.pipeline {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-bottom: 14px;
+  min-width: 0;
+}
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-header > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.panel-header p {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.panel > .row-actions,
+.panel > p,
+.panel > .banner {
+  margin: 12px 16px;
+}
+.panel > .page-navigation {
+  border-top: 1px solid var(--line);
+}
+.table-scroll {
+  overflow-x: auto;
+  border-radius: 0 0 var(--radius) var(--radius);
+  overscroll-behavior-x: contain;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  min-width: 640px;
+}
+th,
+td {
+  padding: 10px 14px;
+}
+th {
+  background: var(--canvas);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  padding-block: 7px;
+}
+td {
+  vertical-align: middle;
+  border-top: 1px solid var(--line);
+}
+td:first-child {
+  min-width: 160px;
+  max-width: 420px;
+}
+td > small {
+  display: block;
+  margin-block: 4px;
+}
+td > small:first-child {
+  margin-top: 0;
+}
+td > small:last-child {
+  margin-bottom: 0;
+}
+td > .text-button {
+  display: block;
+}
+tbody tr:hover,
+tbody tr:focus-within {
+  background: var(--canvas);
+}
+.footnote {
+  margin: 10px 0 16px;
+}
+.cell-note {
+  margin-top: 3px;
+}
+.row-actions {
+  gap: 6px;
+}
+.row-actions button {
+  font-size: 12px;
+  padding-inline: 9px;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--inset);
+}
+.badge:is(.running, .assigned, .queued, .checking, .starting) {
+  color: var(--accent);
+  background: var(--selection);
+}
+.badge:is(.review, .paused, .pausing, .rejected) {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.badge:is(.done, .synced, .accepted, .clean) {
+  color: var(--success);
+  background: var(--success-bg);
+}
+.badge:is(.failed, .confirmed, .git_error, .unknown, .blocked) {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.pipeline,
+.metrics {
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+  overflow: hidden;
+}
+.pipeline {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.pipeline > div {
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.pipeline .badge {
+  padding: 0;
+  background: transparent;
+  white-space: normal;
+}
+.step-index {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+.pipeline strong {
+  margin-left: auto;
+  font-size: 19px;
+  line-height: 1.2;
+}
+.task-table {
+  min-width: 935px;
+}
+.task-table td:first-child {
+  min-width: 275px;
+  max-width: none;
+}
+.task-table td:nth-child(2) {
+  width: 22%;
+  min-width: 165px;
+}
+.task-table td:nth-child(3),
+.task-table td:nth-child(4) {
+  width: 1%;
+}
+.task-table td:last-child {
+  width: 22%;
+  min-width: 205px;
+}
+.task-table td:nth-child(2):empty::after {
+  content: "—";
+  color: var(--muted);
+}
+.task-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.task-heading small {
+  flex: none;
+}
+.task-title {
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.criteria summary {
+  color: var(--muted);
+  font-weight: 400;
+}
+.criteria summary b,
+.criteria[open] summary span {
+  display: none;
+}
+.criteria[open] summary b {
+  display: inline;
+  color: var(--accent);
+}
+.criteria p {
+  white-space: pre-wrap;
+  color: var(--ink);
+  margin: 6px 0;
+}
+.priority {
+  font-weight: 500;
+}
+.priority:is(.normal, .urgent, .low, .high) {
+  white-space: nowrap;
+}
+.priority.high {
+  color: var(--warning);
+}
+.priority.urgent {
+  color: var(--danger);
+}
+.dispatch {
+  color: var(--accent);
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.metric {
+  padding: 14px 16px;
+  background: var(--surface);
+}
+.metric > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.metric strong {
+  display: block;
+  font-weight: 600;
+  font-size: 23px;
+  margin: 4px 0;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+.metric small {
+  display: block;
+}
+.timeline,
+.branches,
+.worker-slots,
+.queue-reasons,
+.member-list ul {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+}
+.timeline li,
+.branches li,
+.worker-slot,
+.conflict-top,
+.conflict-actions,
+.member-list li,
+.detail-heading,
+.dispatch-status header,
+.source-info,
+.git-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+.timeline li,
+.branches li,
+.worker-slot,
+.member-list li,
+.source-info,
+.queue-reasons {
+  padding: 12px 16px;
+  font-size: 13px;
+}
+.timeline li + li,
+.branches li + li,
+.worker-slot + .worker-slot,
+.member-list li,
+.queue-reasons,
+.conflict-list article + article,
+.check + .check {
+  border-top: 1px solid var(--line);
+}
+.timeline li {
+  align-items: start;
+}
+.timeline-dot {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  margin-top: 6px;
+}
+.timeline li > div:nth-child(2) {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.timeline p {
+  margin: 3px 0;
+}
+.timeline time,
+.conflict-top time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.queue-reasons {
+  color: var(--muted);
+}
+
+/* Git history rows follow the graph's 56px commit spacing. */
+.git-summary {
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.git-summary > span:last-child {
+  color: var(--muted);
+  margin-left: auto;
+}
+.source-info time {
+  margin-right: auto;
+}
+.git-layout {
+  display: grid;
+  grid-template-columns: minmax(245px, 28%) minmax(0, 1fr);
+  gap: 14px;
+}
+.git-layout > * {
+  min-width: 0;
+}
+.git-layout .page-navigation {
+  gap: 4px;
+  padding: 8px;
+}
+.git-layout .page-navigation button {
+  font-size: 12px;
+  padding-inline: 6px;
+}
+.branch-filter {
+  padding: 10px 12px;
+}
+.branch-filter input {
+  width: 100%;
+}
+.branches {
+  max-height: 444px;
+  overflow: auto;
+}
+.branches li {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.branches li > div {
+  min-width: 0;
+}
+.branches small {
+  display: block;
+  margin: 4px 0 0;
+}
+.branches li > span {
+  font: 12px var(--mono);
+  white-space: nowrap;
+  color: var(--muted);
+}
+.branch-symbol {
+  margin-right: 6px;
+  color: var(--accent);
+}
+.commits {
+  position: relative;
+  max-height: 500px;
+  overflow: auto;
+}
+.graph-lines {
+  position: absolute;
+  left: 16px;
+  top: 0;
+  pointer-events: none;
+}
+.graph-lines path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.graph-lines circle {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.commit {
+  height: 56px;
+  padding: 8px 14px 8px 106px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.commit strong,
+.commit small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.commit strong a {
+  color: var(--ink);
+}
+.commit small {
+  margin-top: 3px;
+}
+.commit small a {
+  text-decoration: underline;
+  padding-left: 6px;
+  font-family: var(--mono);
+}
+.commit a:focus-visible {
+  outline-offset: -1px;
+}
+.list-only .commit {
+  padding-left: 16px;
+}
+.worktrees {
+  color: var(--muted);
+  font-size: 13px;
+}
+.worktrees pre,
+.diff,
+.detail pre {
+  background: var(--inset);
+  color: var(--ink);
+  padding: 14px;
+  margin: 0;
+  max-height: 480px;
+  overflow: auto;
+  border-radius: 6px;
+}
+.compare {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.compare label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.compare > span {
+  padding-bottom: 7px;
+  color: var(--muted);
+}
+.conflict-list article {
+  padding: 16px;
+}
+.conflict-top {
+  margin-bottom: 10px;
+}
+.conflict-list p,
+.conflict-list ul,
+.resolution {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.conflict-list p.error {
+  color: var(--danger);
+}
+.conflict-list ul {
+  padding-left: 18px;
+}
+.conflict-list a {
+  text-decoration: underline;
+}
+.conflict-actions {
+  margin-top: 12px;
+  gap: 8px;
+}
+.conflict-filters {
+  margin: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.resolution {
+  background: var(--inset);
+  padding: 12px;
+  border-radius: 7px;
+}
+
+/* Session details, evidence and membership */
+.detail {
+  font-size: 13px;
+}
+.detail-heading,
+.dispatch-status header {
+  justify-content: space-between;
+}
+.detail dl {
+  display: grid;
+  grid-template-columns: 138px minmax(0, 1fr);
+  gap: 10px;
+  margin: 16px 0;
+}
+.detail dt {
+  color: var(--muted);
+}
+.detail dd {
+  margin: 0;
+}
+.detail pre {
+  max-height: 260px;
+  margin-top: 8px;
+}
+.detail pre.diff {
+  max-height: 420px;
+}
+.detail section,
+.review-form {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.detail section h3 {
+  margin-bottom: 8px;
+}
+.detail p {
+  margin-block: 6px;
+}
+.detail .dispatch-status,
+.detail .session-trace,
+.detail .pr-evidence {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  margin-bottom: 14px;
+}
+.session-trace summary {
+  padding-block: 8px;
+}
+.session-trace ol {
+  max-height: 240px;
+  overflow: auto;
+  list-style: none;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.pr-evidence .stage {
+  font-weight: 600;
+}
+.check {
+  padding: 10px 0;
+}
+.check strong,
+.check small {
+  display: block;
+  margin-bottom: 5px;
+}
+.member-list li {
+  padding-inline: 0;
+}
+.member-list li strong {
+  margin-right: auto;
+}
+.member-list .form {
+  padding: 12px 0;
+}
+
+/* Metering */
+.usage-toolbar,
+.usage-toolbar label,
+.usage-summary,
+.chart-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.usage-toolbar,
+.usage-summary {
+  margin-bottom: 14px;
+}
+.usage-toolbar label {
+  font-weight: 600;
+}
+.usage-toolbar small {
+  margin-left: auto;
+}
+.usage-metrics .metric strong span {
+  font-size: 16px;
+}
+.usage-summary b {
+  color: var(--ink);
+}
+.burn-chart {
+  display: block;
+  height: 160px;
+  width: calc(100% - 32px);
+  margin: 0 16px;
+  background: repeating-linear-gradient(
+    var(--line) 0 1px,
+    transparent 1px 40px
+  );
+  border-bottom: 1px solid var(--line);
+}
+.chart-legend {
+  padding: 12px 16px;
+  font-size: 12px;
+}
+.chart-legend b {
+  color: var(--chart-input);
+}
+.chart-legend i {
+  color: var(--chart-output);
+  font-weight: 600;
+  font-style: normal;
+}
+
+@media (max-width: 1250px) {
+  .step-index {
+    display: none;
+  }
+  .pipeline > div {
+    padding: 10px 8px;
+    gap: 6px;
+  }
+  .pipeline strong {
+    font-size: 17px;
+  }
+}
+@media (min-width: 641px) and (max-width: 1200px) {
+  .task-table {
+    min-width: 730px;
+  }
+  .task-table :is(td, th) {
+    padding-inline: 9px;
+  }
+  .task-table td:first-child {
+    min-width: 205px;
+  }
+  .task-table td:nth-child(2) {
+    min-width: 148px;
+  }
+  .task-table td:last-child {
+    min-width: 145px;
+    width: 18%;
+  }
+  .task-table .row-actions button {
+    flex: auto;
+  }
+}
+@media (max-width: 1100px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pipeline > div {
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: center;
+  }
+  .pipeline strong {
+    margin: 0;
+  }
+  .git-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .branches {
+    max-height: 245px;
+  }
+}
+@media (max-width: 640px) {
+  .task-table,
+  .task-table tbody {
+    display: block;
+    min-width: 0;
+  }
+  .task-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .task-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 10px 12px;
+    align-items: center;
+  }
+  .task-table tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .task-table tr td:nth-child(n) {
+    padding: 0;
+    min-width: 0;
+    max-width: none;
+    width: auto;
+    border: 0;
+  }
+  .task-table td:first-child,
+  .task-table td:nth-child(2),
+  .task-table td:last-child {
+    grid-column: 1/-1;
+  }
+  .task-table td:empty {
+    display: none;
+  }
+  .task-table .priority::before {
+    content: "Ưu tiên · ";
+    color: var(--muted);
+  }
+  .task-heading {
+    align-items: center;
+  }
+  .task-table .row-actions button {
+    flex: auto;
+  }
+  .pipeline > div {
+    padding: 8px 2px;
+  }
+  .pipeline .badge {
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  .pipeline .badge i,
+  .graph-lines,
+  .compare > span {
+    display: none;
+  }
+  .metric,
+  .panel-header,
+  .conflict-list article,
+  .compare,
+  .timeline li,
+  .worker-slot {
+    padding: 12px;
+  }
+  .metric strong {
+    font-size: 19px;
+  }
+  .commit,
+  .list-only .commit {
+    height: auto;
+    min-height: 56px;
+    padding: 12px;
+  }
+  .commit small,
+  .commit strong {
+    white-space: normal;
+    overflow: visible;
+  }
+  .commit small a {
+    display: inline-block;
+    padding: 10px 4px;
+  }
+  .detail dl {
+    grid-template-columns: 86px minmax(0, 1fr);
+  }
+  .detail .dispatch-status,
+  .detail .session-trace,
+  .detail .pr-evidence {
+    padding: 10px;
+  }
+  .compare label {
+    flex-basis: 100%;
+  }
+  .git-summary > span:last-child {
+    margin-left: 0;
+  }
+  .chart-legend {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .timeline time {
+    margin-left: 22px;
+  }
+}
+@media (max-width: 380px) {
+  .task-table .priority::before {
+    display: block;
+    content: "Ưu tiên";
+  }
+}

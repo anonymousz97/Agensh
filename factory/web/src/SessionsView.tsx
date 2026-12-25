@@ -56,7 +56,12 @@ export function SessionsView({
             </Empty>
           ) : null
         ) : (
-          <div tabIndex={0} className="table-scroll">
+          <div
+            tabIndex={0}
+            className="table-scroll"
+            role="region"
+            aria-label="Lịch sử thực thi"
+          >
             <table>
               <thead>
                 <tr>

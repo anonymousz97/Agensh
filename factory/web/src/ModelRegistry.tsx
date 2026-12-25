@@ -24,7 +24,12 @@ export function ModelRegistry({
       note={"Codex · " + registryState[status] + " · " + date(observed_at)}
     >
       {models.length ? (
-        <div className="table-scroll" tabIndex={0}>
+        <div
+          className="table-scroll"
+          role="region"
+          aria-label="Danh sách model"
+          tabIndex={0}
+        >
           <table>
             <thead>
               <tr>

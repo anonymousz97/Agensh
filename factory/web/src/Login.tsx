@@ -22,20 +22,9 @@ export function Login({ signedIn }: { signedIn: () => void }) {
   }
   return (
     <main className="login">
-      <div className="login-brand">
-        <div className="brand-mark">
-          F<span>▰</span>
-        </div>
-        <span>
-          SWE AGENT
-          <br />
-          <b>FACTORY</b>
-        </span>
-      </div>
       <div className="login-card">
-        <span className="eyebrow">OPERATOR ACCESS</span>
-        <h1>Chào mừng đến công xưởng.</h1>
-        <p>Không gian điều hành công việc, agent và chất lượng phần mềm.</p>
+        <img src="/assets/factory.svg" width="64" height="64" alt="" />
+        <h1>Đăng nhập Factory</h1>
         <form onSubmit={submit} className="form">
           <label>
             Tài khoản
@@ -79,7 +68,7 @@ export function Login({ signedIn }: { signedIn: () => void }) {
           </p>
         </details>
       </div>
-      <p className="login-footer">Built on Agensh · Local control plane</p>
+      <p className="login-footer">SWE Agent Factory · Agensh</p>
     </main>
   );
 }
