@@ -98,7 +98,14 @@ def import_ledger(db, project_id, path: Path, source_id: str, **options):
     return ingest_file(db, project_id, path, source_id, **options)
 
 
-def usage_report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
+def usage_report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0, include_efficiency=False):
     from .usage_queries import report
 
-    return report(db, project_id, run_id, attempt_id=attempt_id, window_minutes=window_minutes)
+    return report(
+        db,
+        project_id,
+        run_id,
+        attempt_id=attempt_id,
+        window_minutes=window_minutes,
+        include_efficiency=include_efficiency,
+    )

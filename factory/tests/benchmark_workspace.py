@@ -222,6 +222,8 @@ def benchmark(settings, project_id):
                 params = {} if kind in ("counts", "capacity", "usage") else {"limit": 50}
                 if kind == "tasks":
                     params["with_delivery"] = True
+                if kind == "usage":
+                    params["include_efficiency"] = "true"
                 if cursors.get(kind):
                     params["cursor"] = cursors[kind]
                 start = time.perf_counter()
@@ -236,6 +238,9 @@ def benchmark(settings, project_id):
                     assert page["sessions"] == dict(observed=ROWS, missing_identity=0, open=None)
                 elif kind == "usage":
                     assert page["total_tokens"] == ROWS * 600 and page["cost"]["priced"] == ROWS
+                    detail = page["efficiency"]
+                    assert detail["tokens"] == ROWS * 600 and len(detail["top_tasks"]) == 5
+                    assert detail["top_projects"][0]["id"] == project_id
                     assert len(page["groups"]) == 100 and page["groups_truncated"]
                 else:
                     assert len(page["items"]) == 50 and page["next_cursor"]

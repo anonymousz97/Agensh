@@ -172,7 +172,7 @@ def sources(db, project_id, run_id, attempt_id):
     ]
 
 
-def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
+def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0, include_efficiency=False):
     now = time.time()
     start = now - window_minutes * 60 if window_minutes else None
     scope = [Usage.project_id == project_id, Usage.created_at <= now]
@@ -186,6 +186,11 @@ def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
     if start is not None:
         scope.append(Usage.created_at >= start)
         attempts.append(func.coalesce(Attempt.ended_at, Attempt.heartbeat_at, Attempt.created_at) >= start)
+    extra = []
+    if include_efficiency:
+        from . import efficiency
+
+        extra = efficiency.counters()
     burn_window = min(5, window_minutes or 5)
     recent = and_(MEASURED, TEAM, Usage.created_at >= now - burn_window * 60)
     row = db.execute(
@@ -205,6 +210,7 @@ def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
             summed(TOKENS, recent).label("recent_tokens"),
             summed(1, recent).label("recent_count"),
             func.max(Usage.created_at).label("last"),
+            *extra,
         )
         .select_from(Usage)
         .where(*scope)
@@ -221,7 +227,7 @@ def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
     chart_start = start if start is not None else now - 86400
     step = 3600 if window_minutes > 1440 else 60
     cost = estimate(db, scope, count)
-    return {
+    result = {
         "partial_attempts": partial,
         "measurement_unit": "usage-record",
         "source": "recorded-usage",
@@ -261,3 +267,17 @@ def report(db, project_id, run_id=None, *, attempt_id=None, window_minutes=0):
         if cost
         else "Missing matching prices or required cache counters",
     }
+    if include_efficiency:
+        result["efficiency"] = efficiency.report(
+            db,
+            scope,
+            project_id,
+            run_id,
+            attempt_id,
+            start,
+            now,
+            usage=row,
+            cost=cost,
+            degraded=partial or degraded,
+        )
+    return result

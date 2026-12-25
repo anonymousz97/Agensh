@@ -124,14 +124,21 @@ def test_usage_concurrent_readers_share_only_identical_live_queries(client, proj
     before = telemetry.usage_report
     calls = []
 
-    def hold(db, project_id, run_id, *, attempt_id, window_minutes):
+    def hold(db, project_id, run_id, *, attempt_id, window_minutes, include_efficiency=False):
         calls.append(window_minutes)
         if not window_minutes:
             if calls.count(0) > 1:
                 second.set()
             entered.set()
             assert release.wait(10)
-        return before(db, project_id, run_id, attempt_id=attempt_id, window_minutes=window_minutes)
+        return before(
+            db,
+            project_id,
+            run_id,
+            attempt_id=attempt_id,
+            window_minutes=window_minutes,
+            include_efficiency=include_efficiency,
+        )
 
     monkeypatch.setattr(telemetry, "usage_report", hold)
     with ThreadPoolExecutor(3) as pool:

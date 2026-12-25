@@ -499,12 +499,13 @@ def create_app(settings: Settings | None = None):
         run_id: str | None = Query(default=None, min_length=1, max_length=32),
         attempt_id: str | None = Query(default=None, min_length=1, max_length=32),
         window_minutes: int = Query(default=0, ge=0, le=10080),
+        include_efficiency: bool = False,
         db=DB,
         user=USER,
     ):
         from .telemetry import usage_report
 
-        get_project(db, project_id)
+        project = get_project(db, project_id)
         if run_id:
             from .runs import scoped_run
 
@@ -514,12 +515,35 @@ def create_app(settings: Settings | None = None):
             if run_id and row.run_id != run_id:
                 raise Rejected("Attempt is not part of this run")
         # Authorization and scope validation happen on every request before sharing results.
-        return reports.read(
-            (project_id, run_id, attempt_id, window_minutes),
+        result = reports.read(
+            (project_id, run_id, attempt_id, window_minutes, include_efficiency),
             lambda: usage_report(
-                db, project_id, run_id, attempt_id=attempt_id, window_minutes=window_minutes
+                db,
+                project_id,
+                run_id,
+                attempt_id=attempt_id,
+                window_minutes=window_minutes,
+                include_efficiency=include_efficiency,
             ),
         )
+        if not include_efficiency:
+            return result
+        from .efficiency import top_projects
+
+        # Project rankings depend on the requesting account. Do not mutate a shared report.
+        projects = (
+            []
+            if run_id or attempt_id
+            else top_projects(
+                db,
+                None if user == settings.username else user,
+                result["window_start"],
+                result["observed_at"],
+                project,
+                result["efficiency"]["tokens"],
+            )
+        )
+        return {**result, "efficiency": {**result["efficiency"], "top_projects": projects}}
 
     # Serve built assets from the same origin; no credentials stored in localStorage.
     web = Path(os.environ.get("FACTORY_WEB_DIST", str(Path(__file__).resolve().parents[2] / "web" / "dist")))
