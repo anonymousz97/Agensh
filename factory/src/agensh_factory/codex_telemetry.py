@@ -90,6 +90,8 @@ def emit(db, row, feed, kind, **fields):
         detail["stop"] = fields["stop"]
     if "reason" in fields:
         detail["reason"] = fields["reason"]
+    if kind == "optimization.warning":
+        detail["status"] = fields["status"]
     observe(db, row, feed, item, seq, now, kind, detail)
     db.add(
         Event(
@@ -105,7 +107,7 @@ def emit(db, row, feed, kind, **fields):
     db.flush()
 
 
-def project(db, row, feed, item):
+def project(db, row, feed, item, watch):
     kind = item.get("type")
     if kind == "thread.started":
         native = item.get("thread_id")
@@ -123,9 +125,12 @@ def project(db, row, feed, item):
         tool = item.get("item")
         if isinstance(tool, dict) and tool.get("type") in TOOLS:
             emit(db, row, feed, "tool.begin" if kind == "item.started" else "tool.end")
+            if watch and kind == "item.completed":
+                for warning in watch.observe(tool):
+                    emit(db, row, feed, "optimization.warning", status=warning)
 
 
-def ingest(db, row, path, reason=None):
+def ingest(db, row, path, reason=None, *, watch=None):
     """Consume the current generation under the assignment lock. Only a confirmed turn can publish."""
     if not row.generation:
         if reason:
@@ -143,7 +148,7 @@ def ingest(db, row, path, reason=None):
         return False
     for _, event in entries(batch):
         try:
-            project(db, row, feed, event)
+            project(db, row, feed, event, watch)
         except ValueError:
             row.telemetry_error = "Inconsistent Codex thread or turn"
     if not reason:

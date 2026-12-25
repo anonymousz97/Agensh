@@ -2,7 +2,7 @@
 
 import re
 
-from .acp_runtime import load_core
+from .acp_runtime import COMPACT_FEATURES, load_core
 
 
 def identity(attempt):
@@ -33,13 +33,17 @@ def validate(fields):
         raise ValueError("Invalid command identity")
 
 
-def instructions(settings, attempt, task):
+def instructions(settings, attempt, task, *, checkout=None, base=None):
     fields = identity(attempt)
     validate(fields)
     policy = load_core(settings.agensh_root, "factory_assignment", "tasks/software_factory/assignment.py")
     prompt = policy.render_assignment(fields, task.title, task.description, task.criteria)
     if getattr(attempt, "agent_profile", None):
         prompt += "\n" + policy.render_profile(attempt.agent_role, attempt.agent_profile)
+        if checkout and base and attempt.agent_profile.get("targeted_reads"):
+            from .source_hints import hints
+
+            prompt += policy.render_hints(*hints(checkout, base, task))
     return prompt
 
 
@@ -51,6 +55,10 @@ def options(row, run):
         "effort": profile.get("effort", run.effort if run else None),
         "permissions": profile.get("permissions", "workspace-write"),
         "timeout": profile.get("timeout") or (run.timeout if run else None),
+        "compact_tools": profile.get("compact_tools", False),
+        "tool_output_token_limit": profile.get("tool_output_token_limit", 0),
+        "detect_repeated_actions": profile.get("detect_repeated_actions", False),
+        "no_progress_warning": profile.get("no_progress_warning", False),
     }
 
 
@@ -69,6 +77,11 @@ def direct_command(settings, run, row, prompt):
     for key in ("model", "effort"):
         if config[key]:
             args.extend(["--" + key, config[key]])
+    if config["compact_tools"]:
+        args.extend([*COMPACT_FEATURES, "--web-search", "disabled"])
+    if limit := config["tool_output_token_limit"]:
+        # A per-invocation integer, never arbitrary operator-supplied CLI overrides.
+        args.extend(["-c", f"tool_output_token_limit={limit}"])
     return [*args, "--", prompt]
 
 

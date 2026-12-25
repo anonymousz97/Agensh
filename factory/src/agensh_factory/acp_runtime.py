@@ -4,6 +4,8 @@ import importlib.util
 import os
 import sys
 
+COMPACT_FEATURES = ("--disable", "apps", "--disable", "plugins")
+
 
 def load_core(root, name, relative):
     spec = importlib.util.spec_from_file_location(name, root / relative)
@@ -40,6 +42,20 @@ def adapter(root, config):
                 return {**parameters, "effort": config["effort"]}
             return parameters
 
+        def process_command(self):
+            command = [
+                config["codex_binary"],
+                "app-server",
+                "--disable",
+                "multi_agent",
+                "--listen",
+                "stdio://",
+                "--strict-config",
+            ]
+            if config.get("compact_tools"):
+                command.extend([*COMPACT_FEATURES, "-c", 'web_search="disabled"'])
+            return command
+
         def create_process(self):
             class ObservedProcess(core.CodexProcess):
                 def request(process, method, parameters, timeout=60):
@@ -50,19 +66,7 @@ def adapter(root, config):
                         self.observe_thread(response)
                     return response
 
-            return ObservedProcess(
-                self.on_event,
-                self.on_exit,
-                [
-                    config["codex_binary"],
-                    "app-server",
-                    "--disable",
-                    "multi_agent",
-                    "--listen",
-                    "stdio://",
-                    "--strict-config",
-                ],
-            )
+            return ObservedProcess(self.on_event, self.on_exit, self.process_command())
 
         def session_options(self, cwd):
             options = {
@@ -73,6 +77,8 @@ def adapter(root, config):
             }
             if config.get("model"):
                 options["model"] = config["model"]
+            if limit := config.get("tool_output_token_limit"):
+                options["config"] = {"tool_output_token_limit": limit}
             return options
 
         def on_event(self, method, parameters):

@@ -17,7 +17,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from . import maintenance
+from . import baseline, maintenance
 from .assignment import direct_command, identity, instructions, verify_read_only
 from .budget import interrupt_if_exhausted
 from .capacity import Processes
@@ -32,6 +32,7 @@ from .gitops import GitError, git, mirror_path, redact, resolve, workspace
 from .integration import advance as integrate_next
 from .leases import Fenced, fence, renew
 from .models import Attempt, Control, Project, Run, Task, WorkerSnapshot
+from .optimization import ToolWatch
 from .preflight import harness
 from .prepare import advance
 from .runs import reconcile
@@ -183,7 +184,7 @@ class Runner:
         if cancel or self.stopping.is_set():
             raise Cancelled("Cancellation requested before execution")
 
-    def process(self, attempt_id, arguments, directory, name, generation, *, archive=None):
+    def process(self, attempt_id, arguments, directory, name, generation, *, archive=None, watch=None):
         self.checkpoint(attempt_id, generation)
         logs = self.settings.data / "attempts" / attempt_id
         logs.mkdir(parents=True, exist_ok=True)
@@ -217,7 +218,7 @@ class Runner:
                 while process.poll() is None:
                     with write(self.sessions) as db:
                         row, run = self.assignment(db, attempt_id, generation)
-                        if row.runtime == "agensh":
+                        if row.runtime == "agensh" and name == "agent-acp":
                             from .acp_telemetry import ingest
 
                             ingest(db, self.settings, row)
@@ -238,7 +239,7 @@ class Runner:
                         elif row.runtime == "codex" and name == "agent":
                             from .codex_telemetry import ingest
 
-                            ingest(db, row, output)
+                            ingest(db, row, output, watch=watch)
                         timeout = run.timeout if run else self.settings.timeout
                         if name in ("agent", "agent-acp") and row.agent_profile:
                             timeout = min(timeout, row.agent_profile.get("timeout") or timeout)
@@ -262,14 +263,15 @@ class Runner:
                         process.stdin.close()
 
     @staticmethod
-    def capture_usage(db, row, output, *, reason="interrupted"):
+    def capture_usage(db, row, output, *, reason="interrupted", watch=None):
         from .codex_telemetry import ingest
 
-        return ingest(db, row, output, reason)
+        return ingest(db, row, output, reason, watch=watch)
 
     def execute(self, attempt_id):
         generation = self.generations.get(attempt_id)
         directory = self.settings.data / "attempts" / attempt_id
+        watch = None
         phase = "assignment"
         try:
             with write(self.sessions) as db:
@@ -278,8 +280,6 @@ class Runner:
                 task = db.get(Task, row.task_id)
                 if row.cancel_requested:
                     raise Cancelled("Cancelled before assignment receipt")
-                if row.runtime in ("agensh", "codex"):
-                    prompt = instructions(self.settings, row, task)
             phase = "receipt"
             directory.mkdir(parents=True, exist_ok=True)
             if row.run_id:
@@ -329,6 +329,16 @@ class Runner:
                         db.flush()
                         audit(db, project.id, "source.conflict", "runner", {"id": conflict.id}, row.id)
                     raise ValueError("Source merge failed. Inspect the conflict queue")
+            if row.runtime in ("agensh", "codex"):
+                phase = "instructions"
+                prompt = instructions(self.settings, row, task, checkout=path, base=base)
+            if row.runtime in ("agensh", "codex") and (row.agent_profile or {}).get("baseline_checks"):
+                phase = "baseline"
+                self.checkpoint(attempt_id, generation)
+                baseline.check(self, run, row, project, path, branch, base)
+                with write(self.sessions) as db:
+                    active, _ = self.assignment(db, attempt_id, generation)
+                    baseline.observed(db, active, "passed")
             if row.runtime == "agensh":
                 phase = "agent-acp"
                 from .acp_dispatch import command, confirmed
@@ -352,17 +362,19 @@ class Runner:
                         index_evidence(db, active, agent_text=completion["summary"])
             elif row.runtime == "codex":
                 phase = "agent"
+                watch = ToolWatch(row.agent_profile)
                 code, output = self.process(
                     attempt_id,
                     direct_command(self.settings, run, row, prompt),
                     path,
                     "agent",
                     generation,
+                    watch=watch,
                 )
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
                     success = self.capture_usage(
-                        db, active, output, reason="completed" if code == 0 else "failed"
+                        db, active, output, reason="completed" if code == 0 else "failed", watch=watch
                     )
                 if not success:
                     raise ValueError("Codex did not confirm a successful turn. Inspect private agent.log")
@@ -436,12 +448,14 @@ class Runner:
                     return
                 if active.workspace:
                     active.checkout = observation
-                if active.runtime == "agensh":
+                if phase == "baseline":
+                    baseline.observed(db, active, "cancelled" if isinstance(error, Cancelled) else "failed")
+                elif active.runtime == "agensh" and (directory / "acp").is_dir():
                     from .acp_telemetry import ingest
 
                     ingest(db, self.settings, active, finished=True)
                 elif active.runtime == "codex" and (directory / "agent.log").is_file():
-                    self.capture_usage(db, active, directory / "agent.log")
+                    self.capture_usage(db, active, directory / "agent.log", watch=watch)
                 message = (
                     type(error).__name__
                     if isinstance(error, (OSError, subprocess.SubprocessError))

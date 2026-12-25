@@ -11,6 +11,7 @@ from sqlalchemy import select
 from .gitops import redact
 from .ledger import fingerprint
 from .models import Attempt, Event, SessionTrace, Usage
+from .optimization import WARNINGS
 from .session_trace import event_fingerprint, observe, trace_for
 from .telemetry import record
 
@@ -119,8 +120,11 @@ def ingest(db, settings, row, finished=False, *, archive_size=None):
                 "tool.end",
                 "model.usage",
                 "model.usage_warning",
+                "optimization.warning",
             ):
                 raise ValueError("Unknown Agensh event kind")
+            if kind == "optimization.warning" and item.get("status") not in WARNINGS:
+                raise ValueError("Unknown optimization warning")
             key = f"acp:{row.id}:{row.generation}:{seq}"
             digest = event_fingerprint(raw)
             previous = db.scalar(

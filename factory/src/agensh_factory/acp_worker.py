@@ -32,6 +32,7 @@ def sync_directory(directory):
 def receive(config, directory, digest=None):
     from .acp_dispatch import read_grant, verify
     from .evidence import excerpt
+    from .optimization import ToolWatch
 
     receipt = directory / "receipt.json"
     if receipt.exists():
@@ -58,6 +59,7 @@ def receive(config, directory, digest=None):
             super().emit(event, emitter=boot, **fields)
 
     tap = AssignmentTap(directory, config["attempt_id"], input_chars=0)
+    watch = ToolWatch(config)
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
@@ -81,7 +83,13 @@ def receive(config, directory, digest=None):
             else:
                 tap.from_harness([line])
                 update = (message.get("params") or {}).get("update") or {}
-                if update.get("sessionUpdate") == "usage_update":
+                if update.get("sessionUpdate") == "tool_call_update" and update.get("status") in (
+                    "completed",
+                    "failed",
+                ):
+                    for warning in watch.observe(update.get("rawOutput")):
+                        tap.emit("optimization.warning", status=warning)
+                elif update.get("sessionUpdate") == "usage_update":
                     tap.emit("model.usage", usage=update["usage"], model=update.get("model", "unknown"))
                 elif update.get("sessionUpdate") == "usage_warning":
                     tap.emit("model.usage_warning", reason="Native usage counter unavailable/reset")

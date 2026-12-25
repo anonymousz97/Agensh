@@ -33,7 +33,43 @@ def render_profile(role, profile):
     ]
     if profile['permissions'] == 'read-only':
         details.append('Inspect and report only. Do not modify files, stage changes or create commits.')
+    if profile.get('targeted_reads'):
+        details.append(
+            'Batch independent lookups in one call. Start from the named files and symbols, '
+            'their callers and tests. Read focused ranges, avoid rereading unchanged files. '
+            'Batch verification and diff inspection where possible, preserving each exit code. '
+            'Expand as needed for correctness. Keep required checks and review evidence.'
+        )
+    if limit := profile.get('tool_output_token_limit'):
+        details.append(
+            f'Each tool result in history is limited to {limit} tokens. '
+            'If truncated, inspect missing evidence in smaller ranges.'
+        )
     details.extend(PRACTICES[name] for name in profile.get('skills', []))
     if profile.get('instructions'):
         details.extend(['Additional role instructions subject to the Factory rules above:', profile['instructions']])
     return '\n'.join(details)
+
+
+def _bounded(entries, separator, limit):
+    selected = []
+    for entry in entries:
+        size = len(entry) + (len(separator) if selected else 0)
+        if size > limit:
+            break
+        selected.append(entry)
+        limit -= size
+    return separator.join(selected)
+
+
+def render_hints(files, rules):
+    if not files:
+        return ''
+    # These are starting points, not an authorization boundary or an exhaustive index.
+    return (
+        '\nFactory verified these task paths at checkout (symbol:line). Start here without a broad listing.\n'
+        + _bounded(files, '\n', 900)
+        + '\nRelated instructions (sample): '
+        + (_bounded(rules, ', ', 350) or 'none found')
+        + '. Check all applicable instructions.\n'
+    )

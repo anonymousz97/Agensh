@@ -45,11 +45,19 @@ class Profile(Selection):
     token_limit: int | None = Field(None, ge=0, le=2_000_000_000)
     fallback_model: ModelId | Literal[""] | None = None
     permissions: Literal["read-only", "workspace-write"] | None = None
+    targeted_reads: bool | None = None
+    compact_tools: bool | None = None
+    tool_output_token_limit: int | None = Field(None, ge=0, le=100_000)
+    baseline_checks: bool | None = None
+    detect_repeated_actions: bool | None = None
+    no_progress_warning: bool | None = None
     instructions: str | None = Field(None, max_length=4000, pattern=r"^[^\x00]*$")
     skills: list[Skill] | None = Field(None, max_length=len(get_args(Skill)))
 
     @model_validator(mode="after")
     def validate_values(self):
+        if self.tool_output_token_limit and self.tool_output_token_limit < 512:
+            raise ValueError("Use 0 to remove the override or at least 512 tokens per tool result")
         if self.model and self.model == self.fallback_model:
             raise ValueError("Choose a different fallback model")
         if self.skills and len(self.skills) != len(set(self.skills)):
@@ -136,6 +144,12 @@ def resolve_agent(context, task_agent, run, runtime):
         permissions="workspace-write",
         token_limit=0,
         max_concurrency=0,
+        targeted_reads=False,
+        compact_tools=False,
+        tool_output_token_limit=0,
+        baseline_checks=False,
+        detect_repeated_actions=False,
+        no_progress_warning=False,
         skills=[],
         timeout=None,
         fallback_model=None,
