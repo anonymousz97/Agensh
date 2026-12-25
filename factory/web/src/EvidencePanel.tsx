@@ -3,7 +3,7 @@ import { api, ApiError } from "./api";
 import { useObserved } from "./useObserved";
 import { SessionTrace } from "./SessionTrace";
 import { TaskLogs } from "./TaskLogs";
-import { date, focusAttemptTrigger, short } from "./components";
+import { date, short } from "./components";
 import type { Attempt, Project } from "./types";
 import { unavailable, type Artifact, type Manifest } from "./evidence";
 
@@ -93,13 +93,21 @@ export function useEvidence(
       .filter((c) => c.kind === "head" && c.trust === "stale")
       .map((c) => c.position),
   );
+  // A newly delivered head can arrive before the next evidence snapshot.
+  // Keep the independent log viewer mounted across that transition.
+  const allowLogs =
+    !denied &&
+    project.role === "owner" &&
+    data?.can_read === true &&
+    data.attempt_id === item?.id;
   return {
     manifest,
     path,
     observed,
     denied,
     deny,
-    allowed: !denied && manifest?.can_read === true && project.role === "owner",
+    allowLogs,
+    allowed: allowLogs && !!manifest,
     stalePositions,
     error:
       error ||
@@ -130,14 +138,23 @@ export function AgentReport({ manifest, allowed, path, deny }: Evidence) {
 export function EvidencePanel({
   project,
   item,
-  evidence: { manifest, error, path, observed, allowed, denied, deny },
+  evidence: {
+    manifest,
+    error,
+    path,
+    observed,
+    allowed,
+    allowLogs,
+    denied,
+    deny,
+  },
 }: {
   project: Project;
   item: Attempt;
   evidence: Evidence;
 }) {
-  const [expanded, expand] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const [expanded, expand] = useState<"logs" | "activity" | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   return (
     <section aria-label="Bằng chứng kiểm thử" id="attempt-tests" tabIndex={-1}>
       <h3>Bằng chứng kiểm thử</h3>
@@ -181,29 +198,47 @@ export function EvidencePanel({
       <h3 id="attempt-logs" tabIndex={-1}>
         Logs
       </h3>
-      {allowed && (
+      {allowLogs && (
         <div
           className="inline-logs"
+          onClickCapture={(event) => {
+            // Keep Escape scoped to this viewer after a pointer click in WebKit.
+            if (event.target instanceof Element)
+              event.target.closest("button")?.focus({ preventScroll: true });
+          }}
           onKeyDown={(event) => {
             if (expanded && event.key === "Escape") {
               event.preventDefault();
-              expand(false);
+              expand(null);
               trigger.current?.focus();
             }
           }}
         >
-          <button
-            ref={trigger}
-            aria-expanded={expanded}
-            onClickCapture={focusAttemptTrigger}
-            onClick={() => expand(!expanded)}
-          >
-            {expanded ? "Thu gọn nhật ký công việc" : "Xem nhật ký công việc"}
-          </button>
+          <div className="log-tools">
+            {(["logs", "activity"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                hidden={!!expanded && expanded !== mode}
+                aria-expanded={expanded === mode}
+                onClick={(event) => {
+                  trigger.current = event.currentTarget;
+                  expand(expanded ? null : mode);
+                }}
+              >
+                {expanded === mode
+                  ? "Thu gọn nhật ký công việc"
+                  : mode === "logs"
+                    ? "Xem nhật ký công việc"
+                    : "Xem hoạt động"}
+              </button>
+            ))}
+          </div>
           {expanded && (
             <TaskLogs
               project={project}
               item={item}
+              initialActivity={expanded === "activity"}
               onDenied={() => deny(true)}
             />
           )}

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import type { Manifest } from "./evidence";
 import type { Attempt } from "./types";
 import type { Page } from "./useWorkspaceData";
 
@@ -7,6 +8,16 @@ export type LogAttempt = Pick<
   Attempt,
   "id" | "run_id" | "run_name" | "status" | "runtime" | "created_at"
 >;
+export type AttemptViewProps = {
+  project: string;
+  task: string;
+  current: LogAttempt;
+  path: string;
+  deny: () => void;
+  reloadHistory: () => void;
+  onStatus: (status: string) => void;
+};
+
 export type LogEvent = {
   id: string;
   at: number;
@@ -21,6 +32,7 @@ export type LogEvent = {
 };
 export type History = Page<LogAttempt> & { task_id: string };
 export type Events = Page<LogEvent> & {
+  run_id: string | null;
   task_id: string;
   attempt_id: string;
   observed_at: number;
@@ -55,7 +67,32 @@ export function combinePages<P extends Events | History>(
   };
 }
 
+export function useLogEvidence(
+  project: string,
+  attempt: string,
+  deny: () => void,
+  refresh?: number,
+) {
+  return useLogRead<Manifest>(
+    "/projects/" + project + "/attempts/" + attempt + "/evidence",
+    {
+      deny,
+      refresh,
+      valid: (manifest) => {
+        if (manifest.can_read !== true) {
+          deny();
+          return false;
+        }
+        return (
+          manifest.attempt_id === attempt && Array.isArray(manifest.checks)
+        );
+      },
+    },
+  );
+}
+
 type Options<T> = {
+  refresh?: number;
   deny: () => void;
   valid: (value: T) => boolean;
   merge?: (previous: T, page: T, older: boolean) => T;
@@ -65,7 +102,7 @@ type Options<T> = {
 // One outstanding GET per resource. Never expose server error bodies.
 export function useLogRead<T>(
   path: string,
-  { deny, valid, merge }: Options<T>,
+  { deny, valid, merge, refresh }: Options<T>,
 ) {
   const [data, save] = useState<T>();
   const [error, fail] = useState("");
@@ -76,6 +113,15 @@ export function useLogRead<T>(
     fail("");
     setRequest({ cursor });
   }, []);
+  // Follow the newest parent snapshot, including the final one, even when
+  // a child read takes longer than a poll interval.
+  const last = useRef(refresh);
+  useEffect(() => {
+    if (!pending && last.current !== refresh) {
+      last.current = refresh;
+      load();
+    }
+  }, [refresh, pending, load]);
   useEffect(() => {
     let active = true;
     async function read() {
@@ -85,19 +131,24 @@ export function useLogRead<T>(
           : "";
         const result = await api<T>(path + suffix);
         if (!active) return;
-        if (!valid(result)) throw new Error();
+        if (!valid(result)) {
+          save(undefined);
+          fail("Dữ liệu không khớp với lựa chọn hiện tại.");
+          return;
+        }
         save((previous) =>
           previous && merge
             ? merge(previous, result, !!request.cursor)
             : result,
         );
       } catch (e) {
-        if (!active) return;
         const code = e instanceof ApiError ? e.status : 0;
+        // Even a late denial for a previous file applies to the whole viewer.
         if (code === 401 || code === 403) {
           deny();
           return;
         }
+        if (!active) return;
         if (code === 410 || code === 404) save(undefined);
         fail(
           code === 410
@@ -110,9 +161,15 @@ export function useLogRead<T>(
         if (active) setPending(false);
       }
     }
-    const timer = window.setTimeout(read, 0);
+    function start() {
+      if (document.hidden) {
+        document.addEventListener("visibilitychange", start, { once: true });
+      } else void read();
+    }
+    const timer = window.setTimeout(start, 0);
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", start);
       window.clearTimeout(timer);
     };
   }, [path, request]);

@@ -1,0 +1,218 @@
+.inline-logs button[hidden] {
+  display: none;
+}
+.log-modes {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--inset);
+  border-radius: 9px;
+}
+.log-modes button {
+  flex: auto;
+  min-height: 28px;
+  border: 0;
+  padding-block: 3px;
+  box-shadow: none;
+  background: transparent;
+}
+.log-modes button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+}
+.activity-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 10px;
+}
+.activity-stream,
+.activity-changes {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.activity-stream {
+  position: relative;
+  overflow-anchor: none;
+  max-height: 50dvh;
+  overflow: auto;
+}
+.activity-line {
+  display: flex;
+  align-items: baseline;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+}
+.activity-line small {
+  margin-left: auto;
+}
+.activity-plan,
+.activity-check {
+  padding: 10px;
+  border-radius: 7px;
+  background: var(--canvas);
+  border-left: 3px solid var(--accent);
+  margin-bottom: 10px;
+}
+.activity-plan ol,
+.activity-events {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.activity-plan li {
+  margin-top: 6px;
+}
+.activity-plan strong {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 4px;
+}
+.activity-plan .inProgress,
+.activity-events summary,
+.activity-files .modified {
+  color: var(--accent);
+}
+.activity-plan .completed,
+.activity-files .added {
+  color: var(--success);
+}
+.activity-files .deleted {
+  color: var(--danger);
+}
+.activity-stream .log-artifact {
+  padding-inline: 0;
+}
+.activity-stream > h3 {
+  margin-top: 12px;
+}
+.activity-events li {
+  padding: 8px 0 8px 14px;
+  border-left: 1px solid var(--line);
+  margin-left: 4px;
+}
+.activity-events li::before {
+  content: "";
+  float: left;
+  margin: 6px 0 0 -18px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.activity-events p,
+.activity-plan p {
+  white-space: pre-wrap;
+}
+.activity-events summary {
+  width: fit-content;
+  font-weight: 500;
+}
+.activity-files {
+  max-height: 22dvh;
+  overflow: auto;
+}
+.activity-files button {
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  text-align: left;
+  justify-content: start;
+}
+.activity-files button[aria-expanded="true"] {
+  background: var(--selection);
+}
+.activity-files button:focus-visible {
+  outline-offset: -3px;
+}
+.activity-files strong {
+  flex: 0 0 40px;
+  font-size: 12px;
+}
+.activity-files bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.activity-files bdi span:not(:empty) {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-preview {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.detail .task-logs pre.activity-diff {
+  max-height: 40dvh;
+  padding: 0;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.activity-diff span {
+  display: block;
+  padding-inline: 8px;
+}
+@media (min-width: 641px) {
+  .activity-diff span:not(.diff-hunk) {
+    display: grid;
+    grid-template-columns: 12ch minmax(0, 1fr);
+    gap: 6px;
+  }
+  .activity-diff span:not(.diff-hunk)::before {
+    content: attr(data-lines);
+    white-space: pre;
+    text-align: end;
+    border-right: 1px solid var(--edge);
+    padding-right: 4px;
+    user-select: none;
+  }
+}
+.diff-add {
+  color: var(--success);
+  background: var(--success-bg);
+}
+.diff-delete {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.diff-hunk {
+  color: var(--accent);
+  background: var(--selection);
+  font-weight: 600;
+}
+@media (min-width: 900px) {
+  dialog:has(.activity-view) {
+    width: min(1120px, calc(100% - 48px));
+  }
+  .activity-layout {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    align-items: start;
+  }
+  .activity-stream {
+    max-height: 57dvh;
+  }
+}
+@media (max-width: 640px) {
+  .log-modes {
+    width: 100%;
+  }
+  .log-modes button {
+    min-height: 44px;
+  }
+  .activity-stream,
+  .activity-changes {
+    padding: 8px;
+  }
+  .activity-line small {
+    margin-left: 0;
+  }
+}

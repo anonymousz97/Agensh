@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Artifact } from "./evidence";
-import { useLogRead } from "./useTaskLogs";
+import { unavailable, type Artifact, type Check } from "./evidence";
+import { Badge, date, short } from "./components";
+import { useFollow, useLogRead, type LogAttempt } from "./useTaskLogs";
 
 type CheckText = {
   task_id: string;
@@ -153,4 +154,151 @@ export function TaskLogText({
       <SearchableText key={query} text={content.text} query={query} />
     </>
   );
+}
+
+type Scope = {
+  project: string;
+  task: string;
+  attempt: string;
+  deny: () => void;
+};
+
+export function ArtifactRows({
+  artifacts,
+  scope,
+  query = "",
+}: {
+  artifacts: (Artifact | Check)[];
+  scope: Scope;
+  query?: string;
+}) {
+  return artifacts.map((artifact) => (
+    <ArtifactRow
+      key={[
+        artifact.id,
+        artifact.digest,
+        "kind" in artifact ? artifact.kind + artifact.position : "agent",
+      ].join(":")}
+      artifact={artifact}
+      scope={scope}
+      query={query}
+    />
+  ));
+}
+
+function ArtifactRow({
+  artifact,
+  query,
+  scope,
+}: {
+  artifact: Artifact | Check;
+  query: string;
+  scope: Scope;
+}) {
+  const [open, toggle] = useState(false);
+  const check = "kind" in artifact ? artifact : null;
+  const name = check
+    ? "log kiểm thử " + check.kind + " " + (check.position + 1)
+    : "báo cáo agent";
+  const available = artifact.state === "available" && !!artifact.id;
+  return (
+    <div className="log-artifact">
+      <div className="log-tools">
+        {available ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => toggle(!open)}
+          >
+            {open ? "Ẩn " : "Xem "}
+            {name}
+          </button>
+        ) : (
+          <strong>
+            {name} ·{" "}
+            {artifact.state === "available"
+              ? unavailable.missing
+              : unavailable[artifact.state]}
+          </strong>
+        )}
+        {check ? (
+          <strong
+            className={
+              check.trust === "stale"
+                ? "warning"
+                : check.exit_code === 0
+                  ? "success"
+                  : "error"
+            }
+          >
+            {check.trust === "stale"
+              ? "Lệch SHA"
+              : check.exit_code === 0
+                ? "Đạt"
+                : check.exit_code == null
+                  ? "Chưa rõ"
+                  : "Lỗi"}{" "}
+            · Exit {check.exit_code ?? "—"} · {short(check.head_sha)}
+          </strong>
+        ) : (
+          <span className="warning">Agent tự báo cáo · Chưa xác minh</span>
+        )}
+        {artifact.captured_at != null && (
+          <small>{date(artifact.captured_at)}</small>
+        )}
+      </div>
+      {available && open && (
+        <TaskLogText {...scope} artifact={artifact} query={query} />
+      )}
+    </div>
+  );
+}
+
+export function LogToolbar({
+  current,
+  read,
+  refresh,
+  disabled,
+}: {
+  current: LogAttempt;
+  read: {
+    pending: boolean;
+    data?: { status: string; observed_at: number };
+    load: () => void;
+  };
+  refresh: () => void;
+  disabled?: boolean;
+}) {
+  const { data, pending, load } = read;
+  const status = data?.status ?? current.status;
+  const running = isFollowing(status);
+  const { paused, toggle } = useFollow(running, pending, load);
+  return (
+    <div className="log-tools">
+      <strong className="mono">{short(current.id)}</strong>
+      <Badge status={status} />
+      <small className="log-observed">
+        {data ? "Cập nhật · " + date(data.observed_at) : "Chưa cập nhật"}
+      </small>
+      {running && (
+        <button type="button" onClick={toggle}>
+          {paused ? "Tiếp tục theo dõi" : "Tạm dừng theo dõi"}
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={pending || disabled}
+        onClick={() => {
+          load();
+          refresh();
+        }}
+      >
+        Làm mới
+      </button>
+    </div>
+  );
+}
+
+export function isFollowing(status: string) {
+  return ["running", "queued", "accepting", "checking"].includes(status);
 }

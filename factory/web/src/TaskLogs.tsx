@@ -1,17 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Badge, date, labels, short } from "./components";
+import { date, labels, short } from "./components";
 import type { Attempt, Project } from "./types";
-import {
-  unavailable,
-  type Artifact,
-  type Check,
-  type Manifest,
-} from "./evidence";
+import type { Artifact, Check } from "./evidence";
 import { eventRow } from "./logEvents";
-import { TaskLogText, ReadError } from "./TaskLogText";
+import { AgentActivity } from "./AgentActivity";
+import { ArtifactRows, LogToolbar, ReadError } from "./TaskLogText";
 import {
   combinePages,
-  useFollow,
+  useLogEvidence,
+  type AttemptViewProps,
   useLogRead,
   type Events,
   type History,
@@ -19,9 +16,19 @@ import {
 } from "./useTaskLogs";
 import "./taskLogs.css";
 
-type Props = { project: Project; item: Attempt; onDenied?: () => void };
+type Props = {
+  project: Project;
+  item: Attempt;
+  onDenied?: () => void;
+  initialActivity?: boolean;
+};
 
-export function TaskLogs({ project, item, onDenied }: Props) {
+export function TaskLogs({
+  project,
+  item,
+  onDenied,
+  initialActivity = false,
+}: Props) {
   const [denied, deny] = useState(false);
   if (project.role !== "owner") return null;
   if (denied)
@@ -32,15 +39,18 @@ export function TaskLogs({ project, item, onDenied }: Props) {
       </p>
     );
   return (
-    <HistoryViewer
-      key={project.id + ":" + item.task_id + ":" + item.id}
-      project={project}
-      item={item}
-      onDenied={() => {
-        deny(true);
-        onDenied?.();
-      }}
-    />
+    <div className="task-logs" role="region" aria-label="Nhật ký công việc">
+      <HistoryViewer
+        key={project.id + ":" + item.task_id + ":" + item.id}
+        initialActivity={initialActivity}
+        project={project}
+        item={item}
+        onDenied={() => {
+          deny(true);
+          onDenied?.();
+        }}
+      />
+    </div>
   );
 }
 
@@ -53,7 +63,14 @@ function attemptName(row: LogAttempt) {
   ].join(" · ");
 }
 
-function HistoryViewer({ project, item, onDenied: deny }: Required<Props>) {
+function HistoryViewer({
+  project,
+  item,
+  onDenied: deny,
+  initialActivity,
+}: Required<Props>) {
+  const [activity, showActivity] = useState(initialActivity);
+  const Viewer = activity ? AgentActivity : AttemptLog;
   const task = item.task_id;
   const root = "/projects/" + project.id + "/tasks/" + task + "/logs";
   const opener: LogAttempt = {
@@ -79,13 +96,41 @@ function HistoryViewer({ project, item, onDenied: deny }: Required<Props>) {
   const current = options.find((row) => row.id === selected.id) ?? selected;
   const run = current.run_name || selected.run_name;
   return (
-    <div className="task-logs" role="region" aria-label="Nhật ký công việc">
+    <div
+      className={activity ? "activity-view" : undefined}
+      role={activity ? "region" : undefined}
+      aria-label={activity ? "Hoạt động của agent" : undefined}
+    >
       <small>
         {project.name} · Task {short(task)}
       </small>
       <h2>{item.task_title || "Chưa có tên công việc"}</h2>
-      {run && <p className="muted">Project Run · {run}</p>}
+      {run ? (
+        <p className="muted">Project Run · {run}</p>
+      ) : (
+        activity && (
+          <p className="muted">
+            {current.run_id ? "Run " + short(current.run_id) : "Trực tiếp"}
+          </p>
+        )
+      )}
       <div className="log-tools">
+        <div className="log-modes" role="group" aria-label="Chế độ xem">
+          <button
+            type="button"
+            aria-pressed={!activity}
+            onClick={() => showActivity(false)}
+          >
+            Nhật ký
+          </button>
+          <button
+            type="button"
+            aria-pressed={activity}
+            onClick={() => showActivity(true)}
+          >
+            Hoạt động
+          </button>
+        </div>
         <select
           aria-label="Lượt chạy"
           value={current.id}
@@ -115,11 +160,11 @@ function HistoryViewer({ project, item, onDenied: deny }: Required<Props>) {
       {history.data && !rows.length && (
         <p className="warning">Không có lượt nào trong lịch sử.</p>
       )}
-      <AttemptLog
-        key={current.id}
+      <Viewer
+        key={current.id + ":" + current.run_id}
         project={project.id}
         task={task}
-        current={current}
+        current={{ ...current, status: selected.status }}
         path={root + "/" + current.id}
         deny={deny}
         onStatus={(status) =>
@@ -131,81 +176,6 @@ function HistoryViewer({ project, item, onDenied: deny }: Required<Props>) {
           if (!history.pending) history.load();
         }}
       />
-    </div>
-  );
-}
-
-type Scope = {
-  project: string;
-  task: string;
-  attempt: string;
-  deny: () => void;
-};
-
-function ArtifactRow({
-  artifact,
-  query,
-  scope,
-}: {
-  artifact: Artifact | Check;
-  query: string;
-  scope: Scope;
-}) {
-  const [open, toggle] = useState(false);
-  const check = "kind" in artifact ? artifact : null;
-  const name = check
-    ? "log kiểm thử " + check.kind + " " + (check.position + 1)
-    : "báo cáo agent";
-  const available = artifact.state === "available" && !!artifact.id;
-  return (
-    <div className="log-artifact">
-      <div className="log-tools">
-        {available ? (
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => toggle(!open)}
-          >
-            {open ? "Ẩn " : "Xem "}
-            {name}
-          </button>
-        ) : (
-          <strong>
-            {name} ·{" "}
-            {artifact.state === "available"
-              ? unavailable.missing
-              : unavailable[artifact.state]}
-          </strong>
-        )}
-        {check ? (
-          <strong
-            className={
-              check.trust === "stale"
-                ? "warning"
-                : check.exit_code === 0
-                  ? "success"
-                  : "error"
-            }
-          >
-            {check.trust === "stale"
-              ? "Lệch SHA"
-              : check.exit_code === 0
-                ? "Đạt"
-                : check.exit_code == null
-                  ? "Chưa rõ"
-                  : "Lỗi"}{" "}
-            · Exit {check.exit_code ?? "—"} · {short(check.head_sha)}
-          </strong>
-        ) : (
-          <span className="warning">Agent tự báo cáo · Chưa xác minh</span>
-        )}
-        {artifact.captured_at != null && (
-          <small>{date(artifact.captured_at)}</small>
-        )}
-      </div>
-      {available && open && (
-        <TaskLogText {...scope} artifact={artifact} query={query} />
-      )}
     </div>
   );
 }
@@ -228,15 +198,7 @@ function AttemptLog({
   deny,
   reloadHistory,
   onStatus,
-}: {
-  project: string;
-  task: string;
-  current: LogAttempt;
-  path: string;
-  deny: () => void;
-  reloadHistory: () => void;
-  onStatus: (status: string) => void;
-}) {
+}: AttemptViewProps) {
   const attempt = current.id;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
@@ -246,30 +208,13 @@ function AttemptLog({
     valid: (page) =>
       page.task_id === task &&
       page.attempt_id === attempt &&
+      page.run_id === current.run_id &&
       Array.isArray(page.items),
     merge: combinePages,
   });
-  const evidence = useLogRead<Manifest>(
-    "/projects/" + project + "/attempts/" + attempt + "/evidence",
-    {
-      deny,
-      valid: (manifest) => {
-        if (manifest.can_read !== true) {
-          deny();
-          return false;
-        }
-        return (
-          manifest.attempt_id === attempt && Array.isArray(manifest.checks)
-        );
-      },
-    },
-  );
+  const evidence = useLogEvidence(project, attempt, deny);
   const data = events.data;
   const status = data?.status ?? current.status;
-  const running = ["running", "queued", "accepting", "checking"].includes(
-    status,
-  );
-  const { paused, toggle } = useFollow(running, events.pending, events.load);
   const previousStatus = useRef(status);
   useEffect(() => {
     if (!data) return;
@@ -322,29 +267,15 @@ function AttemptLog({
   );
   return (
     <>
-      <div className="log-tools">
-        <strong className="mono">{short(attempt)}</strong>
-        <Badge status={status} />
-        <small className="log-observed">
-          {data ? "Cập nhật · " + date(data.observed_at) : "Chưa cập nhật"}
-        </small>
-        {running && (
-          <button type="button" onClick={toggle}>
-            {paused ? "Tiếp tục theo dõi" : "Tạm dừng theo dõi"}
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={events.pending || evidence.pending}
-          onClick={() => {
-            events.load();
-            evidence.load();
-            reloadHistory();
-          }}
-        >
-          Làm mới
-        </button>
-      </div>
+      <LogToolbar
+        current={current}
+        read={events}
+        disabled={evidence.pending}
+        refresh={() => {
+          evidence.load();
+          reloadHistory();
+        }}
+      />
       <div className="log-tools">
         <input
           type="search"
@@ -399,20 +330,11 @@ function AttemptLog({
           (!filter || filter === "Kiểm thử") && (
             <p className="muted">Chưa có log kiểm thử.</p>
           )}
-        {artifacts.map((artifact) => (
-          <ArtifactRow
-            key={
-              artifact.id +
-              ":" +
-              artifact.digest +
-              ":" +
-              ("kind" in artifact ? artifact.kind + artifact.position : "agent")
-            }
-            artifact={artifact}
-            scope={{ project, task, attempt, deny }}
-            query={query}
-          />
-        ))}
+        <ArtifactRows
+          artifacts={artifacts}
+          scope={{ project, task, attempt, deny }}
+          query={query}
+        />
         {events.pending && !data && <p role="status">Đang tải sự kiện…</p>}
         {data && (
           <div className="log-count" role="status">

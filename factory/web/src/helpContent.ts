@@ -352,6 +352,16 @@ export const topics: Topic[] = [
         note: "Khi lượt đang chạy, dùng **Tạm dừng theo dõi** để đọc hoặc **Làm mới** để cập nhật. Lọc theo nguồn, tải thêm sự kiện cũ và mở log kiểm thử hoặc báo cáo agent trước khi tìm. Chỉ tìm trong sự kiện đã tải và nội dung đang mở. Dữ liệu đã lọc có thể chỉ còn 4.000 ký tự cuối hoặc đã hết hạn.",
       },
       {
+        title: "Theo dõi Hoạt động của agent",
+        body: "Chủ dự án mở **Giao việc → Logs → Hoạt động** hoặc **Xem attempt → Logs → Xem hoạt động**. Đổi **Lượt chạy** để xem lịch sử của cùng công việc. Khi lượt đang chạy, màn hình cập nhật khoảng 4 giây một lần. Dùng **Tạm dừng theo dõi** để đọc và **Làm mới** để lấy bản mới nhất.",
+        note: "Bước **Đề xuất** chưa có tiến độ. Các trạng thái còn lại do công cụ lập kế hoạch ghi theo báo cáo của agent. Chỉ một số lệnh terminal có đầu ra đã lọc. Chuyển về **Nhật ký** để tra cứu sự kiện kỹ thuật cùng lượt, kể cả khi không còn bản ghi hoạt động.",
+      },
+      {
+        title: "Đọc diff theo file",
+        body: "Trong **Hoạt động**, chọn tên file ở **Thay đổi** để xem từng nhóm dòng. Dấu + màu xanh chỉ dòng thêm, dấu − màu đỏ chỉ dòng xóa. Bản xem trước trực tiếp có thể đổi. Một số file hoặc nội dung có thể bị ẩn, lọc hoặc rút gọn.",
+        note: "Kế hoạch và kết quả terminal không thay thế bằng chứng nghiệm thu. Khi có bản bàn giao, đối chiếu SHA base và head từ mirror với **Thay đổi code** và mở log từng kiểm thử trước khi duyệt.",
+      },
+      {
         title: "Duyệt bản nội bộ",
         body: "Chủ dự án nhập **Lý do nghiệm thu** từ 5 ký tự rồi chọn **Nghiệm thu revision** đúng SHA. Nếu chưa đạt, nhập lý do và chọn **Yêu cầu sửa**. Sửa yêu cầu trước khi giao lượt mới. Bản được chấp nhận nằm trong mirror và task chuyển sang Đã nghiệm thu.",
       },
