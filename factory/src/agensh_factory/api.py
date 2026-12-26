@@ -402,7 +402,7 @@ def create_app(settings: Settings | None = None):
             "plan_id": plan_id,
             "run_name": run_name,
             "can_revise": continuations.can_revise(row),
-            "retry_stage": verification.retry_stage(row, version),
+            **verification.retry_options(row, version),
             "integrated_review": bool(plan_id and workflow == "integrated" and row.status == "review"),
             "question_waiting": bool(
                 not plan_id

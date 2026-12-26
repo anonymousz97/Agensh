@@ -467,7 +467,9 @@ def present(db, row):
         result.pop("prepare_until")
     if isinstance(row, Attempt):
         if row.flow:
-            result["flow"] = {k: v for k, v in row.flow.items() if k != "feedback"}
+            result["flow"] = {
+                k: v for k, v in row.flow.items() if k not in ("feedback", "tester_retry_version")
+            }
         result["agent_profile"] = public_profile(row.agent_profile, admin=db.info.get("admin"))
         result.update(workspace=None, telemetry_identity=None)
         # Only the scoped evidence route can disclose check log content.

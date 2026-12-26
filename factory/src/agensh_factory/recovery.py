@@ -92,6 +92,7 @@ def collect(db, settings, row, directory, detail):
 
 def recover_attempt(db, settings, attempt_id, reason, confirmed, *, close_unmerged=False):
     from .publication import reconcile
+    from .verification import record_tester_retry_version
 
     pid = db.scalar(select(Attempt.project_id).where(Attempt.id == attempt_id))
     if pid:
@@ -118,4 +119,5 @@ def recover_attempt(db, settings, attempt_id, reason, confirmed, *, close_unmerg
     task = db.get(Task, row.task_id, with_for_update=True)
     if task.status == "blocked" and row.request_version in (None, task.version - 3, task.version - 2):
         task.status, task.version, task.updated_at = "failed", task.version + 1, time.time()
+        record_tester_retry_version(row, task.version)
     audit(db, row.project_id, "attempt.recovered", settings.username, detail, row.id)

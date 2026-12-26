@@ -94,9 +94,12 @@ def register_sessions(app, DB, USER, settings):
         if rework != payload.use_agent:
             raise Rejected("Retrying a failed plan recheck requires an explicit new agent assignment")
         runtime = scoped_run(db, project_id, row.run_id).runtime if rework else requested_runtime(row)
-        stage = None if payload.fresh else verification.retry_stage(row, payload.version)
-        if not payload.fresh and continuations.can_revise(row):
-            stage = "revision"
+        stage = None
+        if not payload.fresh:
+            options = verification.retry_options(row, payload.version)
+            stage = "revision" if continuations.can_revise(row) else options["retry_stage"]
+            if stage is None and options["retry_requires_fresh"]:
+                raise Rejected("Task revision changed. A fresh assignment is required")
         if previous:
             prior = (previous.flow or {}).get("kind")
             if (

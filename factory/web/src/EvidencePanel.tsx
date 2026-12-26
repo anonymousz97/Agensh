@@ -190,6 +190,7 @@ export function AgentReport({
 export function EvidencePanel({
   project,
   item,
+  showAttemptError = true,
   evidence: {
     manifest,
     error,
@@ -204,6 +205,7 @@ export function EvidencePanel({
   project: Project;
   item: Attempt;
   evidence: Evidence;
+  showAttemptError?: boolean;
 }) {
   const [expanded, expand] = useState<"logs" | "activity" | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -301,7 +303,7 @@ export function EvidencePanel({
           Không còn quyền đọc nhật ký.
         </p>
       )}
-      {item.error && (
+      {showAttemptError && item.error && (
         <p role="alert" className="error">
           {item.error}
         </p>

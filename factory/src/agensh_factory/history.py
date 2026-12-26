@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import and_, func, or_, select
 
+from . import verification
 from .agents import preview, routing_context
 from .attempt_pages import attempt_summary, history_items, with_sync_run
 from .domain import Rejected, get_project, get_task
@@ -78,9 +79,14 @@ def _deliveries(db, project_id, items):
     ]
     deliveries = {}
     if ids:
+        versions = {item["id"]: item["version"] for item in items}
         query = select(Attempt).where(Attempt.id.in_(ids), Attempt.project_id == project_id)
         deliveries = {
-            row.task_id: attempt_summary(db, row, name) for row, name in db.execute(with_sync_run(query))
+            row.task_id: {
+                **attempt_summary(db, row, name),
+                **verification.retry_options(row, versions[row.task_id]),
+            }
+            for row, name in db.execute(with_sync_run(query))
         }
     dependencies = {key for item in items for key in item["dependencies"]}
     complete = set()

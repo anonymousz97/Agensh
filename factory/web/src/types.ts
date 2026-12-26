@@ -78,6 +78,8 @@ export type Attempt = {
   question_waiting?: boolean;
   can_revise?: boolean;
   retry_stage?: "qa" | "qa_fix" | null;
+  tester_handoff_sha?: string | null;
+  retry_requires_fresh?: boolean;
   integrated_review?: boolean;
   independent_qa?: boolean;
   flow?: {

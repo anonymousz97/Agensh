@@ -112,7 +112,7 @@ tbody tr:focus-within {
   color: var(--accent);
   background: var(--selection);
 }
-.badge:is(.review, .paused, .pausing, .rejected) {
+.badge:is(.review, .paused, .pausing, .rejected, .tester_pending) {
   color: var(--warning);
   background: var(--warning-bg);
 }
@@ -560,6 +560,7 @@ tbody tr:focus-within {
 }
 .detail .dispatch-status,
 .detail .session-trace,
+.detail .tester-handoff,
 .detail .pr-evidence {
   background: var(--canvas);
   border: 1px solid var(--line);

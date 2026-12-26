@@ -196,12 +196,14 @@ export function AttemptSummary({
   command,
   evidence,
   previous,
+  waitingForTester,
 }: {
   item: Attempt;
   project: string;
   command?: DispatchCommand;
   evidence: Evidence;
   previous: (id: string) => void;
+  waitingForTester: boolean;
 }) {
   const sync = item.runtime === "sync";
   const runner = sync || item.runtime === "checks";
@@ -246,7 +248,7 @@ export function AttemptSummary({
         <h2>
           {title || (command ? "Chưa có tên công việc" : "Đang tải công việc…")}
         </h2>
-        <Badge status={item.status} />
+        <Badge status={waitingForTester ? "tester_pending" : item.status} />
       </div>
       <p className="muted">
         {sync && name ? (

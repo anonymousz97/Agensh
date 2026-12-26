@@ -8,6 +8,7 @@ import threading
 import time
 from contextlib import ExitStack
 from pathlib import Path
+from typing import Literal
 
 import uvicorn
 from fastapi import HTTPException
@@ -19,8 +20,9 @@ from agensh_factory.auth import create_account
 from agensh_factory.config import Settings
 from agensh_factory.db import migrate, write
 from agensh_factory.gitops import create_mirror, git
-from agensh_factory.leases import free_slot
+from agensh_factory.leases import claim, fence, free_slot
 from agensh_factory.models import Attempt, Event, Project, Run, Task, identifier
+from agensh_factory.recovery import recover_attempt
 from agensh_factory.runner import Runner
 
 
@@ -32,6 +34,140 @@ def history_fixtures(app, settings, repo):
         create_account(db, settings, "member", "browser-member-only-123")
 
     conflict_repos = {}
+
+    @app.post("/__test__/tester-handoff")
+    def tester_handoff(
+        interruption: Literal[
+            "queued",
+            "claimed",
+            "failed",
+            "session-failed",
+            "session-cancelled",
+            "recovered",
+            "session-question",
+        ]
+        | None = None,
+        verdict: Literal["pass", "inconclusive"] | None = None,
+    ):
+        from agensh_factory import questions, verification
+        from agensh_factory.agents import resolve_agent, routing_context
+
+        path = repo.parent / ("tester-" + identifier())
+        attempt_id = identifier()
+        branch = "factory/" + attempt_id
+        git(repo.parent, "clone", "-q", str(repo), str(path))
+        base = git(path, "rev-parse", "HEAD")
+        git(path, "checkout", "-qb", branch)
+        (path / "README.md").write_text("Developer changes for Tester\n")
+        git(path, "add", "README.md")
+        git(
+            path,
+            "-c",
+            "user.name=Browser",
+            "-c",
+            "user.email=browser@localhost",
+            "commit",
+            "-qm",
+            "Candidate",
+        )
+        head = git(path, "rev-parse", "HEAD")
+        git(path, "checkout", "-q", "main")
+        with write(app.state.sessions) as db:
+            checks = [["python3", "-V"]]
+            project = Project(name="Tester handoff", repository=str(path), checks=checks)
+            db.add(project)
+            db.flush()
+            create_mirror(settings, project)
+            run, paused, failed_run = [
+                Run(
+                    project_id=project.id,
+                    name=f"Verification ({state})",
+                    runtime="codex",
+                    workflow="verified",
+                    checks=checks,
+                    state=state,
+                    desired_state=state,
+                )
+                for state in ("running", "paused", "failed")
+            ]
+            db.add_all([run, paused, failed_run])
+            db.flush()
+            role, profile = resolve_agent(
+                routing_context(db, project.id), {"role": "developer"}, run, "codex"
+            )
+            for title, status, scope in (
+                ("Blocked Tester", "tested", run),
+                ("Paused Tester run", "tested", paused),
+                ("Failed Tester run", "tested", failed_run),
+                ("Rejected delivery", "rejected", run),
+                ("Failed Developer", "failed", run),
+            ):
+                task = Task(
+                    project_id=project.id,
+                    title=title,
+                    criteria="Checks pass",
+                    status="failed",
+                    version=4,
+                    agent={"role": "developer"},
+                )
+                db.add(task)
+                db.flush()
+                db.add(
+                    Attempt(
+                        id=attempt_id if title == "Blocked Tester" else identifier(),
+                        task_id=task.id,
+                        project_id=project.id,
+                        run_id=scope.id,
+                        runtime="codex",
+                        status=status,
+                        independent_qa=True,
+                        requested_by=settings.username,
+                        request_version=1,
+                        idempotency_key="browser-tester-handoff",
+                        agent_role=role,
+                        agent_profile=profile,
+                        base_sha=base,
+                        head_sha=head if status != "failed" else None,
+                        branch=branch if title == "Blocked Tester" else None,
+                        checks=[dict(command=checks[0], exit_code=0, head_sha=head, output="Passed")]
+                        if status != "failed"
+                        else [],
+                        error="Verification handoff blocked: The assigned model is disabled in Factory"
+                        if status == "tested"
+                        else None,
+                        ended_at=time.time(),
+                    )
+                )
+            if interruption:
+                db.flush()
+                author = db.get(Attempt, attempt_id)
+                author.error = None
+                tester = verification.review(db, settings, author, settings.username, "qa:" + author.id)
+                # Persist the interruption in this transaction without launching the CLI.
+                if interruption != "queued":
+                    slot = free_slot(db, settings.max_workers)
+                    assert slot is not None and claim(db, tester, slot)
+                    if interruption == "recovered":
+                        fence(db, tester, "Runner interrupted")
+                        recover_attempt(db, settings, tester.id, "Confirmed no receiver process", True)
+                        return {"project": project.id, "attempt": tester.id, "head": head}
+                    tester.received_at = time.time()
+                    tester.slot, tester.lease_until = None, None
+                if interruption.startswith("session-"):
+                    tester.native_session = "tester-" + tester.id
+                    if verdict:
+                        tester.flow = {**tester.flow, "verdict": verdict}
+                failed = interruption in ("failed", "session-failed")
+                tester.cancel_requested = interruption == "queued"
+                tester.error = "workspace: OSError" if failed else "The assigned model is disabled in Factory"
+                tester.status, tester.ended_at = "failed" if failed else "cancelled", time.time()
+                task = db.get(Task, author.task_id)
+                if interruption == "session-question":
+                    tester.status = questions.store(db, task, tester, "Which case should I verify?")
+                    tester.error = None
+                task.status, task.version = tester.status, task.version + 1
+                attempt_id = tester.id
+            return {"project": project.id, "attempt": attempt_id, "head": head}
 
     @app.post("/__test__/plan-reply/{attempt_id}")
     def plan_reply(attempt_id: str, reply: dict):

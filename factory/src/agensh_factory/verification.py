@@ -285,21 +285,43 @@ def review(db, settings, row, actor, key):
     return schedule(db, settings, project, task, run, row, agent, flow, actor, key)
 
 
-def retry_stage(row, version):
-    """Only resume verification for an unchanged task with a completed handoff or interrupted tester."""
-    if (
-        not row.independent_qa
-        or row.request_version is None
-        or version != row.request_version + repairs.FINISHED_VERSION_DELTA
-    ):
+def pending_tester_commit(row):
+    """Return the checked author commit when independent verification was interrupted."""
+    if not row.independent_qa:
         return None
-    if row.status == "tested" and row.error and not is_tester(row):
-        return "qa"
-    if row.status in ("failed", "cancelled") and is_tester(row):
-        if row.flow.get("verdict") == "fail":
-            return "qa_fix"
-        return "qa"
+    if is_tester(row):
+        if row.status in ("failed", "cancelled") and row.flow.get("verdict") != "fail":
+            return row.flow.get("head_sha")
+    elif row.status == "tested" and row.error:
+        return row.head_sha
     return None
+
+
+def record_tester_retry_version(row, version):
+    """Pin the version reached by an additional Tester lifecycle transition."""
+    if is_tester(row) and pending_tester_commit(row):
+        row.flow = {**row.flow, "tester_retry_version": version}
+
+
+def retry_options(row, version):
+    """Describe verification recovery consistently for dispatch, history and detail."""
+    commit = pending_tester_commit(row)
+    tester_stopped = is_tester(row) and row.status in ("failed", "cancelled")
+    # A worker claim advances the task version even when no Tester session opens.
+    delta = 2 if commit and tester_stopped and row.started_at is None else repairs.FINISHED_VERSION_DELTA
+    stage = None
+    if row.independent_qa and row.request_version is not None:
+        expected = (row.flow or {}).get("tester_retry_version", row.request_version + delta)
+        if version == expected:
+            if commit:
+                stage = "qa"
+            elif tester_stopped:
+                stage = "qa_fix" if row.flow.get("verdict") == "fail" else "qa"
+    return dict(
+        tester_handoff_sha=commit,
+        retry_stage=stage,
+        retry_requires_fresh=stage is None and bool(commit or tester_stopped),
+    )
 
 
 def suite_failed(runner, db, row, task, commands):

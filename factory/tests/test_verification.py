@@ -1,6 +1,7 @@
 """Runner-side verification with real Git revisions, public receipts and the regular queue."""
 
 import json
+import time
 
 import pytest
 from conftest import task
@@ -9,12 +10,15 @@ from test_plans import open_run, project_path
 from test_revision import candidate
 from test_runs import dispatch_run
 
+from agensh_factory import questions
 from agensh_factory.activity import Recorder
 from agensh_factory.assignment import identity, instructions
-from agensh_factory.domain import Rejected
+from agensh_factory.domain import Rejected, control
 from agensh_factory.evidence import index
 from agensh_factory.gitops import git, mirror_path, resolve, workspace
-from agensh_factory.models import Attempt, Project, Run, Task
+from agensh_factory.leases import fence
+from agensh_factory.models import Attempt, Project, Run, Task, WorkerSnapshot
+from agensh_factory.recovery import recover_attempt
 from agensh_factory.runner import Runner
 from agensh_factory.scheduler import Admission
 
@@ -444,17 +448,26 @@ def test_tester_handoff_model_disabled_does_not_lose_receipt(client, project, wo
 
 
 @pytest.mark.parametrize("fresh", [False, True])
-def test_interrupted_tester_retries_same_pin_unless_explicitly_fresh(client, project, worker, fresh):
+@pytest.mark.parametrize(
+    "status,verdict", [("failed", None), ("cancelled", "pass"), ("failed", "inconclusive")]
+)
+def test_interrupted_tester_retries_same_pin_unless_explicitly_fresh(
+    client, project, worker, fresh, status, verdict
+):
     start(client, project)
     with worker.sessions.begin() as db:
         author = implement(db, worker)
         tester = Admission(db, 2).next()
         assert tester.agent_role == "tester"
         tester.error = "provider interrupted"
-        worker.finish(db, tester, "failed")
+        if verdict:
+            tester.native_session = "tester-" + tester.id
+            tester.flow = {**tester.flow, "verdict": verdict}
+        worker.finish(db, tester, status)
         url = project_path(project) + "/attempts/" + tester.id
     current = client.get(url).raise_for_status().json()
     assert current["retry_stage"] == "qa"
+    assert current["tester_handoff_sha"] == author.head_sha and not current["retry_requires_fresh"]
     payload = dict(
         version=current["command"]["retry_version"], idempotency_key="redo-interrupted-tester", fresh=fresh
     )
@@ -463,6 +476,279 @@ def test_interrupted_tester_retries_same_pin_unless_explicitly_fresh(client, pro
     assert client.post(url + "/retry", json={**payload, "fresh": not fresh}).status_code == 409
     if not fresh:
         assert child["flow"]["head_sha"] == author.head_sha
+        with worker.sessions.begin() as db:
+            assert verify(db, worker).status == "review"
+
+
+@pytest.mark.parametrize(
+    "status,verdict",
+    [("failed", None), ("cancelled", None), ("cancelled", "pass"), ("failed", "inconclusive")],
+)
+def test_edited_task_requires_fresh_retry_after_tester_session(client, project, worker, status, verdict):
+    start(client, project)
+    root = project_path(project)
+    with worker.sessions.begin() as db:
+        author = implement(db, worker)
+        tester = Admission(db, 2).next()
+        assert tester.agent_role == "tester"
+        tester.native_session = "tester-" + tester.id
+        if verdict:
+            tester.flow = {**tester.flow, "verdict": verdict}
+        worker.finish(db, tester, status)
+        url = root + "/attempts/" + tester.id
+        task_url = root + "/tasks/" + author.task_id
+    before = client.get(url).raise_for_status().json()
+    assert before["retry_stage"] == "qa"
+    delivery = client.get(task_url).raise_for_status().json()["delivery"]
+    assert delivery["retry_stage"] == "qa"
+    assert delivery["tester_handoff_sha"] == author.head_sha and not delivery["retry_requires_fresh"]
+    edited = (
+        client.put(
+            task_url,
+            json={
+                "version": before["command"]["retry_version"],
+                "title": "Edited task",
+                "criteria": "Updated requirements",
+            },
+        )
+        .raise_for_status()
+        .json()
+    )
+    payload = dict(version=edited["version"], idempotency_key="retry-edited-tester-session")
+    delivery = client.get(task_url).raise_for_status().json()["delivery"]
+    assert delivery["retry_stage"] is None
+    assert delivery["tester_handoff_sha"] == author.head_sha and delivery["retry_requires_fresh"]
+    rejected = client.post(url + "/retry", json=payload)
+    assert rejected.status_code == 409
+    assert "A fresh assignment is required" in rejected.json()["detail"]
+    child = client.post(url + "/retry", json={**payload, "fresh": True}).raise_for_status().json()
+    assert child["agent_role"] == "developer" and child["flow"] is None and child["independent_qa"]
+    assert client.post(url + "/retry", json={**payload, "fresh": True}).json()["id"] == child["id"]
+    assert client.post(url + "/retry", json=payload).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "interruption,verdict,edited",
+    [
+        ("recovered", None, False),
+        ("recovered", "pass", False),
+        ("recovered", "inconclusive", False),
+        ("question_closed", None, False),
+        ("recovered", None, True),
+        ("question_closed", None, True),
+    ],
+)
+def test_tester_retry_uses_version_after_lifecycle_transition(
+    client, project, worker, interruption, verdict, edited
+):
+    start(client, project)
+    root = project_path(project)
+    with worker.sessions.begin() as db:
+        author = implement(db, worker)
+        tester = Admission(db, 2).next()
+        assert tester.agent_role == "tester"
+        current_task = db.get(Task, tester.task_id)
+        if verdict:
+            directory = worker.settings.data / "attempts" / tester.id
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / "execution.receipt").write_text(json.dumps(identity(tester)))
+            tester.received_at = time.time()
+            tester.native_session = "tester-" + tester.id
+            tester.flow = {**tester.flow, "verdict": verdict}
+        if interruption == "recovered":
+            fence(db, tester, "Runner interrupted")
+        else:
+            worker.finish(
+                db, tester, questions.store(db, current_task, tester, "Which case should I verify?")
+            )
+        attempt_id, task_id, request_version = tester.id, tester.task_id, tester.request_version
+
+    url = root + "/attempts/" + attempt_id
+    task_url = root + "/tasks/" + task_id
+    if interruption == "recovered":
+        with worker.sessions.begin() as db:
+            recover_attempt(db, worker.settings, attempt_id, "Confirmed worker and receiver stopped", True)
+    else:
+        assert client.post(url + "/cancel").raise_for_status().json()["status"] == "cancelled"
+
+    current = client.get(task_url).raise_for_status().json()
+    assert current["version"] == request_version + 4
+    if edited:
+        current = (
+            client.put(
+                task_url,
+                json=dict(version=current["version"], title="Edited task", criteria="Updated requirements"),
+            )
+            .raise_for_status()
+            .json()
+        )
+    detail = client.get(url).raise_for_status().json()
+    delivery = client.get(task_url).raise_for_status().json()["delivery"]
+    for view in (detail, delivery):
+        assert view["tester_handoff_sha"] == author.head_sha
+        assert view["retry_stage"] == (None if edited else "qa")
+        assert view["retry_requires_fresh"] is edited
+    assert detail["command"]["retry_version"] == current["version"]
+    payload = dict(version=current["version"], idempotency_key="retry-after-tester-lifecycle")
+    response = client.post(url + "/retry", json=payload)
+    if edited:
+        assert response.status_code == 409
+        assert "A fresh assignment is required" in response.json()["detail"]
+        return
+    child = response.raise_for_status().json()
+    assert child["agent_role"] == "tester"
+    assert child["flow"]["source_id"] == author.id
+    assert child["flow"]["head_sha"] == author.head_sha
+
+
+@pytest.mark.parametrize("workflow", ["verified", "integrated"])
+@pytest.mark.parametrize("verdict", [None, "pass", "inconclusive"])
+def test_tester_handoff_can_restart_only_in_run_with_required_tester(
+    client, project, worker, workflow, verdict
+):
+    first = start(client, project)
+    root = project_path(project)
+    manual = open_run(client, project, workflow="manual", name="Manual")
+    adaptive = open_run(client, project, workflow="adaptive", name="Adaptive")
+    replacement = open_run(client, project, workflow=workflow, name="Replacement")
+    with worker.sessions.begin() as db:
+        author = implement(db, worker)
+        tester = Admission(db, 2).next()
+        assert tester.agent_role == "tester"
+        if verdict:
+            tester.native_session = "tester-" + tester.id
+            tester.flow = {**tester.flow, "verdict": verdict}
+        worker.finish(db, tester, "cancelled")
+        run = db.get(Run, first["run_id"])
+        run.state = run.desired_state = "stopped"
+        task_url = root + "/tasks/" + author.task_id
+    item = client.get(task_url).raise_for_status().json()
+    for run in (manual, adaptive):
+        response = dispatch_run(client, project, run, item, key="restart-" + run["workflow"])
+        assert response.status_code == 409, response.text
+        assert "requires mandatory independent verification" in response.json()["detail"]
+    child = (
+        dispatch_run(client, project, replacement, item, key="restart-with-tester").raise_for_status().json()
+    )
+    assert child["agent_role"] == "developer" and child["flow"] is None and child["independent_qa"]
+
+
+def test_direct_tester_handoff_can_restart_only_with_required_tester(client, project, worker):
+    root = project_path(project)
+    item = task(client, project, agent={"role": "developer"})
+    path = root + "/tasks/" + item["id"]
+    with worker.sessions.begin() as db:
+        control(db).runner_heartbeat = time.time()
+        db.add(WorkerSnapshot(id=3, observed_at=time.time(), samples={"codex": True}))
+    initial = dict(version=item["version"], runtime="codex", independent_qa=True, idempotency_key="direct-qa")
+    client.post(path + "/dispatch", json=initial).raise_for_status()
+    with worker.sessions.begin() as db:
+        implement(db, worker)
+        tester = Admission(db, 2).next()
+        assert tester.agent_role == "tester" and tester.run_id is None
+        worker.finish(db, tester, "cancelled")
+    item = client.get(path).raise_for_status().json()
+    for runtime in ("checks", "codex"):
+        response = client.post(
+            path + "/dispatch",
+            json=dict(version=item["version"], runtime=runtime, idempotency_key="without-qa-" + runtime),
+        )
+        assert response.status_code == 409, response.text
+        assert "requires mandatory independent verification" in response.json()["detail"]
+    restarted = (
+        client.post(
+            path + "/dispatch",
+            json={**initial, "version": item["version"], "idempotency_key": "restart-direct-qa"},
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert restarted["run_id"] is None and restarted["independent_qa"] and restarted["flow"] is None
+
+
+@pytest.mark.parametrize("edited", [False, True])
+@pytest.mark.parametrize("interruption", ["queued", "claimed", "failed"])
+def test_tester_blocked_before_session_resumes_only_unchanged_work(
+    client, project, worker, monkeypatch, edited, interruption
+):
+    from test_agents import configure
+
+    profiles = {"developer": {"model": "author"}, "tester": {"model": "reviewer"}}
+    configure(client, profiles=profiles).raise_for_status()
+    start(client, project)
+    root = project_path(project)
+    with worker.sessions.begin() as db:
+        author = implement(db, worker)
+        author_id, head, task_id = author.id, author.head_sha, author.task_id
+        queued = db.scalar(select(Attempt).where(Attempt.task_id == task_id, Attempt.status == "queued"))
+        assert queued.flow["head_sha"] == head
+        tester_id = queued.id
+        url = root + "/attempts/" + tester_id
+        if interruption != "queued":
+            tester = Admission(db, 2).next()
+            assert tester.id == tester_id and tester.started_at and not tester.native_session
+            worker.generations[tester_id] = tester.generation
+
+    if interruption == "queued":
+        configure(client, version=1, profiles=profiles, disabled_models=["reviewer"]).raise_for_status()
+        worker.tick(controls=False)  # Admission blocks the pinned model.
+        worker.tick(controls=False)  # The next tick finalizes the cancellation.
+    elif interruption == "claimed":
+        process = worker.process
+
+        def launch(attempt_id, arguments, directory, name, generation, **kwargs):
+            assert name == "agent"
+            configure(client, version=1, profiles=profiles, disabled_models=["reviewer"]).raise_for_status()
+            return process(
+                attempt_id, [str(directory / "unused-agent")], directory, name, generation, **kwargs
+            )
+
+        with monkeypatch.context() as patch:
+            patch.setattr(worker, "process", launch)
+            worker.execute(tester_id)
+    else:
+
+        def unavailable_workspace(*args):
+            raise OSError("Workspace unavailable")
+
+        with monkeypatch.context() as patch:
+            patch.setattr("agensh_factory.runner.workspace", unavailable_workspace)
+            worker.execute(tester_id)
+    current = client.get(url).raise_for_status().json()
+    assert current["status"] == ("failed" if interruption == "failed" else "cancelled")
+    assert (current["started_at"] is None) == (interruption == "queued")
+    assert current["native_session"] is None
+    assert current["head_sha"] is None and current["flow"]["head_sha"] == head
+    assert ("OSError" if interruption == "failed" else "model is disabled") in current["error"]
+    if interruption == "claimed":
+        assert current["command"]["received_at"] is not None
+        assert current["error"].startswith("agent:")
+    assert current["retry_stage"] == "qa"
+    version = current["command"]["retry_version"]
+    if interruption != "failed":
+        configure(client, version=2, profiles=profiles).raise_for_status()
+
+    if edited:
+        client.put(
+            root + "/tasks/" + task_id,
+            json={"version": version, "title": "Edited task", "criteria": "Updated requirements"},
+        ).raise_for_status()
+        current = client.get(url).raise_for_status().json()
+        assert current["retry_stage"] is None
+        assert current["command"]["retry_version"] == version + 1
+        version += 1
+
+    payload = dict(version=version, idempotency_key="resume-blocked-tester", fresh=False)
+    response = client.post(url + "/retry", json=payload)
+    if edited:
+        assert response.status_code == 409
+        child = client.post(url + "/retry", json={**payload, "fresh": True}).raise_for_status().json()
+        assert child["agent_role"] == "developer" and child["flow"] is None
+    else:
+        child = response.raise_for_status().json()
+        assert child["agent_role"] == "tester" and child["flow"]["source_id"] == author_id
+        assert child["flow"]["head_sha"] == head
+        assert client.post(url + "/retry", json=payload).json()["id"] == child["id"]
         with worker.sessions.begin() as db:
             assert verify(db, worker).status == "review"
 

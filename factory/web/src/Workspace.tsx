@@ -162,6 +162,7 @@ function Content({
       ) : tab === "tasks" ? (
         <TasksView
           {...props}
+          runs={runs}
           filter={filter}
           filterBy={filterBy}
           search={search}
@@ -247,6 +248,13 @@ function Content({
           error={error}
           id={detail.id}
           initial={detail.preview}
+          task={
+            tab === "tasks" && !readError
+              ? data.tasks.find((task) => task.delivery?.id === detail.id)
+              : undefined
+          }
+          run={run}
+          runs={runs}
           openPlan={(id) => {
             setDetail(null);
             setPlan(id);

@@ -9,6 +9,7 @@ import { AttemptNavigation, AttemptSummary } from "./AttemptSummary";
 import { RepairQuestion, repairLabel } from "./RepairQuestion";
 import type { DispatchCommand } from "./types";
 import { api, ApiError } from "./api";
+import { useObserved } from "./useObserved";
 import { AssignmentInfo } from "./AssignmentInfo";
 import { runtimeName } from "./agents";
 import {
@@ -21,6 +22,8 @@ import {
   focusAttemptTrigger,
 } from "./components";
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
+
+const retryableTaskStates = ["failed", "cancelled"];
 
 export type ViewProps = {
   project: Project;
@@ -39,6 +42,44 @@ const priorities: Record<string, string> = {
   high: "Cao",
   urgent: "Khẩn cấp",
 };
+
+function testerUnavailable(runId: string | null, source?: RunRecord) {
+  if (
+    !runId ||
+    (source?.state === "running" && source.desired_state === "running")
+  )
+    return null;
+  if (!source) return "Chưa xác nhận trạng thái run nguồn.";
+  if (source.state === "stopped") return "Run cũ đã dừng hẳn.";
+  if (source.state === "failed") return "Run nguồn đã thất bại.";
+  if (source.state === "paused") return "Run nguồn đang tạm dừng.";
+  if (source.state === "blocked") return "Run nguồn đang bị chặn.";
+  if (source.desired_state === "paused") return "Run nguồn đang chờ tạm dừng.";
+  if (source.desired_state === "stopped") return "Run nguồn đang chờ dừng.";
+  return `Run nguồn chưa sẵn sàng (${labels[source.state] ?? source.state}).`;
+}
+
+function canRestartInRun(
+  project: Project,
+  task?: Task,
+  run?: RunRecord | null,
+) {
+  return (
+    project.role !== "viewer" &&
+    task &&
+    retryableTaskStates.includes(task.status) &&
+    !task.plan_id &&
+    !task.blocked_by?.length &&
+    !task.assignment?.error &&
+    run &&
+    run.id !== task.delivery?.run_id &&
+    (run.workflow === "verified" || run.workflow === "integrated") &&
+    run.runtime !== "checks" &&
+    (!project.require_pr || run.delivery === "gitea") &&
+    run.desired_state !== "stopped" &&
+    !["stopping", "stopped", "failed", "blocked"].includes(run.state)
+  );
+}
 
 function TaskNote({ task }: { task: Task }) {
   const { criteria } = task;
@@ -71,6 +112,7 @@ export function TasksView({
   edit,
   openPlan,
   run,
+  runs,
   filter,
   filterBy,
   search,
@@ -78,6 +120,7 @@ export function TasksView({
   loaded,
   readError,
 }: ViewProps & {
+  runs: RunRecord[];
   filter: string;
   filterBy: (value: string) => void;
   search: string;
@@ -171,7 +214,9 @@ export function TasksView({
                 "blocked",
               ].map((s) => (
                 <option key={s} value={s}>
-                  {labels[s] ?? s}
+                  {retryableTaskStates.includes(s)
+                    ? `${labels[s]} / Chờ Tester`
+                    : (labels[s] ?? s)}
                 </option>
               ))}
             </select>
@@ -217,13 +262,46 @@ export function TasksView({
                     ...task.delivery,
                     task_title: task.title,
                   };
-                  const ready =
+                  const savedCommit = retryableTaskStates.includes(task.status)
+                    ? attempt?.tester_handoff_sha
+                    : null;
+                  const waitingForTester = !!savedCommit;
+                  const requirementsChanged =
+                    retryableTaskStates.includes(task.status) &&
+                    attempt?.retry_requires_fresh;
+                  const testerRecovery =
+                    waitingForTester || requirementsChanged;
+                  const sourceRun = testerRecovery
+                    ? runs.find((source) => source.id === attempt?.run_id)
+                    : undefined;
+                  const unavailable = testerRecovery
+                    ? testerUnavailable(
+                        attempt ? attempt.run_id : null,
+                        sourceRun,
+                      )
+                    : null;
+                  const testerAction =
+                    testerRecovery && project.role !== "viewer"
+                      ? unavailable
+                        ? sourceRun?.state === "stopped" &&
+                          waitingForTester &&
+                          canRestartInRun(project, task, run)
+                          ? "Làm lại từ nhánh gốc"
+                          : "Xem tình trạng Tester"
+                        : requirementsChanged
+                          ? "Làm lại từ nhánh gốc"
+                          : attempt && attempt.retry_stage === "qa"
+                            ? "Tiếp tục bước Tester"
+                            : "Xem tình trạng Tester"
+                      : null;
+                  const editable =
                     project.role !== "viewer" &&
                     !task.plan_id &&
                     attempt?.runtime !== "sync" &&
-                    ["backlog", "ready", "failed", "cancelled"].includes(
+                    ["backlog", "ready", ...retryableTaskStates].includes(
                       task.status,
                     );
+                  const ready = editable && !testerRecovery;
                   const blocked =
                     !!task.blocked_by?.length ||
                     (project.require_pr && !run) ||
@@ -275,7 +353,9 @@ export function TasksView({
                               "Theo vai trò"}{" "}
                             · Theo kế hoạch
                           </small>
-                        ) : task.assignment && attempt?.runtime !== "sync" ? (
+                        ) : task.assignment &&
+                          !waitingForTester &&
+                          attempt?.runtime !== "sync" ? (
                           <AssignmentInfo value={task.assignment} preview />
                         ) : (
                           attempt && <AssignmentInfo value={attempt} />
@@ -287,7 +367,33 @@ export function TasksView({
                         </span>
                       </td>
                       <td>
-                        <Badge status={task.status} />
+                        <Badge
+                          status={
+                            waitingForTester
+                              ? "tester_pending"
+                              : task.status === "failed" &&
+                                  attempt?.status === "rejected"
+                                ? "rejected"
+                                : task.status
+                          }
+                        />
+                        {waitingForTester && (
+                          <small>
+                            Đã lưu commit{" "}
+                            <code title={savedCommit ?? undefined}>
+                              {short(savedCommit)}
+                            </code>{" "}
+                            · Kiểm thử đã đạt
+                          </small>
+                        )}
+                        {requirementsChanged && (
+                          <small>
+                            Phiên bản công việc đã đổi.
+                            {project.role !== "viewer" &&
+                              " Cần làm lại từ nhánh gốc."}
+                          </small>
+                        )}
+                        {unavailable && <small>{unavailable}</small>}
                         {attempt?.flow?.kind === "qa" && (
                           <small>Tester độc lập</small>
                         )}
@@ -317,13 +423,13 @@ export function TasksView({
                             task.status === "failed" && (
                               <a href="#/git">Đồng bộ lại ở Git tree</a>
                             )}
+                          {editable && attempt && (
+                            <button onClick={() => edit(task)}>
+                              Sửa công việc
+                            </button>
+                          )}
                           {ready && (
                             <>
-                              {attempt && (
-                                <button onClick={() => edit(task)}>
-                                  Sửa công việc
-                                </button>
-                              )}
                               <button
                                 disabled={
                                   blocked ||
@@ -410,10 +516,11 @@ export function TasksView({
                           )}
                           {attempt && (
                             <button
+                              className={testerAction ? "dispatch" : undefined}
                               onClickCapture={focusAttemptTrigger}
                               onClick={() => inspect(attempt)}
                             >
-                              Xem attempt
+                              {testerAction ?? "Xem attempt"}
                             </button>
                           )}
                           {attempt && project.role === "owner" && (
@@ -462,6 +569,9 @@ export function AttemptDetail({
   id,
   initial,
   project,
+  task,
+  run,
+  runs = [],
   openPlan,
   inspect,
   close,
@@ -476,6 +586,9 @@ export function AttemptDetail({
   openPlan: (id: string) => void;
   inspect: (item: Attempt) => void;
   project: Project;
+  task?: Task;
+  run?: RunRecord | null;
+  runs?: RunRecord[];
   close: () => void;
   action: (work: () => Promise<unknown>) => void;
 }) {
@@ -544,6 +657,43 @@ export function AttemptDetail({
     };
   }, [project.id, id]);
   const item = live ?? (detailError ? undefined : initial);
+  const savedCommit = item?.tester_handoff_sha;
+  const blockedHandoff = !!savedCommit;
+  const retryVersion = live?.command.retry_version;
+  const requirementsChanged =
+    (retryVersion != null || task?.delivery?.id === id) &&
+    item?.retry_requires_fresh;
+  const canResumeTester = blockedHandoff && live?.retry_stage === "qa";
+  const waitingForTester =
+    blockedHandoff &&
+    (canResumeTester || (!!task && retryableTaskStates.includes(task.status)));
+  const sourceRun = runs.find((source) => source.id === live?.run_id);
+  const { data: olderRun } = useObserved<RunRecord>(
+    blockedHandoff && project.role !== "viewer" && live?.run_id && !sourceRun
+      ? `/projects/${project.id}/runs/${live.run_id}`
+      : "",
+    live?.command.observed_at ?? 0,
+  );
+  const sourceStopped =
+    blockedHandoff && (sourceRun ?? olderRun)?.state === "stopped";
+  const unavailable =
+    item && testerUnavailable(item.run_id, sourceRun ?? olderRun);
+  const restartRun =
+    sourceStopped &&
+    retryVersion == null &&
+    task?.delivery?.id === id &&
+    canRestartInRun(project, task, run)
+      ? run
+      : null;
+  const canChooseFresh =
+    blockedHandoff ||
+    requirementsChanged ||
+    live?.can_revise ||
+    live?.retry_stage;
+  const canRetry =
+    retryVersion != null &&
+    (!requirementsChanged || fresh) &&
+    (!blockedHandoff || canResumeTester || fresh);
   // Sample ancillary reads at most once per interval, and again on completion.
   const observed = Math.max(
     Math.floor((live?.command.observed_at ?? 0) / 12) * 12,
@@ -577,6 +727,7 @@ export function AttemptDetail({
           command={live?.command}
           project={project.id}
           evidence={evidence}
+          waitingForTester={waitingForTester}
           previous={(previousId) =>
             action(async () => {
               inspect(
@@ -629,27 +780,119 @@ export function AttemptDetail({
           </p>
         )}
         {live?.delivery && (
-          <DeliveryPanel delivery={live.delivery} attempt={live} />
+          <DeliveryPanel
+            delivery={live.delivery}
+            attempt={live}
+            waitingForTester={waitingForTester}
+          />
         )}
         {submitted && item.status === "review" && (
           <p role="status">Đã chuyển yêu cầu cho runner.</p>
         )}
+        {blockedHandoff && (
+          <section className="tester-handoff" aria-label="Bước Tester">
+            <h3>
+              {item.flow?.kind === "qa" && item.native_session
+                ? "Tester chưa hoàn tất"
+                : "Tester chưa khởi động"}
+            </h3>
+            <p>
+              Đã lưu commit{" "}
+              <code title={savedCommit ?? undefined}>{short(savedCommit)}</code>
+              . Kiểm thử đã đạt trên commit này.
+              {waitingForTester &&
+                !requirementsChanged &&
+                " Commit này còn chờ Tester kiểm tra độc lập."}
+            </p>
+            {item.flow?.verdict === "pass" && (
+              <p>
+                Tester đã báo đạt. Runner chưa hoàn tất kiểm tra lại commit.
+              </p>
+            )}
+            {requirementsChanged && (
+              <p>
+                Phiên bản công việc đã đổi. Chỉ có thể làm lại từ nhánh gốc.
+              </p>
+            )}
+            {project.role !== "viewer" &&
+              (waitingForTester || sourceStopped || retryVersion != null) && (
+                <p>
+                  {sourceStopped
+                    ? restartRun
+                      ? `Run cũ đã dừng hẳn. Làm lại sẽ chạy Developer từ nhánh gốc trong run “${restartRun.name}” rồi qua bước Tester. Lượt mới dùng token. Commit của lượt này vẫn được giữ.`
+                      : "Run cũ đã dừng hẳn. Để làm lại từ nhánh gốc, hãy chọn một run có Tester bắt buộc và còn nhận việc trên bảng Giao việc."
+                    : retryVersion != null
+                      ? canResumeTester && !fresh
+                        ? "Tiếp tục sẽ chạy Tester trên commit đã lưu và dùng token cho lượt Tester."
+                        : "Làm lại sẽ chạy Developer và dùng token."
+                      : unavailable
+                        ? `${unavailable} Hiện chưa thể tiếp tục bước Tester.`
+                        : "Hiện chưa thể tiếp tục từ lượt này."}
+                </p>
+              )}
+            {project.role === "owner" && item.error && (
+              <details>
+                <summary>Chẩn đoán bước Tester</summary>
+                <p>{item.error}</p>
+              </details>
+            )}
+          </section>
+        )}
+        {!blockedHandoff && requirementsChanged && (
+          <p>Phiên bản công việc đã đổi. Chỉ có thể làm lại từ nhánh gốc.</p>
+        )}
         {project.role !== "viewer" && live && (
           <div className="row-actions">
-            {live.command.retry_version != null &&
-              (live.can_revise || live.retry_stage) && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={fresh}
-                    onChange={(e) => setFresh(e.target.checked)}
-                  />
-                  {live.retry_stage
+            {restartRun && task && (
+              <button
+                className="primary"
+                disabled={busy || !!detailError}
+                onClick={() =>
+                  action(async () => {
+                    try {
+                      inspect(
+                        await api<Attempt>(
+                          `/projects/${project.id}/tasks/${task.id}/dispatch`,
+                          {
+                            version: task.version,
+                            runtime: restartRun.runtime,
+                            run_id: restartRun.id,
+                            agent_revision:
+                              task.assignment?.agent_profile?.revision,
+                            idempotency_key: retryKey,
+                          },
+                        ),
+                      );
+                    } catch (error) {
+                      const message =
+                        "Chưa gửi được yêu cầu làm lại từ nhánh gốc.";
+                      throw new Error(
+                        project.role === "owner" && error instanceof ApiError
+                          ? message + " " + error.message
+                          : message,
+                      );
+                    }
+                  })
+                }
+              >
+                Làm lại từ nhánh gốc · Dùng token
+              </button>
+            )}
+            {retryVersion != null && canChooseFresh && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={fresh}
+                  onChange={(e) => setFresh(e.target.checked)}
+                />
+                {blockedHandoff || requirementsChanged
+                  ? "Làm lại từ nhánh gốc bằng Developer"
+                  : live.retry_stage
                     ? "Làm lại từ nhánh gốc, bỏ kết quả đã lưu"
                     : "Làm lại từ nhánh gốc, bỏ bản đã từ chối"}
-                </label>
-              )}
-            {live.command.retry_version != null && (
+              </label>
+            )}
+            {canRetry && (
               <button
                 className="primary"
                 disabled={busy || !!detailError}
@@ -662,29 +905,43 @@ export function AttemptDetail({
                         item.id +
                         "/retry",
                       {
-                        version: live.command.retry_version,
+                        version: retryVersion,
                         idempotency_key: retryKey,
-                        ...(live.can_revise || live.retry_stage
-                          ? { fresh }
-                          : {}),
+                        ...(canChooseFresh ? { fresh } : {}),
                         ...(live.runtime === "checks" && live.source_sha
                           ? { use_agent: true }
                           : {}),
                       },
-                    );
+                    ).catch((error: unknown) => {
+                      if (!blockedHandoff) throw error;
+                      const message = fresh
+                        ? "Chưa gửi được yêu cầu làm lại từ nhánh gốc."
+                        : "Chưa gửi được yêu cầu chạy Tester. Factory vẫn giữ commit đã kiểm thử.";
+                      throw new Error(
+                        project.role === "owner" && error instanceof ApiError
+                          ? message + " " + error.message
+                          : message,
+                      );
+                    });
                     inspect(next);
                   })
                 }
               >
-                {live.retry_stage && !fresh
-                  ? (live.retry_stage === "qa"
-                      ? "Chạy lại Tester"
-                      : "Giao sửa theo Tester") + " · Dùng token"
-                  : live.runtime === "checks" && live.source_sha
-                    ? "Giao lại cho agent · Dùng token"
-                    : live.can_revise && !fresh
-                      ? "Sửa tiếp từ " + short(live.head_sha) + " · Dùng token"
-                      : "Thử lại trong lượt mới"}
+                {blockedHandoff || requirementsChanged
+                  ? fresh
+                    ? "Làm lại từ nhánh gốc · Dùng token"
+                    : "Chạy Tester trên commit đã lưu · Dùng token"
+                  : live.retry_stage && !fresh
+                    ? (live.retry_stage === "qa"
+                        ? "Chạy lại Tester"
+                        : "Giao sửa theo Tester") + " · Dùng token"
+                    : live.runtime === "checks" && live.source_sha
+                      ? "Giao lại cho agent · Dùng token"
+                      : live.can_revise && !fresh
+                        ? "Sửa tiếp từ " +
+                          short(live.head_sha) +
+                          " · Dùng token"
+                        : "Thử lại trong lượt mới"}
               </button>
             )}
             {["queued", "running"].includes(item.status) && (
@@ -754,7 +1011,12 @@ export function AttemptDetail({
               </>
             )}
         </section>
-        <EvidencePanel project={project} item={item} evidence={evidence} />
+        <EvidencePanel
+          project={project}
+          item={item}
+          evidence={evidence}
+          showAttemptError={!blockedHandoff}
+        />
         {project.role === "owner" &&
           live?.delivery?.state === "unknown" &&
           item.status === "accepting" && (

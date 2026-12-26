@@ -20,6 +20,7 @@ export const labels: Record<string, string> = {
   question: "Chờ trả lời",
   planned: "Đã lập kế hoạch",
   tested: "Đã qua kiểm thử",
+  tester_pending: "Chờ Tester",
   staged: "Đã ghép tạm",
   planning: "Đang phân tích",
   completed: "Đã hoàn tất",

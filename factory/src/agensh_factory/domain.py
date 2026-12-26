@@ -157,6 +157,21 @@ def enqueue(
         )
     elif independent_qa and runtime != "codex":
         raise Rejected("Direct verification requires Codex")
+    if (
+        task.status in ("failed", "cancelled")
+        and not (repair or flow)
+        and (not independent_qa or (run and run.workflow == "adaptive"))
+    ):
+        from .verification import pending_tester_commit
+
+        latest = db.scalar(
+            select(Attempt)
+            .where(Attempt.project_id == project_id, Attempt.task_id == task_id)
+            .order_by(Attempt.created_at.desc(), Attempt.id.desc())
+            .limit(1)
+        )
+        if latest and (not independent_qa or latest.run_id != run_id) and pending_tester_commit(latest):
+            raise Rejected("Restarting this task requires mandatory independent verification")
     if independent_qa and (flow or {}).get("kind") != "qa":
         # Fail before spending on an author if verification is already impossible.
         resolve_agent(

@@ -25,9 +25,11 @@ function count(checks: { head_sha: string; exit_code: number }[], sha: string) {
 export function DeliveryPanel({
   attempt,
   delivery: d,
+  waitingForTester,
 }: {
   attempt: Attempt;
   delivery: Delivery;
+  waitingForTester: boolean;
 }) {
   return (
     <section className="pr-evidence" aria-label="Bàn giao PR">
@@ -41,7 +43,10 @@ export function DeliveryPanel({
         {d.issue ? " · Issue #" + d.issue : ""}
       </h3>
       <p role="status" className="stage">
-        {states[d.state] ?? d.state} · {date(d.updated_at)}
+        {d.state === "tested" && waitingForTester
+          ? "CI đã đạt · Chờ Tester"
+          : (states[d.state] ?? d.state)}{" "}
+        · {date(d.updated_at)}
       </p>
       <p>
         Base {count(d.base_checks, d.base_sha)} ·{" "}

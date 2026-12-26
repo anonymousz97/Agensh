@@ -166,6 +166,8 @@ def followup(db, settings, row, task, run, user):
 
 
 def close(db, row, task, user, reason="operator"):
+    from .verification import record_tester_retry_version
+
     message = (task.plan_dialogue or [{}])[-1]
     if task.plan_id and reason == "restore":
         if row.project_id != task.project_id or row.task_id != task.id or message.get("attempt_id") != row.id:
@@ -175,4 +177,5 @@ def close(db, row, task, user, reason="operator"):
     pending(db, row, task, message)
     row.status, row.error = "cancelled", "Clarification closed"
     task.status, task.version, task.updated_at = "cancelled", task.version + 1, time.time()
+    record_tester_retry_version(row, task.version)
     audit(db, row.project_id, "task.question_closed", user, dict(task_id=task.id, reason=reason), row.id)
