@@ -302,7 +302,30 @@ def record_tester_retry_version(row, version):
         row.flow = {**row.flow, "tester_retry_version": version}
 
 
-def retry_options(row, version):
+def legacy_transitions(db, project_id, rows):
+    """Recover the extra version increment only from an audit for that exact attempt."""
+    kinds = {"failed": "attempt.recovered", "cancelled": "task.question_closed"}
+    expected = {
+        row.id: kinds[row.status]
+        for row in rows
+        if row.status in kinds
+        and is_tester(row)
+        and pending_tester_commit(row)
+        and "tester_retry_version" not in row.flow
+    }
+    if not expected:
+        return set()
+    events = db.execute(
+        select(Event.attempt_id, Event.kind).where(
+            Event.project_id == project_id,
+            Event.attempt_id.in_(expected.keys()),
+            Event.kind.in_(kinds.values()),
+        )
+    )
+    return {attempt_id for attempt_id, kind in events if expected.get(attempt_id) == kind}
+
+
+def retry_options(db, row, version, *, transitions=None):
     """Describe verification recovery consistently for dispatch, history and detail."""
     commit = pending_tester_commit(row)
     tester_stopped = is_tester(row) and row.status in ("failed", "cancelled")
@@ -310,7 +333,15 @@ def retry_options(row, version):
     delta = 2 if commit and tester_stopped and row.started_at is None else repairs.FINISHED_VERSION_DELTA
     stage = None
     if row.independent_qa and row.request_version is not None:
-        expected = (row.flow or {}).get("tester_retry_version", row.request_version + delta)
+        recorded = (row.flow or {}).get("tester_retry_version")
+        expected = row.request_version + delta
+        if recorded is not None:
+            expected = recorded
+        elif tester_stopped and commit:
+            if transitions is None:
+                transitions = legacy_transitions(db, row.project_id, [row])
+            if row.id in transitions:
+                expected += 1
         if version == expected:
             if commit:
                 stage = "qa"

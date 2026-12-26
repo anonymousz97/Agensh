@@ -96,8 +96,10 @@ Với `GET /tasks/page?with_delivery=true`, `delivery.retry_stage` dùng cùng
 quy tắc phiên bản như chi tiết lượt. Việc hủy trước khi worker nhận chỉ
 tăng phiên bản hai lần. Hủy sau khi đã nhận tăng ba lần, kể cả khi chưa
 mở phiên model. Khi đối soát hoặc đóng câu hỏi của Tester, Factory lưu
-phiên bản ngay sau khi đổi trạng thái. Vì vậy việc đối soát không bị coi
-là sửa yêu cầu. Trường `delivery.tester_handoff_sha` cho biết commit cần
+phiên bản ngay sau khi đổi trạng thái. Với bản ghi cũ thiếu phiên bản này,
+Factory chỉ tính thêm một lần đổi trạng thái khi nhật ký của đúng dự án
+và lượt chạy có sự kiện `attempt.recovered` hoặc `task.question_closed`
+tương ứng. Trường `delivery.tester_handoff_sha` cho biết commit cần
 kiểm tra tiếp. Nếu `delivery.retry_requires_fresh` là `true`, chỉ giao
 lại từ nhánh gốc. Cần có `command.retry_version` hợp lệ trước khi gọi
 `/retry`. Nếu yêu cầu đã đổi sau khi Tester gián đoạn, người giao phải

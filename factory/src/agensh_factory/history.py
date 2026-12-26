@@ -81,12 +81,14 @@ def _deliveries(db, project_id, items):
     if ids:
         versions = {item["id"]: item["version"] for item in items}
         query = select(Attempt).where(Attempt.id.in_(ids), Attempt.project_id == project_id)
+        rows = db.execute(with_sync_run(query)).all()
+        transitions = verification.legacy_transitions(db, project_id, (row for row, _ in rows))
         deliveries = {
             row.task_id: {
                 **attempt_summary(db, row, name),
-                **verification.retry_options(row, versions[row.task_id]),
+                **verification.retry_options(db, row, versions[row.task_id], transitions=transitions),
             }
-            for row, name in db.execute(with_sync_run(query))
+            for row, name in rows
         }
     dependencies = {key for item in items for key in item["dependencies"]}
     complete = set()

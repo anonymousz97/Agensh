@@ -408,7 +408,7 @@ def create_app(settings: Settings | None = None):
             "plan_id": plan_id,
             "run_name": run_name,
             "can_revise": continuations.can_revise(row),
-            **verification.retry_options(row, version),
+            **verification.retry_options(db, row, version),
             "integrated_review": bool(plan_id and workflow == "integrated" and row.status == "review"),
             "question_waiting": waiting and not plan_id and not repair_waiting,
             "repair_waiting": repair_waiting,

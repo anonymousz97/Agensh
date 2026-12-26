@@ -527,6 +527,7 @@ def test_edited_task_requires_fresh_retry_after_tester_session(client, project, 
     assert client.post(url + "/retry", json=payload).status_code == 409
 
 
+@pytest.mark.parametrize("legacy", [False, True], ids=["recorded", "legacy"])
 @pytest.mark.parametrize(
     "interruption,verdict,edited",
     [
@@ -539,7 +540,7 @@ def test_edited_task_requires_fresh_retry_after_tester_session(client, project, 
     ],
 )
 def test_tester_retry_uses_version_after_lifecycle_transition(
-    client, project, worker, interruption, verdict, edited
+    client, project, worker, interruption, verdict, edited, legacy
 ):
     start(client, project)
     root = project_path(project)
@@ -571,6 +572,13 @@ def test_tester_retry_uses_version_after_lifecycle_transition(
     else:
         assert client.post(url + "/cancel").raise_for_status().json()["status"] == "cancelled"
 
+    if legacy:
+        # Reproduce the original record, with a lifecycle audit but no explicit retry version.
+        with worker.sessions.begin() as db:
+            row = db.get(Attempt, attempt_id)
+            assert row.flow["tester_retry_version"] == request_version + 4
+            row.flow = {k: v for k, v in row.flow.items() if k != "tester_retry_version"}
+
     current = client.get(task_url).raise_for_status().json()
     assert current["version"] == request_version + 4
     if edited:
@@ -584,7 +592,10 @@ def test_tester_retry_uses_version_after_lifecycle_transition(
         )
     detail = client.get(url).raise_for_status().json()
     delivery = client.get(task_url).raise_for_status().json()["delivery"]
-    for view in (detail, delivery):
+    page = client.get(root + "/tasks/page?with_delivery=true").raise_for_status().json()
+    listed = next(task for task in page["items"] if task["id"] == task_id)
+    for view in (detail, delivery, listed["delivery"]):
+        assert "tester_retry_version" not in view["flow"]
         assert view["tester_handoff_sha"] == author.head_sha
         assert view["retry_stage"] == (None if edited else "qa")
         assert view["retry_requires_fresh"] is edited

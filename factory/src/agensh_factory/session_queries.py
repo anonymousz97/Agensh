@@ -96,7 +96,7 @@ def register_sessions(app, DB, USER, settings):
         runtime = scoped_run(db, project_id, row.run_id).runtime if rework else requested_runtime(row)
         stage = None
         if not payload.fresh:
-            options = verification.retry_options(row, payload.version)
+            options = verification.retry_options(db, row, payload.version)
             stage = "revision" if continuations.can_revise(row) else options["retry_stage"]
             if stage is None and options["retry_requires_fresh"]:
                 raise Rejected("Task revision changed. A fresh assignment is required")
