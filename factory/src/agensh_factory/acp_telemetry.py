@@ -23,7 +23,7 @@ def index_archive(db, settings, attempt_id):
         not row
         or row.runtime != "agensh"
         or not row.generation
-        or row.status not in ("review", "accepted", "failed", "rejected", "cancelled")
+        or row.status not in ("review", "accepted", "failed", "rejected", "cancelled", "question", "planned")
     ):
         raise ValueError("A terminal ACP execution is required")
     if db.get(SessionTrace, row.id):

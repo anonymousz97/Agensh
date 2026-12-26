@@ -295,3 +295,25 @@ hạn của môi trường CI offline, ngưỡng token mềm và trách nhiệm 
 nguồn. Đối chiếu từng tình huống ở mục 7 trong
 [báo cáo bản 0.3](../docs/factory-release.md) và xem
 [runbook](../docs/factory-operations.md) để nâng cấp hoặc phục hồi.
+
+## 10. Giao việc lớn, hỏi đáp và duyệt kế hoạch
+
+Người vận hành chọn Project Run rồi nhập một mục tiêu. Planner đọc bản
+checkout cô lập của repo, ghi lại commit và trả về câu hỏi hoặc một đề
+xuất gồm các việc có tiêu chí kiểm chứng. Khi chưa đủ thông tin, người
+dùng trả lời ngay tại Giao việc. Lượt tiếp theo dùng câu trả lời đã lưu.
+Trong khi chờ, worker trả slot cho hàng đợi.
+
+- [x] F43–F44. Lưu mục tiêu và lượt đọc repo. Kiểm tra dữ liệu có cấu trúc
+  và chỉ cho phép đề nghị công việc hoặc hỏi. Không nhận lệnh từ đề xuất.
+- [ ] F45–F46. Cho sửa và duyệt toàn bộ đề xuất một lần. Tạo task theo
+  giao dịch, xếp việc độc lập qua bộ điều phối hiện có và chờ nghiệm thu
+  trước khi mở phụ thuộc. Task con cũng được hỏi và chờ riêng.
+- [ ] F47–F48. Nối giao diện với API, hướng dẫn sử dụng, chạy thử repo
+  dùng một lần, kiểm thử hồi quy và xác nhận bản cài trên máy.
+
+Giữ giới hạn theo run, slot, vai trò, ngân sách và quyền dự án. Duyệt
+kế hoạch không cấp quyền merge. Tách trạng thái lập kế hoạch và hỏi đáp
+khỏi kết quả nghiệm thu code. Phải ngăn hai lệnh đồng thời tạo trùng việc,
+tránh phát lại sau khởi động lại và không sửa checkout gốc. Theo dõi
+từng bước và bằng chứng tại [backlog](todo.md#f43f48-giao-việc-lớn).

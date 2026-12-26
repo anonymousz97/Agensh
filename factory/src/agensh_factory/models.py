@@ -79,9 +79,35 @@ class AgentPolicy(Base):
     disabled_models: Mapped[list] = mapped_column(JSON)
 
 
+class WorkPlan(Base):
+    """One requested outcome. Step zero is a read-only analysis, never a delivery."""
+
+    __tablename__ = "work_plans"
+    __table_args__ = (
+        UniqueConstraint("project_id", "request_key", name="uq_plan_request"),
+        Index("ix_plans_project_run_created", "project_id", "run_id", "created_at"),
+        Index("ix_plans_state", "state"),
+    )
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"))
+    request_key: Mapped[str] = mapped_column(String(100))
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+    goal: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(16), default="planning")
+    summary: Mapped[str | None] = mapped_column(Text)
+    steps: Mapped[list] = mapped_column(JSON, default=list)
+    proposal_id: Mapped[str | None] = mapped_column(String(32))
+    approved_by: Mapped[str | None] = mapped_column(String(120))
+    approved_at: Mapped[float | None] = mapped_column(Double)
+    blocked_reason: Mapped[str | None] = mapped_column(String(240))
+
+
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (
+        Index("uq_tasks_plan_step", "plan_id", "plan_step", unique=True),
         Index("ix_tasks_project_created_id", "project_id", "created_at", "id"),
         Index("ix_tasks_project_status_created_id", "project_id", "status", "created_at", "id"),
     )
@@ -99,6 +125,9 @@ class Task(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
     updated_at: Mapped[float] = mapped_column(Double, default=time.time)
+    plan_id: Mapped[str | None] = mapped_column(ForeignKey("work_plans.id"))
+    plan_step: Mapped[int | None] = mapped_column(Integer)
+    plan_dialogue: Mapped[list | None] = mapped_column(JSON)
 
 
 class Run(Base):
@@ -418,6 +447,8 @@ def public_profile(profile, *, admin=False):
 def present(db, row):
     """Project-scoped public data. Raw check output and host details require ownership."""
     result = serialize(row)
+    if isinstance(row, Task):
+        result.pop("plan_dialogue")
     if isinstance(row, Conflict):
         result.pop("request_key")
         result.pop("lease_id")

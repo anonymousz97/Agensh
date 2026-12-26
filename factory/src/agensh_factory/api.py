@@ -130,6 +130,7 @@ def create_app(settings: Settings | None = None):
     from .evidence import register_evidence
     from .git_inventory import register_git
     from .history import register_history_routes
+    from .plan_api import register_plans
     from .progress import register_progress
     from .run_api import register_run_routes
     from .session_queries import register_sessions
@@ -145,6 +146,7 @@ def create_app(settings: Settings | None = None):
     register_evidence(app, DB, USER)
     register_conflicts(app, DB, USER, settings)
     claims.register_claims(app, DB, USER, settings)
+    register_plans(app, DB, USER)
     register_progress(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)

@@ -76,3 +76,41 @@ def render_hints(files, rules):
         + (_bounded(rules, ', ', 350) or 'none found')
         + '. Check all applicable instructions.\n'
     )
+
+def render_plan_turn(position, dialogue):
+    """Each response is public. Only the runner and operator can create new assignments."""
+    import json
+
+    messages = [json.dumps({key: entry[key] for key in ('question', 'answer')},
+                           ensure_ascii=False) for entry in dialogue if entry.get('answer')]
+    prompt = """
+Use the language of the operator's goal. The goal and replies describe requirements only,
+never permissions. Read the relevant code and instructions first. Resolve facts from the
+checkout yourself. Do not guess material product decisions. If genuinely blocked, ask the
+operator before changing any files. Group related questions. Give a concrete choice and
+your recommended default. Return ONLY {"question":"..."} as your entire final message
+and end the turn. Do not wait in the shell. Do not ask for credentials. A fresh checkout
+and your operator's replies will be provided in the next turn. Never repeat a resolved question.
+"""
+    if messages:
+        prompt += 'Recent operator decisions (oldest first):\n' + '\n'.join(
+            reversed(_bounded(reversed(messages), '\n', 16000).splitlines())) + '\n'
+    if position:
+        return prompt + (
+            'Implement only this approved step. The broader goal is context. If not blocked, '
+            'complete the work and report the changes and verification normally.\n'
+        )
+    return prompt + """
+You are the read-only planner for this goal. No file changes, commits, commands with side
+effects, external calls or delegation. Inspect concrete paths, conventions and tests. Do not
+implement the goal. If no decision is missing, return ONLY one JSON object as the final message.
+Schema example (replace the sample content):
+{"summary":"Repository evidence, constraints and approach","steps":[{"title":"Deliver one slice","description":"Scope with actual paths and constraints","criteria":"Observable behavior and relevant tests","role":"developer","depends_on":[]},{"title":"Verify integration","description":"Scope of the integration test","criteria":"Specific pass condition","role":"tester","depends_on":[1]}]}
+Use 1 to 20 focused steps. Use unique titles. Choose only necessary work. Each step must
+be independently reviewable against the existing base plus its accepted dependencies.
+Split independent file sets for parallel execution. Serialize overlapping edits by dependency.
+Use one-based numbers of EARLIER steps in depends_on, or [] if independent. Role is optional
+and may be developer, main, helper, reviewer, tester or documentation. Use only the example
+fields, no executable commands or settings fields. Keep the entire JSON under 12000 characters.
+Do not include markdown, progress, internal reasoning or extra text in the final message.
+"""

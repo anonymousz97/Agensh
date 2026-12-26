@@ -13,6 +13,8 @@ from .models import Account, Membership, Project, serialize
 # All new routes require ownership until explicitly classified.
 GLOBAL_READ = {"me", "system", "projects"}
 PROJECT_READ = {
+    "list_plans",
+    "plan_detail",
     "project_detail",
     "project_agents",
     "preview_agent",
@@ -46,6 +48,8 @@ PROJECT_READ = {
     "session_detail",
 }
 PROJECT_OPERATE = {
+    "create_plan",
+    "answer_question",
     "add_task",
     "update_task",
     "dispatch",

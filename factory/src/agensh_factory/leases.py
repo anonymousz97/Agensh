@@ -44,6 +44,8 @@ def command_status(db, row):
     state = {
         "queued": "pending",
         "running": "running" if row.received_at else "accepted",
+        "planned": "succeeded",
+        "question": "succeeded",
         "review": "succeeded",
         "accepting": "succeeded",
         "accepted": "succeeded",

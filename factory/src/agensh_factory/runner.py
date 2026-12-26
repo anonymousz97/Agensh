@@ -441,9 +441,23 @@ class Runner:
                 raise ValueError("Unrecognized execution runtime")
             phase = "commit"
             self.checkpoint(attempt_id, generation)
-            if (row.agent_profile or {}).get("permissions") == "read-only":
+            read_only = (row.agent_profile or {}).get("permissions") == "read-only"
+            if read_only:
                 verify_read_only(path, base)
-            else:
+            if task.plan_id:
+                from .plans import receive
+
+                phase = "plan"
+                with write(self.sessions) as db:
+                    active, _ = self.assignment(db, attempt_id, generation)
+                    if active.cancel_requested:
+                        raise Cancelled("Cancelled before recording a plan response")
+                    if result := receive(db, active):
+                        # A proposal or clarification never publishes code or consumes a slot while waiting.
+                        self.finish(db, active, result)
+                        return
+                phase = "commit"
+            if not read_only:
                 git(path, "add", "--all")
                 if git(path, "status", "--porcelain"):
                     git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")

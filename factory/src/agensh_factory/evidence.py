@@ -33,6 +33,13 @@ def excerpt(value, limit=4000):
     return safe[-limit:].encode("utf-8", "replace").decode()
 
 
+def agent_excerpt(value, planning=False):
+    # A plan needs structured output. Never parse a truncated suffix as an authorized proposal.
+    if planning:
+        return excerpt(value, 16000) if len(value) <= 16000 else "[oversized proposal]"
+    return excerpt(value)
+
+
 def _records(db, row):
     return {
         (item.kind, item.position): item
@@ -54,7 +61,7 @@ def index(db, row, agent_text=None):
     def capture(kind, position, sha, value):
         if (kind, position) in records or not isinstance(value, str):
             return
-        text = excerpt(value)
+        text = agent_excerpt(value, kind == "agent" and (row.agent_profile or {}).get("planning"))
         raw = text.encode()
         additions.append(
             Artifact(

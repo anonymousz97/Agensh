@@ -121,7 +121,7 @@ def preview(context, selection, run, *, admin=False):
     return {"agent_role": role, "agent_profile": public_profile(spec, admin=admin)}
 
 
-def resolve_agent(context, task_agent, run, runtime):
+def resolve_agent(context, task_agent, run, runtime, *, planning=False):
     if runtime in ("checks", "sync"):
         return None, None
     if not run and runtime != "codex":
@@ -166,9 +166,12 @@ def resolve_agent(context, task_agent, run, runtime):
             spec[field], spec[field + "_source"] = selection[field], "task"
     if runtime != "auto":
         spec["runtime"] = runtime
+    if planning:
+        # Analysis ends without a revision or a PR. The configured role cannot grant writes.
+        spec.update(permissions="read-only", baseline_checks=False, planning=True)
     if run:
         spec["timeout"] = min(run.timeout, spec["timeout"] or run.timeout)
-        if run.delivery == "gitea" and spec["permissions"] == "read-only":
+        if not planning and run.delivery == "gitea" and spec["permissions"] == "read-only":
             raise Rejected("Read-only assignments cannot deliver a PR. Use a local run")
     if runtime == "antigravity":
         if selection.get("model") or selection.get("effort"):

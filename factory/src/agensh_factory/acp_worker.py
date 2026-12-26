@@ -31,7 +31,7 @@ def sync_directory(directory):
 
 def receive(config, directory, digest=None):
     from .acp_dispatch import read_grant, verify
-    from .evidence import excerpt
+    from .evidence import agent_excerpt
     from .optimization import ToolWatch
 
     receipt = directory / "receipt.json"
@@ -149,7 +149,7 @@ def receive(config, directory, digest=None):
                 if isinstance(reply, Exception)
                 else getattr(reply, "error", None) or "ACP turn failed"
             )
-        summary = excerpt(reply.text) if reply.text else None
+        summary = agent_excerpt(reply.text, config.get("planning")) if reply.text else None
         state = "completed"
     finally:
         native_session = client.session

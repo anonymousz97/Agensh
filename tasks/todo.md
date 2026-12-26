@@ -1942,3 +1942,26 @@ Factory thực hiện, gồm cả lần phải giao lại, được ghi trong
 [nhật ký tự phát triển](../docs/factory-self-development.md). Các giới
 hạn về runtime, hiệu năng, deployment và ngân sách có trong
 [báo cáo nghiệm thu](../docs/factory-release.md).
+
+## F43–F48. Giao việc lớn
+
+- [x] F43. Mục tiêu và phân quyền trong một Project Run. Kiểm tra migration,
+  cô lập project, quyền operator, chống lệnh lặp và lượt Planner chỉ đọc
+  bằng test API với SQLite và MySQL.
+- [x] F44. Sau F43, cho Planner đọc repo, hỏi và nhận trả lời hoặc đề xuất.
+  Chạy test worker cho đầu ra sai, câu hỏi, ngữ cảnh, trả slot và nhật ký.
+  Kiểm tra không có task thi công trước khi duyệt.
+- [ ] F45. Sau F44, sửa và duyệt một lần. Kiểm tra đồ thị phụ thuộc, giao
+  dịch nguyên tử và duyệt lặp bằng hai client.
+- [ ] F46. Sau F45, dùng hàng đợi bền vững và cổng nghiệm thu. Thử song
+  song, pause, khởi động lại, mất quyền, chờ trả lời và nghiệm thu theo SHA.
+  Kiểm tra giữ nguyên luồng task thường.
+- [ ] F47. Sau F44–F46, hoàn thiện Giao việc, tiến độ, trạng thái chờ và
+  Help. Kiểm tra bàn phím, màn hình nhỏ, ba trình duyệt và build frontend.
+- [ ] F48. Sau F47, chạy thử bằng CLI thật trên repo tạm, kiểm tra kết quả,
+  chi phí và Git. Chạy hồi quy và đối soát dữ liệu khi nâng cấp cục bộ.
+
+Ngày 26/12/2026, F43–F44 qua 57 kiểm tra có liên quan trên SQLite, 26
+trong bộ kiểm tra kế hoạch và sao lưu trên SQLite/MySQL 8.4. Codex qua
+Agensh ACP đã hỏi đơn vị tiền tệ, đọc được mã dịch vụ ngẫu nhiên từ
+README và đề xuất đúng hai việc theo câu trả lời. Repo thử không thay đổi.

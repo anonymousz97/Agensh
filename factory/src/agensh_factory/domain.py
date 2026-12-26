@@ -62,7 +62,19 @@ def worker_harness(db):
     return online, snapshot.samples.get("codex"), snapshot.samples.get("version")
 
 
-def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None, agent_revision=None):
+def enqueue(
+    db,
+    project_id,
+    task_id,
+    version,
+    runtime,
+    key,
+    actor,
+    run_id=None,
+    agent_revision=None,
+    *,
+    from_plan=False,
+):
     from .agents import requested_runtime, resolve_agent, routing_context
 
     # Lock the project to serialize assignment/dependency changes on MySQL.
@@ -75,6 +87,10 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None, 
         if previous.request_version not in (None, version) or previous.requested_by not in (None, actor):
             raise Rejected("Idempotency key already used by another actor or task revision")
         return previous
+    if task.plan_id:
+        from .plans import ensure_assignment
+
+        ensure_assignment(db, task, run_id, from_plan)
     if runtime == "codex" and run_id is None and worker_harness(db)[1] is not True:
         raise Rejected("Cannot confirm Codex on the worker. Check installation, login and runner heartbeat")
     if task.status in ("assigned", "running", "blocked", "review"):
@@ -116,7 +132,7 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None, 
     from .budget import Budgets, allocation
 
     context = routing_context(db, project_id) if runtime not in ("sync", "checks") else None
-    role, profile = resolve_agent(context, task.agent, run, runtime)
+    role, profile = resolve_agent(context, task.agent, run, runtime, planning=task.plan_step == 0)
     if agent_revision and (not profile or profile["revision"] != agent_revision):
         raise Rejected("Agent assignment changed. Refresh the task before dispatch")
     if profile:
@@ -170,6 +186,8 @@ def enqueue(db, project_id, task_id, version, runtime, key, actor, run_id=None, 
 def edit_task(db, project_id, task_id, version, values, actor):
     db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
     task = get_task(db, project_id, task_id)
+    if task.plan_id:
+        raise Rejected("This task belongs to a work plan. Review the proposal before approving it")
     if task.status not in ("backlog", "ready", "failed", "cancelled"):
         raise Rejected("Cannot edit criteria while an attempt is active or delivered")
     if "dependencies" in values:

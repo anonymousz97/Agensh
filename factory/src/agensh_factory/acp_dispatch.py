@@ -34,6 +34,7 @@ def command(settings, run, attempt, prompt):
         "agensh_root": str(settings.agensh_root),
         "codex_binary": binary,
         "prompt": prompt,
+        "planning": bool((attempt.agent_profile or {}).get("planning")),
     }
     path = directory / "assignment.json"
     raw = json.dumps(value).encode()
@@ -88,7 +89,7 @@ def read_grant(stream, fields, session):
 
 
 def receipt(directory, row):
-    value = json.loads(read_file(directory / "receipt.json", 64 * 1024))
+    value = json.loads(read_file(directory / "receipt.json", 256 * 1024))
     validate(value)
     if any(value.get(k) != v for k, v in identity(row).items()):
         raise ValueError("Receipt belongs to a different assignment")

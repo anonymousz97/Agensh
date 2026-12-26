@@ -44,6 +44,8 @@ def instructions(settings, attempt, task, *, checkout=None, base=None):
             from .source_hints import hints
 
             prompt += policy.render_hints(*hints(checkout, base, task))
+    if getattr(task, "plan_id", None):
+        prompt += policy.render_plan_turn(task.plan_step, task.plan_dialogue or [])
     return prompt
 
 

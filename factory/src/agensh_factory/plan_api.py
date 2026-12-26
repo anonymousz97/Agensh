@@ -1,0 +1,126 @@
+"""Operator-facing plan commands. Unapproved drafts and answers are private to operators."""
+
+from typing import Annotated
+
+from fastapi import APIRouter
+from pydantic import Field, field_validator
+from sqlalchemy import select
+
+from . import plans
+from .agents import Strict
+from .domain import get_project
+from .models import Attempt, Task, WorkPlan
+from .plan_protocol import Text, checked
+from .runs import scoped_run
+
+Id = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+
+
+class Goal(Strict):
+    run_id: Id
+    idempotency_key: str = Field(min_length=8, max_length=100)
+    goal: Text = Field(max_length=6000)
+
+    @field_validator("goal")
+    @classmethod
+    def safe(cls, value):
+        return checked(value)
+
+
+class Answer(Strict):
+    attempt_id: Id
+    answer: Text = Field(max_length=3000)
+
+    @field_validator("answer")
+    @classmethod
+    def safe(cls, value):
+        return checked(value)
+
+
+def overview(plan):
+    return dict(
+        id=plan.id,
+        project_id=plan.project_id,
+        run_id=plan.run_id,
+        goal=plan.goal,
+        state=plan.state,
+        created_at=plan.created_at,
+        approved_at=plan.approved_at,
+        blocked_reason=plan.blocked_reason,
+    )
+
+
+def detail(db, plan):
+    can_operate = db.info.get("role") in ("operator", "owner")
+    latest = (
+        select(Attempt.id)
+        .where(
+            Attempt.task_id == Task.id, Attempt.project_id == plan.project_id, Attempt.run_id == plan.run_id
+        )
+        .order_by(Attempt.created_at.desc(), Attempt.id.desc())
+        .correlate(Task)
+        .limit(1)
+        .scalar_subquery()
+    )
+    items = []
+    query = (
+        select(Task, Attempt)
+        .outerjoin(Attempt, Attempt.id == latest)
+        .where(Task.plan_id == plan.id, Task.project_id == plan.project_id)
+        .order_by(Task.plan_step)
+    )
+    for task, attempt in db.execute(query):
+        items.append(
+            dict(
+                id=task.id,
+                position=task.plan_step,
+                title=task.title,
+                status=task.status,
+                attempt_id=attempt.id if attempt else None,
+                base_sha=attempt.base_sha if attempt else None,
+                dependencies=task.dependencies,
+                dialogue=(task.plan_dialogue or []) if can_operate else [],
+            )
+        )
+    visible = can_operate or bool(plan.approved_by)
+    return {
+        **overview(plan),
+        "summary": plan.summary if visible else None,
+        "steps": plan.steps if visible else [],
+        "items": items,
+        "proposal_id": plan.proposal_id,
+        "created_by": plan.created_by,
+        "approved_by": plan.approved_by,
+    }
+
+
+def register_plans(app, DB, USER):
+    router = APIRouter(prefix="/api/projects/{project_id}/plans", tags=["plans"])
+
+    @router.post("", status_code=201)
+    def create_plan(project_id: str, payload: Goal, db=DB, user=USER):
+        return detail(db, plans.create(db, project_id, payload, user))
+
+    @router.get("")
+    def list_plans(project_id: str, run_id: Id | None = None, db=DB, user=USER):
+        get_project(db, project_id)
+        query = select(WorkPlan).where(WorkPlan.project_id == project_id)
+        if run_id:
+            scoped_run(db, project_id, run_id)
+            query = query.where(WorkPlan.run_id == run_id)
+        return [
+            overview(plan)
+            for plan in db.scalars(query.order_by(WorkPlan.created_at.desc(), WorkPlan.id.desc()).limit(100))
+        ]
+
+    @router.get("/{plan_id}")
+    def plan_detail(project_id: str, plan_id: Id, db=DB, user=USER):
+        return detail(db, plans.scoped_plan(db, project_id, plan_id))
+
+    @router.post("/{plan_id}/answers", status_code=202)
+    def answer_question(project_id: str, plan_id: Id, payload: Answer, db=DB, user=USER):
+        plan = plans.scoped_plan(db, project_id, plan_id, lock=True)
+        plans.answer(db, plan, payload, user)
+        return detail(db, plan)
+
+    app.include_router(router)
