@@ -92,6 +92,39 @@ code. Một kết luận đạt cần hoạt động kiểm tra thực tế, CI 
 đúng SHA. Mỗi lượt tính token theo số liệu của provider. Nếu Planner hoặc
 Tester gửi sai định dạng, Factory thử thêm một lần rồi yêu cầu hướng dẫn.
 
+Tester độc lập có quyền đọc. Nếu lệnh cần ghi thư mục tạm hoặc tạo cache,
+agent có thể chỉ kiểm tra diff, đọc test và nêu rõ điều chưa chạy. Xem
+**Bằng chứng kiểm thử** để biết chính xác runner đã chạy lệnh nào, trên
+commit nào, với kết quả gì. Nếu cần viết thêm test, giao một bước có
+quyền sửa mã trong kế hoạch.
+
+### Ví dụ với chế độ một lần duyệt cuối
+
+```mermaid
+flowchart TD
+    Goal[Mục tiêu] --> Read[Planner đọc repo và đề xuất kế hoạch]
+    Read --> Approve{Duyệt kế hoạch}
+    Approve -->|Đã duyệt| Work[Agent làm bước tiếp theo]
+    Work --> Checks[Runner kiểm tra commit]
+    Checks -->|Đạt| QA[Tester độc lập và runner kiểm tra lại]
+    Checks -->|Trượt và đủ điều kiện| Fix{Còn lượt tự sửa?}
+    QA -->|Cần sửa| Fix
+    Fix -->|Có| Repair[Sửa trên commit vừa kiểm tra]
+    Fix -->|Đã dùng cả hai lượt| Ask[Chờ trả lời trong chuông]
+    Ask -->|Cho phép tiếp tục| Repair
+    Repair --> Checks
+    QA -->|Đạt| End{Đã hết các bước?}
+    End -->|Chưa| Stage[Giữ commit ghép tạm]
+    Stage --> Work
+    End -->|Đã hết| Review[Chủ dự án duyệt kết quả chung]
+```
+
+Ở bước đọc repo và bước thực hiện, agent cũng có thể hỏi khi cần
+quyết định về yêu cầu. Mỗi câu trả lời chỉ cấp một lượt tiếp tục. Khi
+bảng ghi **Tiếp tục theo chỉ dẫn**, lượt sửa đó được người vận hành
+cho phép sau giới hạn tự sửa. Xem thêm [cách tiếp tục nếu Tester bị
+gián đoạn](factory-recovery.md).
+
 ## 4. Kiểm tra kết quả
 
 - Xem số lượt, tổng token và số token đọc từ cache trong kế hoạch. Tổng gồm
@@ -132,7 +165,9 @@ Kết quả đạt tiếp tục theo quy trình của run.
 Sau hai lượt sửa vẫn trượt, chuông đưa operator hoặc owner tới đúng bước
 và bản code cần xử lý. Xem trích đoạn theo từng kiểm tra rồi chọn
 **Trả lời và tiếp tục** để cấp một lượt theo chỉ dẫn. Trong khi chờ, bước
-trả slot và không dùng token. Đồng hồ run vẫn chạy. Nếu nền hoặc kiểm tra
+trả slot và không dùng token. Đồng hồ run vẫn chạy. Nếu bước có Tester
+độc lập vẫn trượt sau lượt theo chỉ dẫn, chuông báo lại đúng bản mới.
+Trả lời một lần chỉ cho phép thêm một lượt sửa. Đóng câu hỏi để dừng. Nếu nền hoặc kiểm tra
 đã thay đổi, đóng câu hỏi và giao lại sau khi xem bằng chứng cũ. Agent và
 Planner vẫn có thể chủ động hỏi khi thiếu quyết định.
 Nếu model đã ghim bị khóa toàn Factory, lượt sửa hoặc lượt theo câu trả

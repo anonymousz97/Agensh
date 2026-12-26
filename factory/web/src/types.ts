@@ -89,6 +89,7 @@ export type Attempt = {
     head_sha: string;
     base_sha: string;
     round?: number;
+    continued?: boolean;
     verdict?: "pass" | "fail" | "inconclusive";
   } | null;
   sync_run_name?: string | null;

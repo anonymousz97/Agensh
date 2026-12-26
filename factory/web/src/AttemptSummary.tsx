@@ -278,8 +278,10 @@ export function AttemptSummary({
             {item.flow.verdict === "fail" && " · Cần sửa"}
             {item.flow.verdict === "inconclusive" && " · Chưa xác nhận"}
             {item.flow.kind === "qa_fix" &&
-              item.flow.round != null &&
-              " · Lượt " + item.flow.round + "/2"}
+              (item.flow.continued
+                ? " · Tiếp tục theo chỉ dẫn"
+                : item.flow.round != null &&
+                  " · Tự sửa " + item.flow.round + "/2")}
           </strong>
           <button
             className="text-button"

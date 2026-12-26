@@ -135,6 +135,7 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
   expect(attempt.head_sha).not.toBe(base);
   await row.getByRole("button", { name: "Xem attempt" }).click();
   await expect(modal).toContainText(attempt.native_session);
+  await expect(modal).not.toContainText("Phiên bản công việc đã đổi");
   await modal
     .locator("#attempt-summary")
     .getByRole("button", { name: "Mở báo cáo Tester" })

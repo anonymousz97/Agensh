@@ -92,6 +92,18 @@ gồm `verdict` (`pass` hoặc `fail`), `summary` và 1–6 dòng `evidence`, ho
 một `question`. Lỗi định dạng báo cáo hoặc đề xuất được thử lại một lần.
 Kết luận đạt vẫn cần CI đúng SHA và quyền duyệt.
 
+Với `GET /tasks/page?with_delivery=true`, `delivery.retry_stage` dùng cùng
+quy tắc phiên bản như chi tiết lượt. Việc hủy trước khi worker nhận chỉ
+tăng phiên bản hai lần. Hủy sau khi đã nhận tăng ba lần, kể cả khi chưa
+mở phiên model. Khi đối soát hoặc đóng câu hỏi của Tester, Factory lưu
+phiên bản ngay sau khi đổi trạng thái. Vì vậy việc đối soát không bị coi
+là sửa yêu cầu. Trường `delivery.tester_handoff_sha` cho biết commit cần
+kiểm tra tiếp. Nếu `delivery.retry_requires_fresh` là `true`, chỉ giao
+lại từ nhánh gốc. Cần có `command.retry_version` hợp lệ trước khi gọi
+`/retry`. Nếu yêu cầu đã đổi sau khi Tester gián đoạn, người giao phải
+chọn `fresh: true` để làm lại. Khi đổi run cho task đang chờ Tester,
+hãy dùng `verified` hoặc `integrated` để giữ kiểm tra độc lập.
+
 ## Kế hoạch trong một Project Run
 
 Các đường dẫn dưới đây có tiền tố `/api/projects/{project_id}/plans`.

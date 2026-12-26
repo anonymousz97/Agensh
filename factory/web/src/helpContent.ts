@@ -409,8 +409,8 @@ export const topics: Topic[] = [
       },
       {
         title: "Tiếp tục khi Tester bị gián đoạn",
-        body: "Nếu model bị khóa hoặc quyền dự án thay đổi, xử lý nguyên nhân rồi mở **Xem attempt** của lượt mới nhất. **Chạy lại Tester** kiểm tra commit đã lưu. **Giao sửa theo Tester** chuyển lỗi cho Developer trên cùng commit. Mỗi lượt mới dùng token.",
-        note: "Khi nhánh đích đã đổi, chọn **Làm lại từ nhánh gốc** để bắt đầu lại với bản mới nhất.",
+        body: "Từ dòng **Chờ Tester**, mở **Tiếp tục bước Tester** hoặc **Xem tình trạng Tester**. Kiểm tra model, quyền và run. Sau khi xử lý, xác nhận **Chạy Tester trên commit đã lưu** để giữ bản Developer đã làm. Khi có báo cáo, vào **Xem attempt** để **Chạy lại Tester** hoặc **Giao sửa theo Tester**. Mỗi lượt mới dùng token.",
+        note: "Nếu yêu cầu hoặc nhánh đích đã đổi, chọn **Làm lại từ nhánh gốc**. Với task đơn có run cũ đã dừng hẳn, hãy chọn run mới có Tester bắt buộc. **Tiếp tục theo chỉ dẫn** đánh dấu lượt sửa bạn cho phép sau khi Factory đã dùng hết hai lượt tự sửa.",
       },
       {
         title: "Xem Logs của từng công việc",

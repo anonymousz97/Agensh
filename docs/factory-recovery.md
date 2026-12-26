@@ -2,17 +2,19 @@
 
 ## Khi chưa chạy xong Tester
 
-1. Mở lượt mới nhất của công việc. Một lượt Developer ở trạng thái
-   `tested` đã có bản sửa và bằng chứng kiểm thử. Task vẫn có thể
-   báo lỗi nếu Factory chưa giao được cho Tester. Xem lý do trong
-   **Kiểm thử**. Chỉ chủ dự án đọc được chẩn đoán riêng.
-2. Kiểm tra quyền người giao, model của Tester và trạng thái run.
-   Khi đã khắc phục, chọn **Chạy lại Tester** để kiểm tra commit đã lưu.
-   Nếu Tester đã xác nhận lỗi nhưng chưa giao được cho Developer, chọn
-   **Giao sửa theo Tester**. Xác nhận lượt này sẽ dùng thêm token.
+1. Trong **Giao việc**, tìm dòng **Chờ Tester**. Chọn **Tiếp tục bước
+   Tester** hoặc **Xem tình trạng Tester**. Kiểm tra mã commit và
+   bằng chứng. Chủ dự án có thể mở **Chẩn đoán bước Tester**.
+2. Kiểm tra quyền người giao, model của Tester và trạng thái run. Nếu
+   còn tạm dừng, tiếp tục run cũ trước. Sau khi khắc phục, xác nhận
+   **Chạy Tester trên commit đã lưu**. Nếu đã có báo cáo, vào **Xem
+   attempt** để chọn **Chạy lại Tester** hoặc **Giao sửa theo Tester**
+   theo tình trạng. Mỗi lượt mới dùng token.
 3. Nếu task, nhánh đích hoặc lệnh kiểm tra đã đổi, xem lại yêu cầu
-   trước khi chọn **Làm lại từ nhánh gốc**. Nếu run đã kết thúc, tạo
-   run mới cho phần việc còn lại. Với trạng thái `unknown`, đối soát
+   trước khi chọn **Làm lại từ nhánh gốc**. Với task đơn có run cũ
+   đã dừng hẳn, chọn một run khác có Tester bắt buộc (`verified` hoặc
+   `integrated`). Với kế hoạch, tạo run mới cho phần việc còn lại.
+   Với trạng thái `unknown`, đối soát
    tiến trình theo hướng dẫn bên dưới trước khi giao tiếp.
 
 ## Khi lệnh chưa có kết quả rõ ràng

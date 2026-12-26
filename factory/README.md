@@ -167,15 +167,22 @@ hủy lượt đó và giữ kết quả cùng bằng chứng của bản trư�
 
 Khi cấu hình Tester không hợp lệ, Factory chặn giao việc trước khi gọi
 Developer. Nếu quyền hoặc cấu hình thay đổi giữa chừng, Factory giữ commit
-và log kiểm tra. Sau khi khắc phục, mở **Xem attempt** của lượt mới nhất.
-Chọn **Chạy lại Tester** để kiểm tra cùng commit hoặc **Giao sửa theo Tester**
-để chuyển phát hiện cho Developer. Lượt mới dùng token. Nếu nhánh gốc đã
-đổi, chọn **Làm lại từ nhánh gốc** để tạo bản mới.
+và log kiểm tra. Ở **Giao việc**, mở **Tiếp tục bước Tester** hoặc
+**Xem tình trạng Tester** để xem commit và lý do dừng. Mở chi tiết
+chưa dùng token. Sau khi khắc phục, chọn **Chạy Tester trên commit đã lưu**
+để chỉ trả token cho lượt Tester. Nếu đã có kết luận, mở **Xem attempt**
+rồi chọn **Chạy lại Tester** hoặc **Giao sửa theo Tester** theo tình trạng.
+Khi yêu cầu, nhánh đích hoặc bộ lệnh đã đổi, kiểm tra lại trước khi chọn
+**Làm lại từ nhánh gốc**. Nếu run cũ đã dừng hẳn, với task đơn hãy chọn
+run mới có Tester bắt buộc (`verified` hoặc `integrated`).
 
 Nếu vẫn trượt, task chờ trả lời và nhường slot. Mở chuông để đọc lỗi của
 bản cuối và chọn **Trả lời và tiếp tục**. Lựa chọn này cấp một lượt theo
 chỉ dẫn của bạn từ đúng SHA đã ghim, với các giới hạn run và ngân sách
-hiện hành. Nếu bản đó vẫn trượt, mở lịch sử để quyết định cách giao lại.
+hiện hành. Với kiểm tra độc lập, nếu Tester hoặc lệnh nghiệm thu vẫn
+phát hiện lỗi có thể sửa, Factory hỏi lại. Mỗi câu trả lời chỉ cho phép
+một lượt sửa thêm. Khi không dùng Tester, nếu bản theo chỉ dẫn vẫn
+trượt, mở lịch sử để quyết định cách giao lại.
 Khi bản ghim, nền hoặc cấu hình kiểm tra đã đổi, đóng câu hỏi trước khi giao
 lại. Lượt đạt đi tiếp theo quy trình đã chọn. Chủ dự án vẫn duyệt bản cuối.
 
