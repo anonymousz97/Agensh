@@ -103,10 +103,22 @@ def register_history_routes(app, DB, USER, settings):
     router = APIRouter(prefix="/api/projects/{project_id}", tags=["history"])
 
     def page(
-        db, model, project_id, limit, cursor, *, status=None, run_id=None, search=None, with_delivery=False
+        db,
+        model,
+        project_id,
+        limit,
+        cursor,
+        *,
+        status=None,
+        run_id=None,
+        search=None,
+        with_delivery=False,
+        deliverables_only=False,
     ):
         get_project(db, project_id)
         query = select(model).where(model.project_id == project_id)
+        if deliverables_only:
+            query = query.where(or_(Task.plan_step.is_(None), Task.plan_step > 0))
         if status is not None:
             query = query.where(Task.status == status)
         if search:
@@ -124,7 +136,7 @@ def register_history_routes(app, DB, USER, settings):
 
         # Bind the signature to the full scope while allowing a different limit on continuation.
         salt = json.dumps(["factory-history-v1", model.__tablename__, project_id, status, run_id, search])
-        signer = URLSafeSerializer(settings.signing_key, salt=salt)
+        signer = URLSafeSerializer(settings.signing_key, salt=salt + "-work" if deliverables_only else salt)
         if cursor is not None:
             created_at, row_id = _boundary(signer, cursor)
             query = query.where(
@@ -149,6 +161,7 @@ def register_history_routes(app, DB, USER, settings):
         status: str | None = Query(default=None, min_length=1, max_length=20),
         search: str | None = Query(default=None, min_length=1, max_length=200),
         with_delivery: bool = False,
+        deliverables_only: bool = False,
         with_agent: bool = False,
         agent_run_id: str | None = Query(default=None, min_length=1, max_length=32),
         limit: Limit = 50,
@@ -157,14 +170,27 @@ def register_history_routes(app, DB, USER, settings):
         user=USER,
     ):
         result = page(
-            db, Task, project_id, limit, cursor, status=status, search=search, with_delivery=with_delivery
+            db,
+            Task,
+            project_id,
+            limit,
+            cursor,
+            status=status,
+            search=search,
+            with_delivery=with_delivery,
+            deliverables_only=deliverables_only,
         )
         if with_agent:
             run = scoped_run(db, project_id, agent_run_id) if agent_run_id else None
             if not run or run.runtime != "checks":
                 context = routing_context(db, project_id)
                 for item in result["items"]:
-                    if item["status"] in ("backlog", "ready", "failed", "cancelled"):
+                    if not item.get("plan_id") and item["status"] in (
+                        "backlog",
+                        "ready",
+                        "failed",
+                        "cancelled",
+                    ):
                         try:
                             item["assignment"] = preview(
                                 context, item["agent"], run, admin=db.info.get("admin")

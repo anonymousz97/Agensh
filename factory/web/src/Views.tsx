@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { DiffText, gitLink, readPatch } from "./PinnedDiff";
 import { EvidencePanel, useEvidence } from "./EvidencePanel";
 import { TaskLogs } from "./TaskLogs";
+import { PlanList } from "./WorkPlans";
+import { roleNames } from "./agents";
 import { DeliveryPanel } from "./DeliveryPanel";
 import { AttemptNavigation, AttemptSummary } from "./AttemptSummary";
 import type { DispatchCommand } from "./types";
@@ -27,6 +29,7 @@ export type ViewProps = {
   action: (work: () => Promise<unknown>) => void;
   inspect: (item: Attempt | string) => void;
   edit: (item: Task) => void;
+  openPlan: (id: string) => void;
   filter: string;
   filterBy: (value: string) => void;
 };
@@ -67,6 +70,7 @@ export function TasksView({
   action,
   inspect,
   edit,
+  openPlan,
   run,
   filter,
   filterBy,
@@ -93,6 +97,7 @@ export function TasksView({
           </div>
         ))}
       </div>
+      <PlanList rows={data.plans ?? []} open={openPlan} />
       <Panel
         title="Danh sách công việc"
         note={run ? "Mỗi lần giao gắn với một phiên bản công việc" : codex}
@@ -103,11 +108,13 @@ export function TasksView({
             onChange={(e) => filterBy(e.target.value)}
           >
             <option value="all">Tất cả trạng thái</option>
-            {[...groups, "failed", "cancelled", "blocked"].map((s) => (
-              <option key={s} value={s}>
-                {labels[s] ?? s}
-              </option>
-            ))}
+            {[...groups, "question", "failed", "cancelled", "blocked"].map(
+              (s) => (
+                <option key={s} value={s}>
+                  {labels[s] ?? s}
+                </option>
+              ),
+            )}
           </select>
         }
       >
@@ -140,6 +147,7 @@ export function TasksView({
                   };
                   const ready =
                     project.role !== "viewer" &&
+                    !task.plan_id &&
                     attempt?.runtime !== "sync" &&
                     ["backlog", "ready", "failed", "cancelled"].includes(
                       task.status,
@@ -170,6 +178,17 @@ export function TasksView({
                           )}
                         </div>
                         <TaskNote task={task} />
+                        {task.plan_id && (
+                          <button
+                            className="text-button plan-ref"
+                            onClick={() => openPlan(task.plan_id!)}
+                          >
+                            Bước {task.plan_step} ·{" "}
+                            {task.status === "question"
+                              ? "Trả lời agent"
+                              : "Xem kế hoạch"}
+                          </button>
+                        )}
                         {task.dependencies.length > 0 && (
                           <small>
                             {task.dependencies.length} phụ thuộc{" "}
@@ -178,7 +197,13 @@ export function TasksView({
                         )}
                       </td>
                       <td>
-                        {task.assignment && attempt?.runtime !== "sync" ? (
+                        {task.plan_id && !attempt ? (
+                          <small>
+                            {roleNames[task.agent?.role ?? ""] ??
+                              "Theo vai trò"}{" "}
+                            · Theo kế hoạch
+                          </small>
+                        ) : task.assignment && attempt?.runtime !== "sync" ? (
                           <AssignmentInfo value={task.assignment} preview />
                         ) : (
                           attempt && <AssignmentInfo value={attempt} />
@@ -194,6 +219,13 @@ export function TasksView({
                       </td>
                       <td>
                         <div className="row-actions">
+                          {task.plan_id && !attempt && (
+                            <small>
+                              {task.blocked_by?.length
+                                ? "Chờ nghiệm thu bước trước"
+                                : "Chờ tự giao"}
+                            </small>
+                          )}
                           {attempt?.runtime === "sync" &&
                             task.status === "failed" && (
                               <a href="#/git">Đồng bộ lại ở Git tree</a>
@@ -460,13 +492,18 @@ export function AttemptDetail({
                       {
                         version: live.command.retry_version,
                         idempotency_key: retryKey,
+                        ...(live.runtime === "checks" && live.source_sha
+                          ? { use_agent: true }
+                          : {}),
                       },
                     );
                     inspect(next);
                   })
                 }
               >
-                Thử lại trong lượt mới
+                {live.runtime === "checks" && live.source_sha
+                  ? "Giao lại cho agent · Dùng token"
+                  : "Thử lại trong lượt mới"}
               </button>
             )}
             {["queued", "running"].includes(item.status) && (

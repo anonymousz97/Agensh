@@ -10,6 +10,7 @@ from .capacity import fresh, session_observed
 from .domain import Rejected, audit, enqueue
 from .leases import retry_version
 from .models import Attempt, Event, Project, SessionTrace, SessionTurn, present, serialize
+from .runs import scoped_run
 
 
 def report(db, row):
@@ -71,6 +72,7 @@ class Retry(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: int = Field(ge=1)
     idempotency_key: str = Field(min_length=8, max_length=60)
+    use_agent: bool = Field(default=False, strict=True)
 
 
 def register_sessions(app, DB, USER):
@@ -86,9 +88,11 @@ def register_sessions(app, DB, USER):
         )
         if not previous and retry_version(db, row) != payload.version:
             raise Rejected("Retry requires the latest failed or cancelled work on an active run")
-        created = enqueue(
-            db, project_id, row.task_id, payload.version, requested_runtime(row), key, user, row.run_id
-        )
+        rework = row.runtime == "checks" and bool(row.source_sha)
+        if rework != payload.use_agent:
+            raise Rejected("Retrying a failed plan recheck requires an explicit new agent assignment")
+        runtime = scoped_run(db, project_id, row.run_id).runtime if rework else requested_runtime(row)
+        created = enqueue(db, project_id, row.task_id, payload.version, runtime, key, user, row.run_id)
         if not previous:
             audit(
                 db,

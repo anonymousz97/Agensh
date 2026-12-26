@@ -249,7 +249,7 @@ export function RunBar({
   );
 }
 
-function RunForm({
+export function RunForm({
   project,
   maxWorkers,
   close,

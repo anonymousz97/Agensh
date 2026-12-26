@@ -1,0 +1,421 @@
+import { useState } from "react";
+import { Badge, short } from "./components";
+import { roleNames } from "./agents";
+import type { Plan, PlanItem, Step, PlanAction } from "./plans";
+import type { Project } from "./types";
+
+type Props = {
+  plan: Plan;
+  project: Project;
+  act: PlanAction;
+  busy: boolean;
+  inspect: (id: string) => void;
+};
+
+function Conversation({
+  item,
+  edit,
+  busy,
+  act,
+}: {
+  item: PlanItem;
+  edit: boolean;
+  busy: boolean;
+  act: PlanAction;
+}) {
+  const [answer, write] = useState("");
+  const history = item.dialogue.filter((m) => m.answer);
+  const question = item.status === "question" ? item.dialogue.at(-1) : null;
+  return (
+    <>
+      {!!history.length && (
+        <details className="plan-conversation">
+          <summary>Trao đổi trước đó ({history.length})</summary>
+          {history.map((message) => (
+            <div key={message.attempt_id}>
+              <p>{message.question}</p>
+              <p>
+                <b>{message.answered_by}</b> · {message.answer}
+              </p>
+            </div>
+          ))}
+        </details>
+      )}
+      {question && edit && (
+        <form
+          className="form plan-question"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (answer.trim())
+              void act("answers", {
+                attempt_id: question.attempt_id,
+                answer: answer.trim(),
+              });
+          }}
+        >
+          <h4>
+            {item.position
+              ? "Bước " + item.position + " · " + item.title
+              : "Planner hỏi bạn"}
+          </h4>
+          <p>{question.question}</p>
+          <label>
+            Câu trả lời
+            <textarea
+              rows={3}
+              maxLength={3000}
+              required
+              value={answer}
+              onChange={(e) => write(e.target.value)}
+            />
+          </label>
+          <small>
+            Factory sẽ mở lượt mới trên cùng run, kèm các câu trả lời đã lưu.
+            Thay đổi dở dang trong bản sao cũ không được chuyển sang.
+          </small>
+          <button className="primary" disabled={busy || !answer.trim()}>
+            Trả lời và tiếp tục
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
+
+function WorkStep({ step, n }: { step: Step; n: number }) {
+  return (
+    <>
+      <h4>
+        {n}. {step.title}
+      </h4>
+      <small>
+        {step.role ? roleNames[step.role] : "Theo vai trò"} ·{" "}
+        {step.depends_on.length
+          ? "Sau bước " + step.depends_on.join(", ")
+          : "Có thể chạy độc lập"}
+      </small>
+      <p>{step.description}</p>
+      <p>
+        <b>Nghiệm thu</b> · {step.criteria}
+      </p>
+    </>
+  );
+}
+
+function Editor({ plan, busy, act }: Props) {
+  const [editing, edit] = useState(false);
+  const [confirm, ask] = useState(false);
+  const [steps, set] = useState(plan.steps);
+  const [summary, setSummary] = useState(plan.summary ?? "");
+  function update(i: number, change: Partial<Step>) {
+    set(steps.map((s, j) => (i === j ? { ...s, ...change } : s)));
+  }
+  function remove(n: number) {
+    const prior = steps[n - 1].depends_on;
+    set(
+      steps
+        .filter((_, i) => i !== n - 1)
+        .map((step) => ({
+          ...step,
+          depends_on: [
+            ...new Set(
+              step.depends_on
+                .flatMap((p) => (p === n ? prior : [p]))
+                .map((p) => (p > n ? p - 1 : p)),
+            ),
+          ].sort((a, b) => a - b),
+        })),
+    );
+  }
+  const invalid =
+    steps.some(
+      (s) => !(s.title.trim() && s.description.trim() && s.criteria.trim()),
+    ) || !summary.trim();
+  const duplicate =
+    new Set(steps.map((s) => s.title.trim().toLowerCase().replace(/\s+/g, " ")))
+      .size !== steps.length;
+  return (
+    <form
+      className="plan-review form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!invalid && !duplicate && !confirm)
+          void act("approve", {
+            summary,
+            steps,
+            proposal_id: plan.proposal_id,
+          });
+      }}
+    >
+      <div className="plan-actions">
+        <h3>Đề xuất · {steps.length} công việc</h3>
+        <button type="button" onClick={() => edit(!editing)}>
+          {editing ? "Xem trước" : "Chỉnh sửa"}
+        </button>
+      </div>
+      {editing ? (
+        <label>
+          Nhận xét về repo
+          <textarea
+            value={summary}
+            maxLength={2000}
+            required
+            rows={3}
+            onChange={(e) => setSummary(e.target.value)}
+          />
+        </label>
+      ) : (
+        <p>{summary}</p>
+      )}
+      <ol className="plan-steps">
+        {steps.map((step, i) => (
+          <li key={i}>
+            {editing ? (
+              <fieldset disabled={busy} className="plan-editor">
+                <legend>Bước {i + 1}</legend>
+                <div className="plan-line">
+                  <label>
+                    Tên công việc
+                    <input
+                      required
+                      value={step.title}
+                      maxLength={180}
+                      onChange={(e) => update(i, { title: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Vai trò
+                    <select
+                      value={step.role ?? ""}
+                      onChange={(e) =>
+                        update(i, { role: e.target.value || null })
+                      }
+                    >
+                      <option value="">Theo quy tắc</option>
+                      {Object.entries(roleNames)
+                        .filter(
+                          ([key]) => key !== "default" && key !== "planner",
+                        )
+                        .map(([key, value]) => (
+                          <option key={key} value={key}>
+                            {value}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </div>
+                <label>
+                  Phạm vi
+                  <textarea
+                    rows={3}
+                    value={step.description}
+                    required
+                    maxLength={2000}
+                    onChange={(e) => update(i, { description: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Tiêu chí nghiệm thu
+                  <textarea
+                    rows={2}
+                    value={step.criteria}
+                    required
+                    maxLength={1500}
+                    onChange={(e) => update(i, { criteria: e.target.value })}
+                  />
+                </label>
+                {i > 0 && (
+                  <fieldset className="plan-deps">
+                    <legend>Chờ nghiệm thu các bước</legend>
+                    {steps.slice(0, i).map((prev, j) => (
+                      <label className="form-check" key={j}>
+                        <input
+                          type="checkbox"
+                          checked={step.depends_on.includes(j + 1)}
+                          onChange={(e) =>
+                            update(i, {
+                              depends_on: e.target.checked
+                                ? [...step.depends_on, j + 1].sort(
+                                    (a, b) => a - b,
+                                  )
+                                : step.depends_on.filter((p) => p !== j + 1),
+                            })
+                          }
+                        />
+                        {j + 1}. {prev.title}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={steps.length <= 1}
+                  onClick={() => remove(i + 1)}
+                >
+                  Bỏ bước {i + 1}
+                </button>
+              </fieldset>
+            ) : (
+              <WorkStep n={i + 1} step={step} />
+            )}
+          </li>
+        ))}
+      </ol>
+      {editing && steps.length < 20 && (
+        <button
+          type="button"
+          onClick={() =>
+            set([
+              ...steps,
+              {
+                title: "",
+                description: "",
+                criteria: "",
+                role: null,
+                depends_on: [],
+              },
+            ])
+          }
+        >
+          Thêm bước
+        </button>
+      )}
+      {duplicate && (
+        <p className="error" role="alert">
+          Mỗi bước cần tên riêng.
+        </p>
+      )}
+      <small>
+        {steps.filter((s) => !s.depends_on.length).length} việc có thể vào hàng
+        đợi ngay. Factory tự giao phần còn lại sau khi các bước phụ thuộc được
+        nghiệm thu. Mỗi lượt agent sẽ sử dụng token.
+      </small>
+      {confirm ? (
+        <div className="plan-actions">
+          <span>Bỏ đề xuất này?</span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void act("discard", { proposal_id: plan.proposal_id })
+            }
+          >
+            Xác nhận bỏ
+          </button>
+          <button type="button" onClick={() => ask(false)}>
+            Quay lại
+          </button>
+        </div>
+      ) : (
+        <div className="plan-actions">
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || invalid || duplicate}
+          >
+            Duyệt và tự giao {steps.length} việc
+          </button>
+          <button type="button" disabled={busy} onClick={() => ask(true)}>
+            Bỏ đề xuất
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+export function PlanReview(props: Props) {
+  const { plan, project, busy, act, inspect } = props;
+  const edit = project.role !== "viewer";
+  const items = plan.items.slice(1);
+  return (
+    <>
+      {plan.items
+        .filter((i) => i.dialogue.length)
+        .sort(
+          (a, b) =>
+            Number(b.status === "question") - Number(a.status === "question"),
+        )
+        .map((i) => (
+          <Conversation
+            key={i.attempt_id}
+            item={i}
+            edit={edit}
+            busy={busy}
+            act={act}
+          />
+        ))}
+      {plan.state === "review" &&
+        (edit ? (
+          <Editor {...props} />
+        ) : (
+          <p>Chờ người điều phối duyệt kế hoạch.</p>
+        ))}
+      {plan.state === "discarded" && (
+        <p>Đề xuất đã bị bỏ qua. Chưa có task con nào được tạo.</p>
+      )}
+      {plan.approved_by && (
+        <>
+          <h3>
+            Đã nghiệm thu {items.filter((t) => t.status === "done").length}/
+            {items.length} công việc
+          </h3>
+          <small>
+            Người duyệt · {plan.approved_by}
+            {plan.dispatch_by !== plan.approved_by
+              ? " · Người tiếp quản " + plan.dispatch_by
+              : ""}
+          </small>
+          <ol className="plan-steps">
+            {items.map((item, i) => {
+              const stale =
+                plan.mirror_sha &&
+                item.status === "review" &&
+                item.head_sha &&
+                item.base_sha !== plan.mirror_sha &&
+                item.head_sha !== plan.mirror_sha;
+              return (
+                <li key={item.id}>
+                  <div className="plan-actions">
+                    <Badge status={item.status} />
+                    {item.attempt_id && (
+                      <button
+                        className="text-button"
+                        onClick={() => inspect(item.attempt_id!)}
+                      >
+                        Xem lượt {short(item.attempt_id)}
+                      </button>
+                    )}
+                  </div>
+                  <WorkStep n={item.position} step={plan.steps[i]} />
+                  {stale && (
+                    <div className="plan-actions">
+                      <small>
+                        Nhánh nền đã đổi. Ghép vào bản sao tại{" "}
+                        {short(plan.mirror_sha ?? null)} và chạy lại kiểm thử.
+                        Không dùng thêm model. Bạn sẽ duyệt commit mới.
+                      </small>
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          void act("recheck", {
+                            attempt_id: item.attempt_id,
+                            head_sha: item.head_sha,
+                            base_sha: plan.mirror_sha,
+                          })
+                        }
+                      >
+                        Kiểm tra lại trên nền mới
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+    </>
+  );
+}

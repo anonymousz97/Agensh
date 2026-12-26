@@ -3,6 +3,7 @@ import { api } from "./api";
 import { date, Icon } from "./components";
 import { TaskForm } from "./forms";
 import { RunBar } from "./RunBar";
+import { PlanDialog } from "./WorkPlans";
 import { ConflictsView, GitView } from "./GitViews";
 import { SessionsView } from "./SessionsView";
 import { useSessionHistory } from "./useSessionHistory";
@@ -22,11 +23,15 @@ function Content({
   tab,
   system,
   run,
+  runs,
+  refreshRuns,
 }: {
   project: Project;
   tab: string;
   system: System | null;
   run: RunRecord | null;
+  runs: RunRecord[];
+  refreshRuns: () => Promise<void>;
 }) {
   const {
     data,
@@ -43,6 +48,7 @@ function Content({
   const [issue, setError] = useState("");
   const error = issue || readError;
   const [busy, setBusy] = useState(false);
+  const [plan, setPlan] = useState<string | null>(null);
   const [form, setForm] = useState<Task | true | null>(null);
   const [detail, setDetail] = useState<{
     id: string;
@@ -54,6 +60,7 @@ function Content({
   useEffect(() => {
     setError("");
     setForm(null);
+    setPlan(null);
     setDetail(null);
   }, [tab]);
   // The keyed dialog owns its reads. Opening it must not start a workspace
@@ -86,6 +93,7 @@ function Content({
     action,
     inspect,
     edit: setForm,
+    openPlan: setPlan,
     filter,
     filterBy,
   };
@@ -119,9 +127,12 @@ function Content({
             <Icon name="refresh" />
           </button>
           {tab === "tasks" && project.role !== "viewer" && (
-            <button className="primary" onClick={() => setForm(true)}>
-              <Icon name="plus" /> Tạo công việc
-            </button>
+            <>
+              <button onClick={() => setPlan("new")}>Giao việc lớn</button>
+              <button className="primary" onClick={() => setForm(true)}>
+                <Icon name="plus" /> Tạo công việc
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -184,6 +195,25 @@ function Content({
             </button>
           </div>
         )}
+      {tab === "tasks" && plan && (
+        <PlanDialog
+          key={plan}
+          id={plan}
+          project={project}
+          selected={run}
+          runs={runs}
+          maxWorkers={system?.max_workers ?? 1}
+          refreshRuns={refreshRuns}
+          open={setPlan}
+          close={() => setPlan(null)}
+          observed={refreshed ?? 0}
+          refresh={refresh}
+          inspect={(id) => {
+            setPlan(null);
+            inspect(id);
+          }}
+        />
+      )}
       {form && (
         <TaskForm
           run={run}
@@ -255,7 +285,13 @@ export function Workspace(props: {
       {selected && !run ? (
         <p role="status">Đang tải run đã chọn…</p>
       ) : (
-        <Content key={run?.id ?? "all"} {...props} run={run} />
+        <Content
+          key={run?.id ?? "all"}
+          {...props}
+          run={run}
+          runs={runs}
+          refreshRuns={refresh}
+        />
       )}
     </div>
   );

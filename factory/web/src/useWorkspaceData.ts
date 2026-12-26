@@ -44,13 +44,16 @@ async function load(
   switch (tab) {
     case "tasks": {
       params.set("with_delivery", "true");
+      params.set("deliverables_only", "true");
       params.set("with_agent", "true");
       if (run) params.set("agent_run_id", run);
       if (filter !== "all") params.set("status", filter);
-      const [page, progress] = await Promise.all([
+      const [page, progress, plans] = await Promise.all([
         api<Page<Task>>(root + "tasks/page?" + params),
         api<Progress>(root + "progress"),
+        api<NonNullable<Data["plans"]>>(root + "plans" + scoped),
       ]);
+      data.plans = plans;
       data.tasks = page.items;
       data.progress = progress;
       next = page.next_cursor;

@@ -78,7 +78,16 @@ def test_recheck_only_on_stale_review_no_automatic_merge(
     if conflict:
         assert row["status"] == "failed" and not row["checks"]
         assert client.get(root + "/conflicts").json()
-        assert not client.get(root + "/attempts/" + row["id"]).json().get("retry_version")
+        attempt = root + "/attempts/" + row["id"]
+        version = client.get(attempt).json()["command"]["retry_version"]
+        assert version
+        payload = {"version": version, "idempotency_key": "replace-conflict"}
+        assert client.post(attempt + "/retry", json=payload).status_code == 409
+        result = (
+            client.post(attempt + "/retry", json={**payload, "use_agent": True}).raise_for_status().json()
+        )
+        assert result["runtime"] == "codex" and result["run_id"] == row["run_id"]
+        assert result["task_id"] == row["task_id"] and not result["source_sha"]
         return
     assert row["status"] == "review", row["error"]
     assert row["head_sha"] not in (row["base_sha"], row["source_sha"])

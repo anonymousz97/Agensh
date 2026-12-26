@@ -16,6 +16,11 @@ export const short = (value: string | null) =>
   value ? value.slice(0, 8) : "—";
 export const labels: Record<string, string> = {
   backlog: "Backlog",
+  question: "Chờ trả lời",
+  planned: "Đã lập kế hoạch",
+  planning: "Đang phân tích",
+  completed: "Đã hoàn tất",
+  discarded: "Đã bỏ qua",
   assigned: "Đã giao",
   running: "Đang chạy",
   review: "Chờ nghiệm thu",

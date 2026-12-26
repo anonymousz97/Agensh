@@ -1,0 +1,151 @@
+.plan-list {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.plan-list header,
+.plan-actions,
+button.plan-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.plan-list header {
+  justify-content: space-between;
+  padding: 10px 16px;
+}
+.plan-list h2 {
+  font-size: 14px;
+  margin: 0;
+}
+button.plan-link {
+  text-align: left;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  box-shadow: none;
+  padding: 10px 16px;
+  white-space: normal;
+  justify-content: space-between;
+}
+button.plan-link:hover {
+  background: var(--hover);
+}
+button.plan-link:focus-visible {
+  outline-offset: -3px;
+}
+.plan-link > span {
+  flex: 1 1 200px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--accent);
+  font-weight: 600;
+}
+.plan-link strong,
+button.plan-ref {
+  font-size: 12px;
+}
+button.plan-ref {
+  display: block;
+  margin-top: 4px;
+}
+.badge.question {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.plan-body,
+.plan-review,
+.plan-steps li,
+.plan-editor,
+.plan-deps,
+.plan-context,
+.plan-conversation > div {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.plan-body {
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.plan-actions {
+  justify-content: space-between;
+}
+.plan-body :is(h3, h4, p, ol, fieldset) {
+  margin: 0;
+}
+.plan-body :is(h3, p) {
+  white-space: pre-wrap;
+}
+.plan-body p {
+  font-size: 13px;
+}
+.plan-body :is(ol, fieldset) {
+  padding: 0;
+  border: 0;
+}
+.plan-steps {
+  list-style: none;
+}
+.plan-steps li {
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+  gap: 6px;
+}
+.plan-steps li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.plan-steps h4,
+.plan-question h4 {
+  font-size: 14px;
+}
+.plan-editor legend,
+.plan-deps legend {
+  font-weight: 600;
+  padding: 0 0 6px;
+}
+.plan-editor button {
+  justify-self: start;
+}
+.plan-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 30%);
+  gap: 10px;
+}
+.plan-question {
+  background: var(--inset);
+  border-radius: 10px;
+  padding: 14px;
+}
+.plan-conversation summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.plan-conversation > div {
+  border-left: 2px solid var(--line);
+  margin-top: 10px;
+  padding-left: 12px;
+}
+.plan-conversation > div p:first-child {
+  color: var(--muted);
+}
+@media (max-width: 620px) {
+  .plan-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plan-link > span {
+    flex-basis: 100%;
+  }
+  .workspace-toolbar > div {
+    max-width: 100%;
+  }
+}

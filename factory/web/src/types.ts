@@ -17,6 +17,8 @@ export type Project = {
   check_count: number;
 };
 export type Task = {
+  plan_id?: string | null;
+  plan_step?: number | null;
   agent?: TaskAgent | null;
   assignment?: Assignment;
   id: string;
@@ -436,6 +438,7 @@ export type Progress = {
   accepted: number;
 };
 export type Data = {
+  plans?: import("./plans").PlanRow[];
   agents?: AgentSettings;
   tasks: Task[];
   attempts: Attempt[];
