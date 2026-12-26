@@ -149,9 +149,8 @@ def failed(runner, db, row, task, reason):
     row.flow = {**row.flow, "verdict": "fail", "feedback": reason}
     row.error = "Independent verification found an issue"
     if row.flow["round"] >= repairs.LIMIT:
-        question = (
-            "Tester vẫn phát hiện lỗi sau hai lượt tự sửa. Bạn muốn agent xử lý thế nào?\n" + reason[:1300]
-        )
+        last = "lượt sửa theo chỉ dẫn" if row.flow.get("continued") else "hai lượt tự sửa"
+        question = f"Tester vẫn phát hiện lỗi sau {last}. Bạn muốn agent xử lý thế nào?\n" + reason[:1300]
         runner.finish(db, row, questions.store(db, task, row, question))
         return
     runner.finish(db, row, "failed")

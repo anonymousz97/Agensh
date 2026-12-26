@@ -148,8 +148,14 @@ def after_checks(runner, db, row, project, run, *, repairable):
     task = db.get(Task, row.task_id)
     previous = row.repair or row.flow or {}
     round_number = previous.get("round", 0)
-    repairable = repairable and not previous.get("continued")
-    if not repairable:
+    continued = previous.get("continued", False)
+    # A guided attempt never earns more automatic repairs. Independent review
+    # can ask for a further explicit decision, as it does on a Tester verdict.
+    if (
+        not repairable
+        or round_number > LIMIT
+        or (continued and (not row.independent_qa or round_number != LIMIT))
+    ):
         runner.finish(db, row, "failed")
         return
     try:
@@ -161,9 +167,14 @@ def after_checks(runner, db, row, project, run, *, repairable):
         audit(db, project.id, "repair.skipped", "runner", {"reason": str(error)}, row.id)
         return
     if round_number == LIMIT:
+        message = (
+            "Bản mới vẫn trượt kiểm tra sau lượt sửa theo chỉ dẫn. Bạn muốn agent xử lý thế nào?"
+            if continued
+            else QUESTION
+        )
         task.plan_dialogue = [
             *(task.plan_dialogue or []),
-            dict(attempt_id=row.id, kind="repair", question=QUESTION, asked_at=time.time()),
+            dict(attempt_id=row.id, kind="repair", question=message, asked_at=time.time()),
         ]
         runner.finish(db, row, "question")
         audit(
@@ -192,17 +203,19 @@ def after_checks(runner, db, row, project, run, *, repairable):
         audit(db, project.id, "repair.skipped", "runner", {"reason": str(error)}, row.id)
 
 
+def is_check_question(task, row):
+    # The previous fix may have started from a Tester report (flow) or
+    # a failing command (repair). The latest question determines routing.
+    message = (task.plan_dialogue or [{}])[-1]
+    return message.get("kind") == "repair" and message.get("attempt_id") == row.id
+
+
 def record(task, row):
-    history = task.plan_dialogue or []
-    pending = history[-1] if history else {}
-    if (
-        pending.get("kind") != "repair"
-        or pending.get("attempt_id") != row.id
-        or row.status != "question"
-        or (row.repair or {}).get("round") != LIMIT
-    ):
+    flow = row.flow or {}
+    source = row.repair or (flow if flow.get("kind") == "qa_fix" else {})
+    if row.status != "question" or source.get("round") != LIMIT or not is_check_question(task, row):
         raise Rejected("Refresh the latest repair question")
-    return pending
+    return task.plan_dialogue[-1]
 
 
 def pending(task, row):

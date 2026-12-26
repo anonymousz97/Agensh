@@ -771,3 +771,29 @@ def test_tester_instructions_follow_available_tools_and_explain_format_retry(cli
         assert "previous verification" in limited and '"evidence"' in limited
         assert tester.flow["head_sha"] in limited
         db.rollback()
+
+
+def test_manual_qa_followup_never_restarts_the_two_automatic_repairs(client, project, worker):
+    start(client, project)
+    for i in range(3):
+        with worker.sessions.begin() as db:
+            implement(db, worker, text=f"attempt-{i}")
+            review = verify(db, worker, FAIL)
+            assert review.status == ("failed" if i < 2 else "question")
+    url = project_path(project) + "/attempts/"
+    question = url + review.id + "/question"
+    assert "sau hai lượt tự sửa" in client.get(question).raise_for_status().json()["question"]
+    decision = dict(attempt_id=review.id, answer="Check the specific weekend requirement once more")
+    client.post(question, json=decision).raise_for_status()
+    with worker.sessions.begin() as db:
+        dev = implement(db, worker, "operator requested")
+        assert dev.flow["continued"] and dev.flow["round"] == 2
+        report = verify(db, worker, FAIL)
+        assert report.status == "question" and report.flow["continued"]
+        assert not db.scalar(select(Attempt.id).where(Attempt.status == "queued"))
+        assert len(list(db.scalars(select(Attempt)))) == 8
+    next_question = client.get(url + report.id + "/question").raise_for_status().json()
+    assert "lượt sửa theo chỉ dẫn" in next_question["question"]
+    assert client.post(question, json=decision).status_code == 409
+    with worker.sessions.begin() as db:
+        assert not db.scalar(select(Attempt.id).where(Attempt.status == "queued"))

@@ -374,7 +374,7 @@ def create_app(settings: Settings | None = None):
     @app.get("/api/projects/{project_id}/attempts/{attempt_id}")
     def attempt_detail(project_id: str, attempt_id: str, db=DB, user=USER):
         from .leases import command_status
-        from .repairs import FINISHED_VERSION_DELTA
+        from .repairs import FINISHED_VERSION_DELTA, is_check_question
 
         result = db.execute(
             select(
@@ -396,6 +396,12 @@ def create_app(settings: Settings | None = None):
         if result is None or result[0].project_id != project_id:
             raise Rejected("Attempt not found in project")
         row, task_title, task_status, accepted_id, run_name, plan_id, version, workflow = result
+        waiting = (
+            row.status == task_status == "question"
+            and row.request_version is not None
+            and version == row.request_version + FINISHED_VERSION_DELTA
+        )
+        repair_waiting = waiting and is_check_question(get_task(db, project_id, row.task_id), row)
         return {
             **present(db, row),
             "task_title": task_title,
@@ -404,18 +410,8 @@ def create_app(settings: Settings | None = None):
             "can_revise": continuations.can_revise(row),
             **verification.retry_options(row, version),
             "integrated_review": bool(plan_id and workflow == "integrated" and row.status == "review"),
-            "question_waiting": bool(
-                not plan_id
-                and not (row.head_sha and row.repair)
-                and row.status == task_status == "question"
-                and version == (row.request_version or 0) + FINISHED_VERSION_DELTA
-            ),
-            "repair_waiting": bool(
-                row.repair
-                and row.head_sha
-                and row.status == task_status == "question"
-                and version == (row.request_version or 0) + FINISHED_VERSION_DELTA
-            ),
+            "question_waiting": waiting and not plan_id and not repair_waiting,
+            "repair_waiting": repair_waiting,
             "task_accepted": row.status == "accepted" and task_status == "done" and accepted_id == row.id,
             "command": command_status(db, row),
             "delivery": approval.view(db, row, user),
@@ -435,14 +431,14 @@ def create_app(settings: Settings | None = None):
             raise Rejected("Attempt not found in project")
         if row.cancel_requested or row.status == "cancelled":
             return {"status": "cancelled" if row.status == "cancelled" else "requested"}
-        if row.status == "question" and not (row.head_sha and row.repair):
+        if row.status == "question":
             from . import questions
 
-            questions.close(db, row, get_task(db, project_id, row.task_id), user)
-            return {"status": "cancelled"}
-        if row.status == "question" and row.head_sha and row.repair:
             task = get_task(db, project_id, row.task_id)
-            repairs.retire(db, task, row, user, "operator")
+            if repairs.is_check_question(task, row):
+                repairs.retire(db, task, row, user, "operator")
+            else:
+                questions.close(db, row, task, user)
             return {"status": "cancelled"}
         if row.status not in ("queued", "running"):
             raise Rejected("Only queued/running attempts can be cancelled; unknown attempts require recovery")
