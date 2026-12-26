@@ -82,6 +82,15 @@ thoại kiểm thử. Khôi phục giữ lịch sử và đóng câu hỏi sửa
 sửa đã xếp hàng dùng quy trình đối soát lượt đang mở. Sau đối soát, hãy
 chủ động giao lại trên môi trường mới.
 
+Từ schema `0026`, archive giữ cả lệnh chuẩn bị, quy trình của run và
+liên kết với commit được Tester kiểm tra. Lúc khôi phục, Factory giữ
+các commit đã ghép tạm trong Git và đánh dấu các lượt đó cùng lượt đang
+chờ thực thi là `unknown`. Sau khi đối soát, các lượt ghép tạm chuyển
+sang `failed`, các lượt còn trong hàng đợi chuyển sang `cancelled`.
+Factory vẫn tạm dừng. Nhánh đích giữ nguyên. Cần xem lại các bằng chứng
+và tạo run mới nếu muốn tiếp tục. Không thể hạ schema khi việc đó làm
+mất cấu hình hoặc lịch sử mới.
+
 ## Kiểm chứng
 
 `factory/tests/test_backup.py`, `test_maintenance.py`, `test_restore.py` và

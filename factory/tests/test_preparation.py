@@ -134,3 +134,41 @@ def test_per_project_measured_timings_and_no_setup_commands_to_nonowners(client,
     assert "setup" not in peer.get(path + "/runs/" + run["id"]).json()
     with client.app.state.sessions.begin() as db:
         assert db.get(Run, run["id"]).setup == PREP
+
+
+@pytest.mark.parametrize("policy", ["manual", "integrated", "setup"])
+def test_schema_upgrade_keeps_legacy_runs_and_prevents_loss_of_new_policies(
+    client, project, settings, worker, policy
+):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+
+    from agensh_factory.db import migrate
+    from agensh_factory.models import Project
+
+    # The migration must work for a database full of legacy runs, and refuse
+    # to drop the first column if a newer run or project relies on it.
+    run = open_run(client, project, workflow="integrated" if policy == "integrated" else "manual")
+    if policy == "setup":
+        set_policy(client, project)
+    config = Config()
+    config.set_main_option(
+        "script_location", str(settings.agensh_root / "factory/src/agensh_factory/migrations")
+    )
+    config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+    if policy == "manual":
+        command.downgrade(config, "0025")
+        with worker.engine.connect() as connection:
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0025"
+        migrate(settings.database_url)
+        migrate(settings.database_url)
+    else:
+        with pytest.raises(RuntimeError, match="Cannot discard existing workflow history"):
+            command.downgrade(config, "0025")
+    with worker.sessions.begin() as db:
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0026"
+        restored = db.get(Run, run["id"])
+        assert restored.workflow == run["workflow"] and restored.setup is None
+        assert restored.checks == run["checks"] and restored.runtime == run["runtime"]
+        assert db.get(Project, project["id"]).setup == (PREP if policy == "setup" else None)

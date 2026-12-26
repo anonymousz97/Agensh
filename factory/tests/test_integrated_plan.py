@@ -152,3 +152,56 @@ def test_stage_retry_idempotent(client, project, worker):
     child = client.post(uri + "/retry", json=request).raise_for_status().json()
     assert child["flow"]["kind"] == "stage"
     assert client.post(uri + "/retry", json=request).raise_for_status().json()["id"] == child["id"]
+
+
+def test_restore_holds_staged_tip_and_successor_without_publishing(client, project, worker, tmp_path):
+    from dataclasses import replace
+
+    from agensh_factory.backup import backup
+    from agensh_factory.backup import verify as verify_archive
+    from agensh_factory.db import connect, migrate
+    from agensh_factory.models import Control
+    from agensh_factory.restore import restore
+    from agensh_factory.restore_state import release
+
+    run, _ = integrated(client, project, worker)
+    first, head = step(worker, 1)
+    with worker.sessions() as db:
+        base = db.get(Attempt, first).base_sha
+        successor = db.scalar(select(Attempt.id).where(Attempt.status == "queued"))
+        assert successor and db.get(Attempt, successor).flow["head_sha"] == head
+    archive = tmp_path / "plan-backup"
+    backup(worker.settings, worker.sessions, archive)
+    manifest = verify_archive(archive)
+    dest = tmp_path / "restored-plan"
+    dest.mkdir()
+    target = replace(worker.settings, data=dest, database_url=f"sqlite:///{dest}/factory.db")
+    migrate(target.database_url)
+    engine, sessions = connect(target.database_url)
+    try:
+        restore(target, sessions, archive)
+        with sessions.begin() as db:
+            assert db.get(Control, 1).paused and db.get(Control, 1).restore_id == manifest["id"]
+            assert db.get(Run, run["id"]).state == "stopped"
+            mirror = mirror_path(target, db.get(Project, project["id"]))
+            saved = db.get(Attempt, first)
+            assert saved.head_sha == head == resolve(mirror, saved.branch)
+            assert resolve(mirror, "main") == base
+            for key in (first, successor):
+                row = db.get(Attempt, key)
+                assert row.status == "unknown" and row.slot is None
+                task = db.get(Task, row.task_id)
+                assert task.status == "blocked"
+                assert not task.staged_attempt_id and not task.accepted_attempt_id
+            assert release(db, target, manifest["id"], "Reviewed old instance", True, True) == 2
+        with sessions.begin() as db:
+            advance(db, target)
+            assert db.get(Control, 1).paused and db.get(Control, 1).restore_id is None
+            assert db.get(Attempt, first).status == "failed"
+            assert db.get(Attempt, successor).status == "cancelled"
+            assert not db.scalar(
+                select(Attempt.id).where(Attempt.status.in_(("queued", "running", "accepted")))
+            )
+            assert resolve(mirror, "main") == base
+    finally:
+        engine.dispose()
