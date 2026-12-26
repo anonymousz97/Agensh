@@ -27,6 +27,7 @@ package-check:
 # Requires a disposable factory_test database, local images and Chromium.
 acceptance: export FACTORY_TEST_GITEA = 1
 acceptance: export FACTORY_LIVE_CODEX = 0
+acceptance: export FACTORY_LIVE_GITEA_REPAIR = 0
 acceptance: export FACTORY_LIVE_ANTIGRAVITY = 0
 acceptance: export FACTORY_TEST_AGY = 0
 acceptance: export FACTORY_TEST_DEPLOY = 0

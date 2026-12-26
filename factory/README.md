@@ -361,6 +361,38 @@ Giữ test discovery trong `factory/tests`. Các clone dưới `out/` có thể
 chứa test riêng của dự án. Xem [smoke Codex](../docs/factory-smoke.md)
 và [kết quả hiệu năng](../docs/factory-performance.md).
 
+### Smoke tự sửa trên Gitea
+
+[Bài thử tự sửa](tests/test_gitea_repairs.py) tạo repo nguồn, SQLite và Gitea
+riêng cho mỗi ca. Dùng Docker cục bộ qua Unix socket và hai image đã nạp ở
+trên. Worker chạy CI offline và teardown xóa container, network, volume và
+thư mục thử. Hai ca agent tất định nằm trong `acceptance` và dùng 0 token
+nhà cung cấp. Có thể chạy riêng từ thư mục gốc:
+
+```bash
+env -u FACTORY_TEST_MYSQL_URL FACTORY_TEST_GITEA=1 FACTORY_LIVE_GITEA_REPAIR=0 \
+  uv run --project factory --locked pytest factory/tests/test_gitea_repairs.py -qs
+```
+
+Mỗi ca bắt đầu với hai lần CI trượt ở head và CI đạt ở base. Ca thứ nhất đạt
+ở lượt tự sửa thứ hai và cần owner thứ hai duyệt đúng SHA. Ca còn lại đưa ra
+câu hỏi sau hai lần sửa, giữ nguyên nhánh đích và không giao lượt tự sửa thứ ba.
+Đối chiếu SHA cha, nhật ký CI, trạng thái PR và nhánh `main` trên cả Gitea lẫn
+mirror. Test thường chỉ kiểm tra dữ liệu và lệnh fixture khi tắt Docker.
+
+Để chạy riêng ca trả phí, cần Codex CLI đã đăng nhập và có quyền dùng
+`gpt-6.2-sol` với sandbox `workspace-write`. Ca này chạy ba lượt dự kiến,
+với ngưỡng mềm 360.000 token và giới hạn 120 giây mỗi lượt Codex:
+
+```bash
+env -u FACTORY_TEST_MYSQL_URL FACTORY_TEST_GITEA=1 FACTORY_LIVE_GITEA_REPAIR=1 \
+  uv run --project factory --locked pytest factory/tests/test_gitea_repairs.py -qs -k gpt-6.2-sol
+```
+
+Bản ghi JSON khi chạy có SHA, PR, token input/output/cache và chi phí ước
+tính nếu Factory có đơn giá khớp. Cache đã nằm trong input. SQLite mới
+thường chưa có đơn giá nên chi phí tiền có thể chưa xác định.
+
 ## Factory tự phát triển chính nó
 
 Factory đã giao Codex thực hiện F37, F17 và F42b trên clone Agensh.
