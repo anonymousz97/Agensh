@@ -88,12 +88,12 @@ test("a blocked Tester handoff keeps the checked commit and resumes only Tester"
   });
   expect(fixture.ok()).toBeTruthy();
   const { project, attempt, head } = await fixture.json();
+  const membership = `/api/projects/${project}/members/member`;
   const grant = (role: string) =>
-    page.request.put(`/api/projects/${project}/members/member`, {
+    page.request.put(membership, {
       headers,
       data: { role },
     });
-  expect((await grant("viewer")).ok()).toBeTruthy();
 
   await page.goto("/#/tasks");
   await page
@@ -176,6 +176,7 @@ test("a blocked Tester handoff keeps the checked commit and resumes only Tester"
     baseURL: new URL(page.url()).origin,
   });
   try {
+    expect((await grant("viewer")).ok()).toBeTruthy();
     const member = await other.newPage();
     const login = await member.request.post("/api/login", {
       headers,
@@ -246,6 +247,9 @@ test("a blocked Tester handoff keeps the checked commit and resumes only Tester"
     await expect(memberDialog).not.toContainText("Phiên bản công việc đã đổi");
   } finally {
     await other.close();
+    expect(
+      (await page.request.delete(membership, { headers })).ok(),
+    ).toBeTruthy();
   }
 });
 
