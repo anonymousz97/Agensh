@@ -9,7 +9,7 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
 
 | Đối tượng | Nơi xác nhận | Khi thiếu bằng chứng |
 | --- | --- | --- |
-| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0024 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0025 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
 | Cấu hình agent | Phiên bản chung, phiên bản dự án và bản chụp tại lúc dispatch | Giữ mặc định runtime nếu không có lựa chọn. Không dùng cấu hình để suy ra usage |
 | Git và nhánh tích hợp | Bare mirror riêng theo project | Dừng tích hợp khi base hoặc head đổi |
 | Checkout của worker | Quan sát theo attempt và thời điểm | Giữ lần quan sát cuối hoặc báo thiếu dữ liệu |
@@ -89,11 +89,37 @@ của agent. Chỉ chấp nhận một câu hỏi hoặc 1–20 bước có tiê
 tên riêng và `depends_on` gồm số thứ tự bắt đầu từ 1 của bước trước.
 Cấu hình model, quyền, lệnh chạy và phê duyệt không thuộc giao thức này.
 
-Worker chỉ tự giao task backlog trên run đang chạy, sau khi kiểm tra
-quyền và từng liên kết nghiệm thu đúng task, project và run. Từ chối,
-hủy, thất bại và câu hỏi đều cần thao tác của người dùng. Với recheck
-thất bại, lệnh retry phải có `use_agent: true` để xác nhận gọi lại model.
+Worker tự giao các bước backlog sau khi kiểm tra quyền và từng liên kết
+nghiệm thu đúng task, project và run. Lượt triển khai trượt kiểm thử có
+thể vào luồng tự sửa bên dưới. Từ chối, hủy và câu hỏi cần người dùng xử
+lý. Với recheck thất bại, lệnh retry phải có `use_agent: true` để xác nhận gọi lại model.
 Downgrade từ `0024` bị từ chối khi còn kế hoạch trong DB.
+
+## Tự sửa sau khi trượt kiểm thử
+
+- Giao dịch kết thúc lưu kiểm thử theo SHA, nhả slot và cấp tối đa một
+  lượt kế tiếp qua hàng đợi. Attempt tiếp theo giữ `repair.previous_id`,
+  `repair.source_id`, base, head, số lượt và dấu tiếp tục theo chỉ dẫn.
+  Chỉ đường kết thúc đã xác minh bộ kiểm tra mới tạo chuỗi sửa.
+- Luồng `GET /api/pending-plan-questions` thêm `kind=repair` cho câu
+  hỏi của Factory. Operator và owner đọc chi tiết qua `GET
+  /api/projects/{project_id}/attempts/{attempt_id}/repair-question`. Dùng
+  `POST` cùng địa chỉ với `attempt_id` và `answer` để cấp lượt tiếp tục.
+  Với bước trong kế hoạch, endpoint trả lời cũ cũng hỗ trợ câu hỏi này.
+- Hàng đợi kiểm tra quyền cấp việc, trạng thái run, ngân sách và slot.
+  Worker kiểm tra lại ref đã ghim và bộ lệnh trước khi chạy agent. Bản
+  trượt Gitea cần base đạt và PR đã được đóng xác nhận. Mọi bản đạt vẫn
+  cần review theo SHA.
+- Khóa model toàn Factory áp dụng khi xếp hàng tự sửa, khi trả lời và
+  khi worker cấp lượt. Nếu khóa model đã ghim, Factory giữ bằng chứng
+  bản trượt và giữ câu hỏi chưa trả lời nếu có. Lượt sửa đã xếp hàng mà
+  chưa gọi model sẽ bị hủy khi worker kiểm tra khóa.
+- Worker lưu trích đoạn đã lọc và giới hạn độ dài cho từng lệnh. Owner
+  có thể đọc bản log đã lọc trong giới hạn 1 MiB khi tệp khớp với đoạn
+  đã ghi nhận. Trong lúc lệnh chạy, worker cập nhật bản lọc theo các dòng
+  hoàn chỉnh và giữ ảnh chụp cuối khi tiến trình worker dừng đột ngột.
+  Chuông và audit giữ định danh cùng trạng thái. Các bản khôi phục giữ
+  lịch sử và yêu cầu đối soát trước khi giao lại.
 
 ## Hồ sơ và định tuyến
 

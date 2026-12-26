@@ -11,6 +11,11 @@ const names: Record<string, string> = {
   "attempt.stale": "Lượt chạy đã cũ",
   "attempt.unknown": "Chưa rõ trạng thái lượt chạy",
   "attempt.recovered": "Đã đối soát lượt chạy",
+  "repair.queued": "Đã xếp hàng lượt sửa",
+  "repair.skipped": "Đã chặn lượt sửa",
+  "repair.question": "Chờ chỉ dẫn sau hai lượt sửa",
+  "repair.answered": "Đã ghi nhận chỉ dẫn",
+  "repair.closed": "Đã đóng câu hỏi kiểm thử",
   "source.sync_requested": "Yêu cầu đồng bộ nguồn",
   "source.conflict": "Xung đột khi đồng bộ",
   "session.begin": "Bắt đầu phiên",
@@ -39,7 +44,7 @@ const names: Record<string, string> = {
 };
 
 function source(kind: string) {
-  if (/^(attempt|source)\./.test(kind)) return "Giao việc";
+  if (/^(attempt|repair|source)\./.test(kind)) return "Giao việc";
   if (/^(delivery|integration|review)\./.test(kind)) return "Nghiệm thu";
   if (/^(checks?|ci)\./.test(kind) || kind === "optimization.baseline")
     return "Kiểm thử";

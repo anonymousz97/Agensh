@@ -114,6 +114,30 @@ vẫn duyệt từng kết quả trên đúng commit.
 Xem [hướng dẫn và ví dụ](../docs/factory-plans.md) để chọn model, xử lý
 câu hỏi khi đang làm, đối chiếu token và kiểm tra lại hai nhánh song song.
 
+## Tự sửa khi kiểm tra trượt
+
+Task lập trình trực tiếp và bước thực thi trong Việc lớn có tối đa hai lượt
+tự sửa sau khi agent hoàn tất và bộ kiểm tra trượt trên SHA đã xác minh.
+Mỗi lượt có clone riêng bắt đầu từ commit trượt, cùng hồ sơ agent và run,
+trích đoạn đã lọc theo từng lệnh, bằng chứng mới và chi phí token như lượt
+thường. Xem nhãn **Tự sửa 1/2**, **Tự sửa 2/2** và liên kết **Lượt trước**
+trong chi tiết lượt. Mỗi bản chạy lại toàn bộ bộ kiểm tra đã cấu hình.
+Với Gitea, base phải đạt và Factory đóng PR của bản trượt trước khi giao tiếp.
+Khóa model ở cấp Factory chặn lượt dùng model đã ghim, kể cả lượt theo câu
+trả lời. Nếu khóa sau khi lượt sửa đã xếp hàng nhưng chưa gọi model, worker
+hủy lượt đó và giữ kết quả cùng bằng chứng của bản trước.
+
+Nếu vẫn trượt, task chờ trả lời và nhường slot. Mở chuông để đọc lỗi của
+bản cuối và chọn **Trả lời và tiếp tục**. Lựa chọn này cấp một lượt theo
+chỉ dẫn của bạn từ đúng SHA đã ghim, với các giới hạn run và ngân sách
+hiện hành. Nếu bản đó vẫn trượt, mở lịch sử để quyết định cách giao lại.
+Khi bản ghim, nền hoặc cấu hình kiểm tra đã đổi, đóng câu hỏi trước khi giao
+lại. Lượt đạt chờ nghiệm thu. Các task phụ thuộc vẫn chờ kết quả được duyệt.
+
+Lỗi model, lỗi hạ tầng có mã thoát dành riêng, timeout, baseline, lệnh chỉ
+kiểm tra, đồng bộ, recheck, lập kế hoạch chỉ đọc, hủy và kết quả chưa xác
+nhận dùng đường xử lý hiện có. Nâng cấp không xếp lại lượt trượt trước đó.
+
 ## Agents & Models
 
 Với Codex, đặt model và reasoning trong **Toàn Factory** hoặc **Dự án**, theo từng
@@ -124,7 +148,7 @@ Tạo một task cho mỗi vai trò hoặc dùng quy tắc theo loại việc v�
 Khi giao task, mỗi trường lấy giá trị ưu tiên theo thứ tự task, run, dự án,
 Factory và mặc định worker. Hồ sơ được lưu theo attempt. Đổi hồ sơ chỉ
 áp dụng cho lần giao sau. Xem [hướng dẫn cấu hình](../docs/factory-agents.md)
-về quyền, giới hạn, model dự phòng, API và nâng cấp lên schema `0024`.
+về quyền, giới hạn, model dự phòng và API.
 
 ### Antigravity và mgy
 
@@ -230,6 +254,10 @@ khởi động lại cả worker và API từ cùng bản phát hành.
   đối chiếu lại file, kiểm thử và **Thay đổi code** trên đúng revision trước khi duyệt.
 - Chỉ một số lệnh build và test có đầu ra đã lọc. Không nhập khóa bí mật
   trong task hoặc mã nguồn. Xem [phạm vi hiển thị và lưu trữ](../docs/factory-contracts.md#hoạt-động-của-agent).
+- Trong lúc kiểm tra, worker ghi định kỳ phần log đã lọc của các dòng hoàn
+  chỉnh. Nếu worker dừng đột ngột, ảnh chụp gần nhất vẫn còn để đối soát.
+  Với lệnh đã có bằng chứng, owner có thể mở nội dung mở rộng đã lọc trong
+  giới hạn 1 MiB khi tệp còn khớp với bằng chứng.
 
 ## Usage từ Agensh
 

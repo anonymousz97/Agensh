@@ -424,6 +424,12 @@ export function ReadPlan({
               act={command}
               inspect={inspect}
               questionId={questionId}
+              observed={observed}
+              onRepairResolved={(id) => {
+                onAnswer(id);
+                current.reload();
+                void refresh?.();
+              }}
             />
           </>
         )}

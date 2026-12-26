@@ -10,7 +10,8 @@ import {
   focusAttemptTrigger,
 } from "./components";
 import { PagedList } from "./PagedList";
-import type { Event } from "./types";
+import type { Event, Repair } from "./types";
+import { repairLabel } from "./RepairQuestion";
 import type { ViewProps } from "./Views";
 
 type Item = {
@@ -21,6 +22,7 @@ type Item = {
   attempt_count: number;
   head_sha: string | null;
   status: string;
+  repair?: Repair | null;
   pull: number | null;
   delivery: string | null;
   reviewer: string | null;
@@ -193,6 +195,16 @@ export function ProgressView({
                                 </span>
                               ) : (
                                 <Badge status={item.status} />
+                              )}
+                              {item.repair && (
+                                <small>
+                                  {repairLabel(
+                                    item.repair,
+                                    item.status,
+                                    item.status === "question" &&
+                                      !!item.head_sha,
+                                  )}
+                                </small>
                               )}
                               {item.blocked_by.map((t) => (
                                 <small key={t.id}>

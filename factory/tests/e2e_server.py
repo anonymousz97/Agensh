@@ -12,6 +12,7 @@ from pathlib import Path
 import uvicorn
 from fastapi import HTTPException
 from pwdlib import PasswordHash
+from repair_fixture import install
 
 from agensh_factory.api import create_app
 from agensh_factory.auth import create_account
@@ -483,6 +484,11 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitSta
         password_hash=PasswordHash.recommended().hash("browser-tests-only-123"),
         signing_key="browser-fixture-session-key-not-production",
         timeout=10,
+        codex_binary=(
+            os.getenv("FACTORY_CODEX_BINARY", "codex")
+            if os.getenv("FACTORY_LIVE_CODEX") == "1"
+            else install(root)
+        ),
         agy_binary=os.getenv("FACTORY_AGY_BINARY", "agy") if os.getenv("FACTORY_TEST_AGY") == "1" else "",
         mgy_binary=os.getenv("FACTORY_MGY_BINARY", "mgy"),
     )

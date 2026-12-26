@@ -102,6 +102,20 @@ def ready(repo, number, head, base):
     raise Rejected("Pull request changed, conflicts or is still being indexed. Check both revisions")
 
 
+def close_unmerged(repo, number, head, base, target, record):
+    url = f"/pulls/{number}"
+    if record["state"] == "open":
+        repo.request("PATCH", url, data={"state": "closed"})
+    closed = repo.get(url)
+    if (
+        closed.get("merged") is not False
+        or closed["state"] != "closed"
+        or closed["head"]["sha"] != head
+        or repo.head(target) != base
+    ):
+        raise Rejected("Cannot confirm an unmerged close. Keep the project locked for reconciliation")
+
+
 def approve(peer, number, head, body):
     return peer.request(
         "POST", f"/pulls/{number}/reviews", data={"event": "APPROVED", "commit_id": head, "body": body}

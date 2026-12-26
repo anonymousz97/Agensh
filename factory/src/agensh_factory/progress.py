@@ -146,6 +146,7 @@ def _rows(db, project_id, run_id, rows):
             "status": status,
             "attempt_id": attempt.id if attempt else None,
             "attempt_count": counts.get(task.id, 0),
+            "repair": attempt.repair if attempt else None,
             "head_sha": attempt.head_sha if attempt else None,
             "delivery": delivery,
             "pull": pull,

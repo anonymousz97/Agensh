@@ -95,3 +95,19 @@ tự giao bước 3 trên nền đã tích hợp. Không cần bấm giao từng
 
 Xem [giao thức API](factory-contracts.md#kế-hoạch-trong-một-project-run)
 và [kiểm thử tích hợp](factory-implementation.md#giao-việc-lớn).
+## Khi bước triển khai trượt kiểm tra
+
+Factory cấp tối đa hai lượt tự sửa trên commit trượt của cùng bước, với
+hồ sơ agent và ngân sách của run. Xem các lượt qua **Lượt trước** trong
+chi tiết. Mỗi lần chạy lại toàn bộ checks và ghi bằng chứng theo SHA.
+Bước đạt chờ owner nghiệm thu trước khi mở phụ thuộc.
+
+Sau hai lượt sửa vẫn trượt, chuông đưa operator hoặc owner tới đúng bước
+và bản code cần xử lý. Xem trích đoạn theo từng kiểm tra rồi chọn
+**Trả lời và tiếp tục** để cấp một lượt theo chỉ dẫn. Trong khi chờ, bước
+trả slot và không dùng token. Đồng hồ run vẫn chạy. Nếu nền hoặc kiểm tra
+đã thay đổi, đóng câu hỏi và giao lại sau khi xem bằng chứng cũ. Agent và
+Planner vẫn có thể chủ động hỏi khi thiếu quyết định.
+Nếu model đã ghim bị khóa toàn Factory, lượt sửa hoặc lượt theo câu trả
+lời không được cấp. Câu hỏi còn mở để người vận hành quyết định sau khi
+model được mở khóa hoặc đóng câu hỏi và giao lại.

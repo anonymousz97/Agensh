@@ -4,7 +4,7 @@ import subprocess
 from fnmatch import fnmatchcase
 
 from . import forge_policy as policy
-from . import isolated_ci, stack
+from . import isolated_ci, repairs, stack
 from .db import write
 from .domain import Rejected, audit
 from .execution import Unconfirmed
@@ -92,6 +92,8 @@ def stage(runner, run, row, project, task, path, base, head, branch):
         active, _ = runner.assignment(db, row.id, row.generation)
         if active.cancel_requested or active.base_sha != base or active.branch != branch:
             raise Rejected("Revision or command changed before delivery")
+        if active.repair:
+            repairs.verify_pin(settings, project, active.repair)
         try:
             git(path, "push", str(mirror), f"{head}:refs/heads/{branch}", timeout=60)
         except (GitError, OSError, subprocess.SubprocessError) as error:
@@ -110,6 +112,9 @@ def stage(runner, run, row, project, task, path, base, head, branch):
         delivery = db.get(Delivery, row.id)
         delivery.state = "publishing"
     results = gates(settings, delivery, run, checks)
+    repairable = results[policy.BASE] == "success" and repairs.eligible(
+        row, task, checks, run.checks, base, head
+    )
     if resolve(mirror, project.base_branch) != base or resolve(mirror, branch) != head:
         raise Rejected("Private mirror changed during CI. Re-run on the current base")
     with stack.connect(settings, run) as repo:
@@ -132,9 +137,15 @@ def stage(runner, run, row, project, task, path, base, head, branch):
                 runner.assignment(db, row.id, row.generation)
                 current = db.get(Delivery, row.id)
                 current.issue, current.pull = number, pull
-            policy.ready(repo, pull, head, base)
+            record = policy.ready(repo, pull, head, base)
             for context, state in {**results, policy.REVIEW: "pending"}.items():
                 policy.status(repo, head, context, state)
+            if repairable:
+                # A later attempt can produce the same SHA. Close this failed PR
+                # before sharing the revision with another assignment.
+                if record["head"]["ref"] != branch or record["base"]["ref"] != project.base_branch:
+                    raise Rejected("Pull refs changed before closing the failed pull request")
+                policy.close_unmerged(repo, pull, head, base, project.base_branch, record)
         except Exception as error:
             # A cancellation or transport error here can leave a branch or PR
             # on the forge even when the number never reached this transaction.
@@ -158,7 +169,18 @@ def stage(runner, run, row, project, task, path, base, head, branch):
             project.id,
             "delivery.published",
             "runner",
-            dict(issue=number, pull=pull, base_sha=base, head_sha=head, run_id=run.id, gates=results),
+            dict(
+                issue=number,
+                pull=pull,
+                base_sha=base,
+                head_sha=head,
+                run_id=run.id,
+                gates=results,
+                closed_failed_pull=repairable,
+            ),
             row.id,
         )
-        runner.finish(db, active, "review" if ok else "failed")
+        if ok:
+            runner.finish(db, active, "review")
+        else:
+            repairs.after_checks(runner, db, active, project, run, repairable=repairable)

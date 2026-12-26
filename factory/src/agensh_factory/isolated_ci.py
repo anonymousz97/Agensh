@@ -14,13 +14,16 @@ from .stack import docker
 
 # This is PID 1 in the CI container. Its own timeout survives the loss of the Docker client.
 CHECK = """import subprocess,sys,tarfile
-with tarfile.open(fileobj=sys.stdin.buffer,mode="r|") as archive:
-    archive.extractall(filter="data")
 try:
+    with tarfile.open(fileobj=sys.stdin.buffer,mode="r|") as archive:
+        archive.extractall(filter="data")
     result=subprocess.run(sys.argv[2:],stdin=subprocess.DEVNULL,timeout=int(sys.argv[1]))
-    sys.exit(result.returncode)
+    sys.exit(result.returncode if result.returncode >= 0 else 128 - result.returncode)
 except subprocess.TimeoutExpired:
     sys.exit(124)
+except (OSError, ValueError, tarfile.TarError) as error:
+    print("CI setup or command invocation failed:", type(error).__name__, file=sys.stderr)
+    sys.exit(125)
 """
 
 

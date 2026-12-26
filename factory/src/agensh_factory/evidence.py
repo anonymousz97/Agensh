@@ -1,6 +1,7 @@
 """Evidence is indexed under the assignment lock. No filesystem access on HTTP reads."""
 
 import hashlib
+import os
 import re
 
 from fastapi import APIRouter, HTTPException
@@ -96,9 +97,43 @@ def check_excerpt(path):
     from .acp_dispatch import read_file
 
     try:
-        return excerpt(read_file(path, 1024 * 1024).decode("utf-8", "replace"))
+        return compact_check_excerpt(read_file(path, 1024 * 1024).decode("utf-8", "replace"))
     except (OSError, ValueError):
         return None
+
+
+_DIAGNOSTIC = re.compile(r"(?i)assert|error|fail|traceback|exception|mismatch|expected|^E\s|^[+-]\s")
+_SECRET_ENV = re.compile(r"(?i)key|token|secret|password|passwd|credential|cookie|authorization")
+
+
+def compact_check_excerpt(value, limit=4000):
+    return compact_diagnostics(filter_check_output(value), limit)
+
+
+def filter_check_output(value):
+    # Replace known credentials even if the command printed them without a label.
+    value = _ANSI.sub("", value).replace("\x00", "")
+    for name, secret in os.environ.items():
+        if len(secret) >= 8 and _SECRET_ENV.search(name):
+            value = value.replace(secret, "[redacted]")
+    return excerpt(value, 1024 * 1024)
+
+
+def compact_diagnostics(safe, limit=4000):
+    if len(safe) <= limit:
+        return safe
+    lines = safe.splitlines()
+    diagnostics = list(dict.fromkeys(line for line in lines if _DIAGNOSTIC.search(line)))
+    detail_limit = limit * 2 // 3
+    if diagnostics:
+        # Share the budget across the suite so long diffs near the start
+        # cannot consume the space for later failures.
+        count = min(len(diagnostics), max(1, detail_limit // 100))
+        width = detail_limit // count - 1
+        details = "\n".join(diagnostics[index * len(diagnostics) // count][:width] for index in range(count))
+    else:
+        details = safe[:detail_limit]
+    return details + "\n[…excerpt…]\n" + safe[-(limit - len(details) - 20) :]
 
 
 def backfill(sessions):

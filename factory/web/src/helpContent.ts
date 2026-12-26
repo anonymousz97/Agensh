@@ -293,8 +293,13 @@ export const topics: Topic[] = [
       },
       {
         title: "Trả lời khi agent cần quyết định",
-        body: "Chuông trên thanh đầu trang và tiêu đề tab đếm các câu bạn có quyền trả lời ở mọi dự án và run. Bấm chuông hoặc **Mở câu hỏi** trong thông báo mới để đến đúng Planner hoặc bước cần quyết định. Chọn **Trả lời và tiếp tục** để gửi câu trả lời và mở lượt mới trên cùng run. Không gửi thông tin đăng nhập.",
-        note: "Khi chờ, agent trả slot. Việc độc lập khác vẫn có thể chạy. Những thay đổi dở dang của lượt hỏi không được chuyển tiếp. Kế hoạch trên run đã dừng cần giao lại trên run mới.",
+        body: "Chuông trên thanh đầu trang và tiêu đề tab đếm các câu bạn có quyền trả lời ở mọi dự án và run. Bấm chuông hoặc **Mở câu hỏi** để đến đúng Planner, bước hoặc task đang kẹt. **Trả lời và tiếp tục** xếp hàng lượt mới. Không gửi thông tin đăng nhập.",
+        note: "Khi chờ, agent trả slot và các việc độc lập vẫn có thể chạy. Với câu hỏi chủ động của Planner hoặc agent, thay đổi dở dang chưa kiểm tra không được chuyển tiếp. Kế hoạch trên run đã dừng cần giao lại trên run mới.",
+      },
+      {
+        title: "Tự sửa khi kiểm tra trượt",
+        body: "Khi agent lập trình hoàn tất và bộ kiểm tra trượt trên bản đã ghim, Factory tự giao tối đa hai lượt từ commit trượt. Áp dụng cho task trực tiếp và bước Việc lớn. Mỗi lượt tính token như bình thường và kiểm tra lại đầy đủ. Với Gitea, base phải đạt và PR của bản trượt được đóng. Bản đạt chờ bạn nghiệm thu.",
+        note: "Nếu cả hai lượt sửa vẫn trượt, mở chuông để xem lỗi đã lọc và trả lời. Lượt theo chỉ dẫn bắt đầu trên đúng SHA đã ghim. Khóa model toàn Factory chặn cả lượt tự sửa và lượt theo câu trả lời. Khi nền hoặc bộ kiểm tra đã đổi, đóng câu hỏi để giao lại. Factory dùng luồng lỗi thông thường cho lỗi gọi model, hạ tầng, timeout, baseline, lệnh chỉ kiểm tra, hủy hoặc kết quả chưa rõ.",
       },
       {
         title: "Nhận thông báo khi Factory ở nền",
@@ -391,7 +396,7 @@ export const topics: Topic[] = [
       {
         title: "Xem Logs của từng công việc",
         body: "Chủ dự án chọn **Logs** trên hàng công việc trong **Giao việc**, hoặc vào **Xem attempt → Logs → Xem nhật ký công việc**. Chọn lượt chạy theo mã, thời gian và tên Project Run. Xem lượt khác không đổi lượt đang duyệt.",
-        note: "Khi lượt đang chạy, dùng **Tạm dừng theo dõi** để đọc hoặc **Làm mới** để cập nhật. Lọc theo nguồn, tải thêm sự kiện cũ và mở log kiểm thử hoặc báo cáo agent trước khi tìm. Chỉ tìm trong sự kiện đã tải và nội dung đang mở. Dữ liệu đã lọc có thể chỉ còn 4.000 ký tự cuối hoặc đã hết hạn.",
+        note: "Khi lượt đang chạy, dùng **Tạm dừng theo dõi** để đọc hoặc **Làm mới** để cập nhật. Lọc theo nguồn, tải thêm sự kiện cũ và mở log kiểm thử hoặc báo cáo agent trước khi tìm. Chỉ tìm trong sự kiện đã tải và nội dung đang mở. Khi tệp log còn khớp với bằng chứng, owner có thể đọc **Nội dung mở rộng đã lọc** trong giới hạn 1 MiB. Nếu tệp đã dọn, giao diện chỉ còn trích đoạn cho đến khi trích đoạn hết hạn.",
       },
       {
         title: "Theo dõi Hoạt động của agent",

@@ -10,6 +10,7 @@ import {
   type PlanAction,
 } from "./plans";
 import type { Project } from "./types";
+import { RepairQuestion, repairLabel } from "./RepairQuestion";
 
 type Props = {
   plan: Plan;
@@ -18,6 +19,8 @@ type Props = {
   busy: boolean;
   inspect: (id: string) => void;
   questionId?: string;
+  onRepairResolved: (id: string) => void;
+  observed: number;
 };
 
 function Conversation({
@@ -74,7 +77,7 @@ function Conversation({
           <p>{draft.value}</p>
         </details>
       )}
-      {question && (
+      {question && question.kind !== "repair" && (
         <form
           className="form plan-question"
           onSubmit={(event) => {
@@ -411,16 +414,31 @@ export function PlanReview(props: Props) {
       )}
       {plan.items
         .filter((i) => i.dialogue.length)
-        .map((i) => (
-          <Conversation
-            key={i.id}
-            item={i}
-            available={available(i)}
-            busy={busy}
-            act={act}
-            questionId={questionId}
-          />
-        ))}
+        .map((i) => {
+          const question = pendingExchange(i);
+          return (
+            <div key={i.id}>
+              <Conversation
+                item={i}
+                available={available(i)}
+                busy={busy}
+                act={act}
+                questionId={questionId}
+              />
+              {edit && question?.kind === "repair" && (
+                <RepairQuestion
+                  key={question.attempt_id}
+                  project={project.id}
+                  id={question.attempt_id}
+                  inspect={inspect}
+                  observed={props.observed}
+                  focus={questionId === question.attempt_id}
+                  onResolved={props.onRepairResolved}
+                />
+              )}
+            </div>
+          );
+        })}
       {plan.state === "review" &&
         (edit ? (
           <Editor key={plan.proposal_id ?? plan.id} {...props} />
@@ -454,6 +472,15 @@ export function PlanReview(props: Props) {
                 <li key={item.id}>
                   <div className="plan-actions">
                     <Badge status={item.status} />
+                    {item.repair && (
+                      <small>
+                        {repairLabel(
+                          item.repair,
+                          item.status,
+                          item.status === "question" && !!item.head_sha,
+                        )}
+                      </small>
+                    )}
                     {item.attempt_id && (
                       <button
                         className="text-button"

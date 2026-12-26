@@ -50,6 +50,7 @@ PROJECT_READ = {
 PROJECT_OPERATE = {
     "create_plan",
     "answer_question",
+    "answer_repair_question",
     "approve_plan",
     "discard_plan",
     "resume_plan",
@@ -83,6 +84,7 @@ def authorize(db, request, settings, username):
                 role = "owner"
             elif grant.role in ("operator", "viewer") and (
                 (read and action in PROJECT_READ)
+                or (read and grant.role == "operator" and action == "repair_question")
                 or (not read and grant.role == "operator" and action in PROJECT_OPERATE)
             ):
                 role = grant.role
@@ -145,6 +147,9 @@ def register_permissions(app, DB, USER, settings):
         if not account or account.username != username:
             raise Rejected("Provision the account on the Factory host first")
         grant = db.get(Membership, (project_id, username), with_for_update=True)
+        # Authorize takes a member lock before project mutations. Use the same
+        # order here and serialize the grant change with worker admission.
+        db.get(Project, project_id, with_for_update=True)
         if not grant:
             grant = Membership(project_id=project_id, username=username)
             db.add(grant)
@@ -167,6 +172,7 @@ def register_permissions(app, DB, USER, settings):
             raise Rejected("Cannot remove the bootstrap owner or your own membership")
         grant = db.get(Membership, (project_id, username), with_for_update=True)
         if grant and grant.username == username:
+            db.get(Project, project_id, with_for_update=True)
             audit(db, project_id, "member.revoked", user, {"username": username, "previous": grant.role})
             db.delete(grant)
         return {"ok": True}

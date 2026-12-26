@@ -88,12 +88,18 @@ export function QuestionInbox({
               <li key={q.attempt_id}>
                 <button disabled={opening} onClick={() => open(q)}>
                   <strong>
-                    {q.step > 0 ? `Bước ${q.step} · ` : "Planner · "}
+                    {q.kind === "repair"
+                      ? q.step
+                        ? `Bước ${q.step} · Kẹt kiểm thử · `
+                        : "Kẹt kiểm thử · "
+                      : q.step
+                        ? `Bước ${q.step} · `
+                        : "Planner · "}
                     {q.title}
                   </strong>
                   <small>
                     {projects.find((p) => p.id === q.project_id)?.name} ·{" "}
-                    {q.run_name} ·{" "}
+                    {q.run_name || "Chạy trực tiếp"} ·{" "}
                     <time dateTime={new Date(q.asked_at * 1000).toISOString()}>
                       {date(q.asked_at)}
                     </time>

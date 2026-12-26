@@ -176,17 +176,7 @@ class Integration:
             or record["user"]["login"] != repo.owner["username"]
         ):
             raise Rejected("Cannot confirm the PR identity for withdrawal")
-        url = f"/pulls/{self.ticket.pull}"
-        if record["state"] == "open":
-            repo.request("PATCH", url, data={"state": "closed"})
-        closed = repo.get(url)
-        if (
-            closed.get("merged") is not False
-            or closed["state"] != "closed"
-            or closed["head"]["sha"] != row.head_sha
-            or repo.head(project.base_branch) != row.base_sha
-        ):
-            raise Rejected("Cannot confirm an unmerged close. Keep the project locked for reconciliation")
+        policy.close_unmerged(repo, self.ticket.pull, row.head_sha, row.base_sha, project.base_branch, record)
         with self.locked() as (db, project, current, active):
             task = db.get(Task, row.task_id, with_for_update=True)
             if active.status != "accepting" or task.status != "review" or active.head_sha != row.head_sha:

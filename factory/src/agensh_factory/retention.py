@@ -12,7 +12,8 @@ from sqlalchemy.orm import aliased
 from .db import write
 from .domain import Rejected, audit, get_project
 from .maintenance import writable
-from .models import Artifact, Attempt, Delivery, Run, SessionTrace, identifier
+from .models import Artifact, Attempt, Delivery, Run, SessionTrace, Task, identifier
+from .repairs import FINISHED_VERSION_DELTA
 
 LOG = re.compile(r"agent(?:-acp)?\.log|activity\.json|(?:base-)?check-[0-9]+\.log")
 ACP = {"activity", "assignment.json", "events.jsonl", "transcript.jsonl", "adapter.log"}
@@ -35,6 +36,18 @@ def eligible(project, cutoff):
             Attempt.lease_until.is_(None),
             Attempt.telemetry_error.is_(None),
             ~busy,
+            ~and_(
+                Attempt.status == "question",
+                Attempt.repair.is_not(None),
+                Attempt.head_sha.is_not(None),
+                select(Task.id)
+                .where(
+                    Task.id == Attempt.task_id,
+                    Task.status == "question",
+                    Task.version == Attempt.request_version + FINISHED_VERSION_DELTA,
+                )
+                .exists(),
+            ),
             or_(Attempt.runtime != "agensh", SessionTrace.closed_at.is_not(None)),
             or_(
                 Attempt.run_id.is_(None),

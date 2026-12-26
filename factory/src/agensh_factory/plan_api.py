@@ -1,5 +1,6 @@
 """Operator-facing plan commands. Unapproved drafts and answers are private to operators."""
 
+import time
 from typing import Annotated
 
 from fastapi import APIRouter
@@ -7,9 +8,9 @@ from pydantic import Field, field_validator
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import defer
 
-from . import plan_recheck, plans
+from . import plan_recheck, plans, repairs
 from .agents import Strict
-from .domain import get_project
+from .domain import Rejected, get_project, get_task
 from .models import Attempt, Control, Membership, Run, Task, WorkPlan, present
 from .plan_protocol import Proposal, Text, checked
 from .runs import scoped_run
@@ -64,10 +65,14 @@ def overview(plan, run):
     )
 
 
-def latest_attempt(project_id, run_id):
+def latest_attempt(project_id, run_id=None):
     return (
         select(Attempt.id)
-        .where(Attempt.task_id == Task.id, Attempt.project_id == project_id, Attempt.run_id == run_id)
+        .where(
+            Attempt.task_id == Task.id,
+            Attempt.project_id == project_id,
+            *([Attempt.run_id == run_id] if run_id is not None else []),
+        )
         .order_by(Attempt.created_at.desc(), Attempt.id.desc())
         .correlate(Task, WorkPlan)
         .limit(1)
@@ -85,26 +90,36 @@ def pending_questions(db, user, admin):
             Task.plan_dialogue,
             Attempt.id,
             Run.name,
+            Task.id,
+            Task.version,
+            Attempt.request_version,
         )
         .select_from(Task)
-        .join(WorkPlan, and_(WorkPlan.id == Task.plan_id, WorkPlan.project_id == Task.project_id))
-        .join(Run, and_(Run.id == WorkPlan.run_id, Run.project_id == Task.project_id))
+        .outerjoin(WorkPlan, and_(WorkPlan.id == Task.plan_id, WorkPlan.project_id == Task.project_id))
         .join(
             Attempt,
             and_(
                 Attempt.task_id == Task.id,
-                Attempt.id == latest_attempt(WorkPlan.project_id, WorkPlan.run_id),
+                Attempt.id == latest_attempt(Task.project_id),
             ),
         )
+        .outerjoin(Run, and_(Run.id == Attempt.run_id, Run.project_id == Task.project_id))
         .where(
             Task.status == "question",
             Attempt.status == "question",
             or_(
-                and_(Task.plan_step == 0, WorkPlan.state == "planning"),
-                and_(Task.plan_step > 0, WorkPlan.state == "running"),
+                Task.plan_id.is_(None),
+                and_(WorkPlan.run_id == Run.id, Task.plan_step == 0, WorkPlan.state == "planning"),
+                and_(WorkPlan.run_id == Run.id, Task.plan_step > 0, WorkPlan.state == "running"),
             ),
-            Run.desired_state != "stopped",
-            Run.state.not_in(("stopped", "stopping", "failed", "blocked")),
+            or_(
+                Attempt.run_id.is_(None),
+                and_(
+                    Run.desired_state != "stopped",
+                    Run.state.not_in(("stopped", "stopping", "failed", "blocked")),
+                    or_(Run.started_at.is_(None), Run.started_at + Run.duration > time.time()),
+                ),
+            ),
             select(Control.id).where(Control.id == 1, Control.restore_id.is_(None)).exists(),
         )
     )
@@ -113,9 +128,16 @@ def pending_questions(db, user, admin):
             Membership.username == user, Membership.role.in_(("operator", "owner"))
         )
     questions = []
-    for project, plan, step, title, history, attempt, run_name in db.execute(query):
+    for project, plan, step, title, history, attempt, run_name, task_id, version, requested in db.execute(
+        query
+    ):
         latest = history[-1] if history else {}
         if latest.get("attempt_id") == attempt and "answer" not in latest:
+            repair = latest.get("kind") == "repair"
+            if (not plan and not repair) or (
+                repair and (requested is None or version != requested + repairs.FINISHED_VERSION_DELTA)
+            ):
+                continue
             questions.append(
                 dict(
                     project_id=project,
@@ -125,6 +147,7 @@ def pending_questions(db, user, admin):
                     attempt_id=attempt,
                     run_name=run_name,
                     asked_at=latest["asked_at"],
+                    **(dict(kind="repair", task_id=task_id) if repair else {}),
                 )
             )
     return sorted(questions, key=lambda row: (row["asked_at"], row["attempt_id"]), reverse=True)
@@ -151,6 +174,7 @@ def detail(db, plan):
                 head_sha=attempt.head_sha if attempt else None,
                 dependencies=task.dependencies,
                 dialogue=(task.plan_dialogue or []) if can_operate else [],
+                repair=attempt.repair if attempt else None,
             )
         )
     visible = can_operate or bool(plan.approved_by)
@@ -173,6 +197,49 @@ def register_plans(app, DB, USER, settings):
     @app.get("/api/pending-plan-questions", tags=["plans"])
     def pending_plan_questions(db=DB, user=USER):
         return {"username": user, "questions": pending_questions(db, user, db.info["admin"])}
+
+    def repair_attempt(db, project_id, attempt_id):
+        row = db.get(Attempt, attempt_id)
+        if not row or row.project_id != project_id:
+            raise Rejected("Repair question not found in this project")
+        return row, get_task(db, project_id, row.task_id)
+
+    repair_url = "/api/projects/{project_id}/attempts/{attempt_id}/repair-question"
+
+    @app.get(repair_url, tags=["plans"])
+    def repair_question(project_id: str, attempt_id: Id, db=DB, user=USER):
+        row, task = repair_attempt(db, project_id, attempt_id)
+        message = repairs.pending(task, row)
+        project = get_project(db, project_id)
+        run = scoped_run(db, project_id, row.run_id) if row.run_id else None
+        blocked = None
+        try:
+            if db.get(Control, 1).restore_id or not repairs.run_open(run):
+                raise Rejected("Run or restore state prevents continuation")
+            repairs.verify_pin(settings, project, repairs.pin(row))
+            if not repairs.published_failure(db, settings, project, task, run, row):
+                raise Rejected("Acceptance policy or check evidence changed")
+            if reason := repairs.model_block(db, row, run):
+                raise Rejected(reason)
+        except Rejected as error:
+            blocked = str(error)
+        return dict(
+            task_id=task.id,
+            title=task.title,
+            question=message["question"],
+            head_sha=row.head_sha,
+            failures=repairs.failures(db, row),
+            blocked=blocked,
+        )
+
+    @app.post(repair_url, status_code=202, tags=["plans"])
+    def answer_repair_question(project_id: str, attempt_id: Id, payload: Answer, db=DB, user=USER):
+        if payload.attempt_id != attempt_id:
+            raise Rejected("Refresh the latest repair question")
+        db.get(Control, 1, with_for_update=True)
+        plans.project_lock(db, project_id)
+        row, task = repair_attempt(db, project_id, attempt_id)
+        return repairs.answer(db, settings, get_project(db, project_id), task, row, payload, user)
 
     @router.post("", status_code=201)
     def create_plan(project_id: str, payload: Goal, db=DB, user=USER):
@@ -244,8 +311,9 @@ def register_plans(app, DB, USER, settings):
 
     @router.post("/{plan_id}/answers", status_code=202)
     def answer_question(project_id: str, plan_id: Id, payload: Answer, db=DB, user=USER):
+        db.get(Control, 1, with_for_update=True)
         plan = plans.scoped_plan(db, project_id, plan_id, lock=True)
-        plans.answer(db, plan, payload, user)
+        plans.answer(db, settings, plan, payload, user)
         return detail(db, plan)
 
     @router.post("/{plan_id}/approve")

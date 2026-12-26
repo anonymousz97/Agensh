@@ -6,8 +6,10 @@ from collections import Counter
 from sqlalchemy import case, func, select
 
 from .budget import Budgets, allocation, forecast
+from .domain import audit, worker_harness
 from .leases import claim, free_slot
 from .models import Allocation, Attempt, Run, Task
+from .repairs import can_assign, model_block
 
 
 def candidates(db):
@@ -48,10 +50,11 @@ def candidates(db):
 
 
 class Admission:
-    def __init__(self, db, capacity):
+    def __init__(self, db, capacity, settings=None):
         self.db = db
         self.budgets = Budgets(db)
         self.capacity = capacity
+        self.settings = settings
         self.slot = free_slot(db, capacity)
         self.projects = Counter()
         self.runs = Counter()
@@ -91,6 +94,8 @@ class Admission:
             or run.desired_state != "running"
         ):
             return "run_inactive"
+        if row.repair and row.runtime == "codex" and not run and worker_harness(self.db)[1] is not True:
+            return "harness_unavailable"
         if run and self.runs[run.id] >= run.workers:
             return "run_capacity"
         limit = (row.agent_profile or {}).get("max_concurrency")
@@ -105,10 +110,21 @@ class Admission:
             return None
         for attempt_id in candidates(self.db):
             row = self.db.get(Attempt, attempt_id, with_for_update=True, populate_existing=True)
-            if row.status != "queued" or self.reason(row):
+            if row.status != "queued":
+                continue
+            run = self.db.get(Run, row.run_id) if row.run_id else None
+            if row.repair:
+                if self.settings and not can_assign(self.db, self.settings, row.project_id, row.requested_by):
+                    row.cancel_requested = True
+                    audit(self.db, row.project_id, "repair.permission_revoked", "runner", attempt_id=row.id)
+                    continue
+                if blocked := model_block(self.db, row, run):
+                    row.cancel_requested, row.error = True, blocked
+                    audit(self.db, row.project_id, "repair.skipped", "runner", {"reason": blocked}, row.id)
+                    continue
+            if self.reason(row):
                 continue
             policy = allocation(self.db, row.project_id, create=True)
-            run = self.db.get(Run, row.run_id) if row.run_id else None
             row.reservation_tokens = forecast(policy, run, row.runtime)
             if claim(self.db, row, self.slot):
                 policy.last_dispatch_at = row.started_at

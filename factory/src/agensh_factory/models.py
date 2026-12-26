@@ -203,6 +203,7 @@ class Attempt(Base):
     requested_by: Mapped[str | None] = mapped_column(String(120))
     agent_role: Mapped[str | None] = mapped_column(String(32))
     agent_profile: Mapped[dict | None] = mapped_column(JSON)
+    repair: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     request_version: Mapped[int | None] = mapped_column(Integer)
     reservation_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
     slot: Mapped[int | None] = mapped_column(Integer)

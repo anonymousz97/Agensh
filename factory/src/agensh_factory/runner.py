@@ -9,19 +9,22 @@ import json
 import logging
 import os
 import subprocess
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, suppress
 
 from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from . import baseline, maintenance, plans
+from . import baseline, maintenance, plans, repairs
 from .activity import Recorder
 from .assignment import direct_command, identity, instructions, verify_read_only
 from .budget import interrupt_if_exhausted
 from .capacity import Processes
+from .check_output import CheckOutput
 from .conflict_jobs import advance as check_next
 from .container_stats import observe as observe_containers
 from .db import connect, write
@@ -158,7 +161,7 @@ class Runner:
             if not state.paused:
                 plans.advance(db, self.settings)
             if not state.paused and len(self.futures) < self.settings.max_workers:
-                queued = Admission(db, self.settings.max_workers).next()
+                queued = Admission(db, self.settings.max_workers, self.settings).next()
             if queued:
                 attempt_id, generation = queued.id, queued.generation
                 # If COMMIT succeeds but the ACK is lost, the next tick sees
@@ -194,6 +197,12 @@ class Runner:
         if cancel or self.stopping.is_set():
             raise Cancelled("Cancellation requested before execution")
 
+    def authorize_agent(self, db, row, run):
+        if row.cancel_requested or self.stopping.is_set():
+            raise Cancelled("Cancellation requested before execution")
+        if row.repair and (blocked := repairs.model_block(db, row, run)):
+            raise Cancelled(blocked)
+
     def process(
         self,
         attempt_id,
@@ -212,24 +221,42 @@ class Runner:
         logs.mkdir(parents=True, exist_ok=True)
         output = logs / f"{name}.log"
         started = time.monotonic()
-        with os.fdopen(os.open(output, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb") as stream:
-            process = subprocess.Popen(
-                arguments,
-                cwd=directory,
-                stdout=stream,
-                stderr=subprocess.DEVNULL if env is not None else subprocess.STDOUT,
-                stdin=subprocess.PIPE if name == "agent-acp" else archive or subprocess.DEVNULL,
-                start_new_session=True,
-                env=env
-                if env is not None
-                else {
-                    key: value
-                    for key, value in os.environ.items()
-                    if not key.startswith(("FACTORY_", "GIT_"))
-                },
-            )
-            self.processes.add(attempt_id, generation, process)
+        check = name.startswith(("check-", "base-check-", "baseline-"))
+        with ExitStack() as files:
+            process = None
+            snapshots = None
             try:
+                with ExitStack() as launch:
+                    if name in ("agent", "agent-acp"):
+                        db = launch.enter_context(write(self.sessions))
+                        # Use the same lock as global model policy updates and admission.
+                        db.get(Control, 1, with_for_update=True)
+                        self.authorize_agent(db, *self.assignment(db, attempt_id, generation))
+                    saved = files.enter_context(
+                        os.fdopen(
+                            os.open(output, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb", buffering=0
+                        )
+                    )
+                    # The child writes raw output to an anonymous file. Live and
+                    # historical readers use only the named, filtered snapshots.
+                    stream = files.enter_context(tempfile.TemporaryFile(dir=logs)) if check else saved
+                    snapshots = CheckOutput(output, stream) if check else None
+                    process = subprocess.Popen(
+                        arguments,
+                        cwd=directory,
+                        stdout=stream,
+                        stderr=subprocess.DEVNULL if env is not None else subprocess.STDOUT,
+                        stdin=subprocess.PIPE if name == "agent-acp" else archive or subprocess.DEVNULL,
+                        start_new_session=True,
+                        env=env
+                        if env is not None
+                        else {
+                            key: value
+                            for key, value in os.environ.items()
+                            if not key.startswith(("FACTORY_", "GIT_"))
+                        },
+                    )
+                self.processes.add(attempt_id, generation, process)
                 private_json(
                     logs / "process.json",
                     {
@@ -240,16 +267,21 @@ class Runner:
                     },
                 )
                 while process.poll() is None:
+                    needs_grant = name == "agent-acp" and process.stdin and not process.stdin.closed
                     with write(self.sessions) as db:
+                        if needs_grant:
+                            db.get(Control, 1, with_for_update=True)
                         row, run = self.assignment(db, attempt_id, generation)
                         if row.runtime == "agensh" and name == "agent-acp":
                             from .acp_telemetry import ingest
 
                             ingest(db, self.settings, row)
-                            if process.stdin and not process.stdin.closed and not self.stopping.is_set():
+                            if needs_grant and not self.stopping.is_set():
                                 from .acp_dispatch import grant
 
                                 interrupt_if_exhausted(db, row, run)
+                                if not row.cancel_requested and row.repair:
+                                    self.authorize_agent(db, row, run)
                                 if grant(logs / "acp", row, process.stdin):
                                     process.stdin.close()
                                     audit(
@@ -278,17 +310,28 @@ class Runner:
                         raise Cancelled("Cancellation requested")
                     if time.monotonic() - started > timeout + (15 if name == "agent-acp" else 0):
                         raise TimeoutError("Execution exceeded FACTORY_TASK_TIMEOUT")
-                    if output.stat().st_size > 20 * 1024 * 1024:
+                    size = os.fstat(stream.fileno()).st_size
+                    if size > 20 * 1024 * 1024:
                         raise ValueError("Worker output exceeded 20 MiB limit")
+                    if snapshots:
+                        with suppress(OSError):
+                            snapshots.snapshot(size)
                     time.sleep(0.2)
                 return process.returncode, output
             finally:
+                finished = False
                 try:
-                    cleanup_group(process)
+                    if process:
+                        cleanup_group(process)
+                        finished = True
                 finally:
-                    self.processes.remove(attempt_id, process)
-                    if process.stdin:
-                        process.stdin.close()
+                    if process:
+                        self.processes.remove(attempt_id, process)
+                        if process.stdin:
+                            process.stdin.close()
+                    if snapshots:
+                        with suppress(OSError):
+                            snapshots.snapshot(os.fstat(stream.fileno()).st_size, finished=finished)
 
     @staticmethod
     def capture_usage(db, row, output, *, reason="interrupted", watch=None, activity=None):
@@ -314,6 +357,11 @@ class Runner:
                 brief = plans.context(db, task)
                 if row.cancel_requested:
                     raise Cancelled("Cancelled before assignment receipt")
+                if row.repair and not repairs.can_assign(db, self.settings, row.project_id, row.requested_by):
+                    raise Cancelled("The assigning operator no longer has project access")
+                repair_context = (
+                    repairs.prompt_context(db, self.settings, project, task, run, row) if row.repair else ""
+                )
             phase = "receipt"
             directory.mkdir(parents=True, exist_ok=True)
             if row.run_id:
@@ -379,7 +427,22 @@ class Runner:
                     raise ValueError("Source merge failed. Inspect the conflict queue")
             if row.runtime in ("agensh", "codex", "antigravity"):
                 phase = "instructions"
-                prompt = instructions(self.settings, row, task, checkout=path, base=base, brief=brief)
+                prompt = instructions(
+                    self.settings,
+                    row,
+                    task,
+                    checkout=path,
+                    base=row.repair["head_sha"] if row.repair else base,
+                    brief=brief,
+                )
+                prompt += repair_context
+                if row.repair and run and run.delivery == "gitea":
+                    from . import forge_policy, stack
+
+                    with stack.connect(self.settings, run) as repo:
+                        if repo.head(project.base_branch) != base:
+                            raise Rejected("Gitea base changed before repair")
+                        forge_policy.verify_protection(repo, project.base_branch)
             if row.runtime in ("agensh", "codex", "antigravity") and (row.agent_profile or {}).get(
                 "baseline_checks"
             ):
@@ -474,7 +537,11 @@ class Runner:
                 phase = "commit"
             if not read_only:
                 git(path, "add", "--all")
-                if git(path, "status", "--porcelain"):
+                if row.repair and run and run.delivery == "gitea":
+                    # Gitea shares status contexts by SHA. Every repair gets a
+                    # distinct revision even if Git finds no new file changes.
+                    git(path, "commit", "--no-verify", "--allow-empty", "-m", f"Factory repair: {row.id}")
+                elif git(path, "status", "--porcelain"):
                     git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
             head = resolve(path, "HEAD")
             observation = observe_checkout(self.settings, attempt_id, str(path))
@@ -491,6 +558,12 @@ class Runner:
             for index, check in enumerate(run.checks if run else project.checks):
                 phase = f"check-{index}"
                 code, output = self.process(attempt_id, check, path, f"check-{index}", generation)
+                if resolve(path, "HEAD") != head or git(
+                    path, "status", "--porcelain", "--untracked-files=no"
+                ):
+                    raise ValueError(
+                        "Acceptance command changed the revision or tracked files; evidence invalid"
+                    )
                 checks.append(
                     {
                         "command": check,
@@ -505,9 +578,11 @@ class Runner:
                 raise ValueError("Acceptance command changed the revision or checkout; evidence invalid")
             phase = "publish"
             with write(self.sessions) as db:
-                active, _ = self.assignment(db, attempt_id, generation)
+                active, current_run = self.assignment(db, attempt_id, generation)
                 if active.cancel_requested:
                     raise Cancelled("Cancelled before delivery")
+                if active.repair:
+                    repairs.verify_pin(self.settings, project, active.repair)
                 git(
                     path,
                     "push",
@@ -518,8 +593,14 @@ class Runner:
                 active.head_sha, active.checks = head, checks
                 if not checks or any(check["exit_code"] != 0 for check in checks):
                     active.error = "Acceptance checks failed or missing"
-                result = "review" if checks and all(c["exit_code"] == 0 for c in checks) else "failed"
-                self.finish(db, active, result)
+                if checks and all(c["exit_code"] == 0 for c in checks):
+                    self.finish(db, active, "review")
+                else:
+                    commands = current_run.checks if current_run else project.checks
+                    repairable = repairs.eligible(active, task, checks, commands, base, head)
+                    if repairable:
+                        repairable = git(path, "merge-base", base, head) == base
+                    repairs.after_checks(self, db, active, project, current_run, repairable=repairable)
         except Fenced:
             return  # A stale receiver cannot publish results or change its successor's task.
         except Exception as error:

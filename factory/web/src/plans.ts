@@ -1,3 +1,5 @@
+import type { Repair } from "./types";
+
 export type Step = {
   title: string;
   description: string;
@@ -13,6 +15,7 @@ export type Exchange = {
   answer?: string;
   answered_by?: string;
   answered_at?: number;
+  kind?: "repair";
 };
 
 export type PlanItem = {
@@ -25,16 +28,19 @@ export type PlanItem = {
   status: string;
   dependencies: string[];
   dialogue: Exchange[];
+  repair?: Repair | null;
 };
 
 export type PendingQuestion = {
   attempt_id: string;
   project_id: string;
-  plan_id: string;
-  run_name: string;
+  plan_id: string | null;
+  run_name: string | null;
   title: string;
-  step: number;
+  step: number | null;
   asked_at: number;
+  kind?: "repair";
+  task_id?: string;
 };
 
 export function pendingExchange(item: PlanItem) {

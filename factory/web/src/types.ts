@@ -47,6 +47,14 @@ export type Delivery = {
   receipt: { merge_sha?: string; phase: string; review_id?: number } | null;
   decision: { actor: string; reason: string; at: number } | null;
 };
+export type Repair = {
+  previous_id: string;
+  source_id: string;
+  base_sha: string;
+  head_sha: string;
+  round: number;
+  continued: boolean;
+};
 export type Attempt = {
   agent_role?: string | null;
   agent_profile?: AgentSnapshot | null;
@@ -58,6 +66,8 @@ export type Attempt = {
   plan_id?: string | null;
   run_name?: string | null;
   task_accepted?: boolean;
+  repair?: Repair | null;
+  repair_waiting?: boolean;
   sync_run_name?: string | null;
   status: string;
   runtime: string;

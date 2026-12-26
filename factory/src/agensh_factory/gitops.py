@@ -59,14 +59,14 @@ def mirror_path(settings, project):
     return settings.data / "projects" / project.id / "repository.git"
 
 
-def export_branch(repository, branch, destination):
+def export_branch(repository, branch, destination, *, revision=None):
     """Create a standalone checkout containing only the integrated branch's history."""
     try:
         destination.mkdir(mode=0o700, parents=True)
     except FileExistsError:
         raise GitError("Export destination already exists. Choose a new path") from None
 
-    head = resolve(repository, f"refs/heads/{branch}")
+    head = resolve(repository, revision or f"refs/heads/{branch}")
     object_format = git(repository, "rev-parse", "--show-object-format")
     git(destination, "init", "-q", f"--object-format={object_format}")
     # A clone records the private mirror in origin and its reflogs. Fetch the
@@ -139,11 +139,17 @@ def integrate(settings, project, attempt):
 def workspace(settings, project, attempt):
     repository = mirror_path(settings, project)
     base = resolve(repository, project.base_branch)
+    start = base
+    if attempt.repair:
+        from .repairs import verify_pin
+
+        verify_pin(settings, project, attempt.repair)
+        start = attempt.repair["head_sha"]
     path = settings.data / "attempts" / attempt.id / "work"
     path.parent.mkdir(parents=True, exist_ok=True)
     git(path.parent, "clone", "--no-local", "--no-hardlinks", "--", str(repository), str(path), timeout=120)
     branch = "factory/" + attempt.id
-    git(path, "checkout", "-b", branch, base)
+    git(path, "checkout", "-b", branch, start)
     git(path, "config", "user.name", "Factory Worker")
     git(path, "config", "user.email", "worker@localhost")
     return path, base, branch

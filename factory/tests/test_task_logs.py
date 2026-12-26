@@ -2,11 +2,14 @@ import os
 import time
 
 import pytest
+from conftest import dispatch, task
+from process_host import until
 from test_artifacts import make_item
 from test_auth import member
 
 from agensh_factory.evidence import excerpt, index
 from agensh_factory.models import Artifact, Attempt, Event, Run, Task
+from agensh_factory.runner import Runner
 
 
 def test_owner_log_history_scopes_pages_and_live_updates(client, project, repository):
@@ -227,3 +230,58 @@ def test_log_refuses_another_artifact_and_redacts_secrets_in_events(client, proj
         and "DONT_SHOW" not in result.text
         and "DoNotReturnThisToken" not in result.text
     )
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_worker_publishes_filtered_live_and_expanded_check_output(
+    settings, client, project, tmp_path, monkeypatch, exit_code
+):
+    release = tmp_path / "allow-check-to-finish"
+    secret = "known-environment-value-for-log-test"
+    monkeypatch.setenv("FIXTURE_CHECK_PASSWORD", secret)
+    program = (
+        "import os,sys,time\nfrom pathlib import Path\n"
+        "print('started', flush=True)\n"
+        "print(os.environ['FIXTURE_CHECK_PASSWORD'], flush=True)\n"
+        "print('Authorization: Bearer never-store-test-header', end='', flush=True)\n"
+        f"while not Path({str(release)!r}).exists(): time.sleep(0.02)\n"
+        "print()\n"
+        "print('filler ' * 800)\nprint('middle marker')\n"
+        "print('filler ' * 800)\nprint('AssertionError: check diagnostic')\n"
+        f"sys.exit({exit_code})\n"
+    )
+    root = "/api/projects/" + project["id"]
+    client.put(root + "/checks", json={"checks": [["python3", "-c", program]]}).raise_for_status()
+    item = task(client, project)
+    attempt = dispatch(client, project, item).raise_for_status().json()["id"]
+    attempt_url = f"{root}/attempts/{attempt}"
+    log_url = f"{root}/tasks/{item['id']}/logs/{attempt}"
+    path = settings.data / "attempts" / attempt / "check-0.log"
+    worker = Runner(settings)
+    try:
+        worker.tick()
+        (future,) = worker.futures
+        try:
+            until(lambda: path.is_file() and "[redacted]" in path.read_text())
+            assert path.read_text() == "started\n[redacted]\n"
+            check = client.get(log_url + "/activity").raise_for_status().json()["check"]
+            assert check["output"] == "started\n[redacted]"
+            assert not future.done()
+        finally:
+            release.touch()
+        future.result(timeout=10)
+    finally:
+        worker.pool.shutdown()
+        worker.engine.dispose()
+
+    row = client.get(attempt_url).raise_for_status().json()
+    assert row["status"] == ("failed" if exit_code else "review")
+    [check] = client.get(attempt_url + "/evidence").raise_for_status().json()["checks"]
+    assert check["head_sha"] == row["head_sha"] and check["exit_code"] == exit_code
+    artifact = client.get(attempt_url + "/evidence/" + check["id"]).raise_for_status().json()
+    assert len(artifact["text"]) <= 4000 and "AssertionError: check diagnostic" in artifact["text"]
+    detail = client.get(log_url + "/checks/" + check["id"]).raise_for_status().json()
+    assert detail["scope"] == "filtered" and len(detail["text"]) > 11000
+    assert "middle marker" in detail["text"] and detail["text"].startswith("started\n[redacted]\n")
+    for value in (path.read_text(), artifact["text"], detail["text"]):
+        assert secret not in value and "never-store-test-header" not in value

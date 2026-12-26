@@ -67,3 +67,9 @@
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+.repair-excerpt {
+  max-height: 18rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

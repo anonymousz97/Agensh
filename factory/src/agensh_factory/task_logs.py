@@ -11,7 +11,7 @@ from sqlalchemy import and_, or_, select
 from .activity import activity
 from .activity_changes import changes
 from .activity_io import ID, MAX_BYTES, regular
-from .evidence import _sets, _state, excerpt
+from .evidence import _sets, _state, compact_diagnostics, excerpt
 from .history import Cursor, Limit, _boundary
 from .models import Artifact, Attempt, Event, Run, Task
 
@@ -53,7 +53,7 @@ def _read_check(data, attempt, name, captured_at):
 def _extra_text(data, db, row, item):
     # Do not expand a missing, expired, unrecorded or stale excerpt. Only the
     # indexed excerpt is attested. Extra context is a convenience, not evidence.
-    if len(item.text) < 4000 or not ID.fullmatch(row.id):
+    if not ID.fullmatch(row.id):
         return None
     for kind, sha, checks in _sets(db, row):
         if kind != item.kind or not (0 <= item.position < len(checks)):
@@ -66,7 +66,14 @@ def _extra_text(data, db, row, item):
             text = _read_check(data, row.id, name, item.captured_at)
         except OSError:
             return None
-        return text if text and text.endswith(item.text) else None
+        # Older evidence and short outputs use the usual suffix. New excerpts
+        # can sample diagnostics from across the file before including its tail.
+        if len(text) > len(item.text) and (
+            (len(item.text) == 4000 and text.endswith(item.text))
+            or excerpt(compact_diagnostics(text)) == item.text
+        ):
+            return text
+        return None
     return None
 
 

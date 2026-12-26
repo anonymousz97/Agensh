@@ -75,3 +75,41 @@ def test_api_and_runner_crash_recovery(settings, client, project, repository, tm
                 )
     finally:
         release.touch()
+
+
+def test_worker_crash_keeps_filtered_check_snapshot(settings, client, project, tmp_path):
+    host = Host(settings)
+    host.env["FACTORY_CODEX_BINARY"] = str(tmp_path / "unused-codex")
+    release = tmp_path / "allow-check-to-finish"
+    command = [
+        "python3",
+        "-c",
+        "import time\nfrom pathlib import Path\n"
+        "print('started\\nAuthorization: Bearer never-persist-this-value', flush=True)\n"
+        f"while not Path({str(release)!r}).exists(): time.sleep(0.02)\n",
+    ]
+    root = "/api/projects/" + project["id"]
+    client.put(root + "/checks", json={"checks": [command]}).raise_for_status()
+    item = task(client, project)
+    attempt = dispatch(client, project, item).raise_for_status().json()["id"]
+    view = root + "/attempts/" + attempt
+    log = settings.data / "attempts" / attempt / "check-0.log"
+    try:
+        with host.worker() as worker:
+            until(lambda: log.is_file() and "started" in log.read_text())
+            assert log.read_text() == "started\n[redacted]\n"
+            process = host.metadata(attempt)
+            assert process["phase"] == "check-0"
+            kill(worker)
+        with host.worker():
+            until(lambda: client.get(view).raise_for_status().json()["status"] == "unknown")
+            assert not gone(process["pid"])
+            assert host.recover(attempt).returncode != 0
+            release.touch()
+            until(lambda: gone(process["pid"]))
+            assert host.recover(attempt).returncode == 0
+            row = client.get(view).raise_for_status().json()
+            assert row["status"] == "failed" and not row["checks"]
+            assert log.read_text() == "started\n[redacted]\n"
+    finally:
+        release.touch()

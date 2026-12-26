@@ -9,6 +9,7 @@ const reasons: Record<string, string> = {
   project_capacity: "Dự án đã đầy slot",
   role_capacity: "Vai trò đã đủ số lượt song song",
   run_inactive: "Run chưa sẵn sàng",
+  harness_unavailable: "Chờ worker xác nhận Codex",
   run_capacity: "Run đã đầy slot",
   project_budget: "Chờ ngân sách dự án",
   factory_budget: "Chờ ngân sách toàn xưởng",

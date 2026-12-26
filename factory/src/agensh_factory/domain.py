@@ -74,6 +74,8 @@ def enqueue(
     agent_revision=None,
     *,
     from_plan=False,
+    repair=None,
+    pinned_agent=None,
 ):
     from .agents import requested_runtime, resolve_agent, routing_context
 
@@ -91,7 +93,7 @@ def enqueue(
         from .plans import ensure_assignment
 
         ensure_assignment(db, task, run_id, from_plan)
-    if runtime == "codex" and run_id is None and worker_harness(db)[1] is not True:
+    if not repair and runtime == "codex" and run_id is None and worker_harness(db)[1] is not True:
         raise Rejected("Cannot confirm Codex on the worker. Check installation, login and runner heartbeat")
     if task.status in ("assigned", "running", "blocked", "review"):
         current = db.scalar(
@@ -134,13 +136,19 @@ def enqueue(
 
     from .budget import Budgets, allocation
 
-    context = routing_context(db, project_id) if runtime not in ("sync", "checks") else None
-    role, profile = resolve_agent(context, task.agent, run, runtime, planning=task.plan_step == 0)
+    if pinned_agent:
+        role, profile = pinned_agent
+    else:
+        context = routing_context(db, project_id) if runtime not in ("sync", "checks") else None
+        role, profile = resolve_agent(context, task.agent, run, runtime, planning=task.plan_step == 0)
     if agent_revision and (not profile or profile["revision"] != agent_revision):
         raise Rejected("Agent assignment changed. Refresh the task before dispatch")
     if profile:
         runtime = profile["runtime"]
-    Budgets(db).ensure_open(allocation(db, project_id), run, runtime)
+    # A pinned continuation can wait in the normal queue during a budget hold.
+    # Admission still reserves tokens and applies all runtime and capacity gates.
+    if not repair:
+        Budgets(db).ensure_open(allocation(db, project_id), run, runtime)
     if not project.checks:
         raise Rejected("Configure acceptance commands before dispatch")
     for dependency in task.dependencies:
@@ -161,6 +169,7 @@ def enqueue(
         runtime=runtime,
         agent_role=role,
         agent_profile=profile,
+        repair=repair,
         idempotency_key=key,
         requested_by=actor,
         request_version=version,

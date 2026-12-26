@@ -28,7 +28,7 @@ def check(runner, run, row, project, path, branch, base):
         checkout = Path(temp) / "tree"
         # Never pass the PR commands to the host. Local checks get a separate copy
         # so even ignored build output cannot affect the subsequent agent checkout.
-        if not isolated and export_branch(path, branch, checkout) != base:
+        if not isolated and export_branch(path, branch, checkout, revision=base) != base:
             raise ValueError("Baseline checkout changed before verification")
         for index, command in enumerate(checks):
             phase = f"baseline-{index}"

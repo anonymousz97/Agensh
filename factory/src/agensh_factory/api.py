@@ -357,9 +357,18 @@ def create_app(settings: Settings | None = None):
     @app.get("/api/projects/{project_id}/attempts/{attempt_id}")
     def attempt_detail(project_id: str, attempt_id: str, db=DB, user=USER):
         from .leases import command_status
+        from .repairs import FINISHED_VERSION_DELTA
 
         result = db.execute(
-            select(Attempt, Task.title, Task.status, Task.accepted_attempt_id, Run.name, Task.plan_id)
+            select(
+                Attempt,
+                Task.title,
+                Task.status,
+                Task.accepted_attempt_id,
+                Run.name,
+                Task.plan_id,
+                Task.version,
+            )
             .outerjoin_from(
                 Attempt, Task, (Task.id == Attempt.task_id) & (Task.project_id == Attempt.project_id)
             )
@@ -368,12 +377,18 @@ def create_app(settings: Settings | None = None):
         ).one_or_none()
         if result is None or result[0].project_id != project_id:
             raise Rejected("Attempt not found in project")
-        row, task_title, task_status, accepted_id, run_name, plan_id = result
+        row, task_title, task_status, accepted_id, run_name, plan_id, version = result
         return {
             **present(db, row),
             "task_title": task_title,
             "plan_id": plan_id,
             "run_name": run_name,
+            "repair_waiting": bool(
+                row.repair
+                and row.head_sha
+                and row.status == task_status == "question"
+                and version == (row.request_version or 0) + FINISHED_VERSION_DELTA
+            ),
             "task_accepted": row.status == "accepted" and task_status == "done" and accepted_id == row.id,
             "command": command_status(db, row),
             "delivery": approval.view(db, row, user),
@@ -381,6 +396,9 @@ def create_app(settings: Settings | None = None):
 
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/cancel")
     def cancel(project_id: str, attempt_id: str, db=DB, user=USER):
+        from . import repairs
+
+        db.get(Project, project_id, with_for_update=True)
         row = db.scalar(
             select(Attempt)
             .where(Attempt.project_id == project_id, Attempt.id == attempt_id)
@@ -390,6 +408,10 @@ def create_app(settings: Settings | None = None):
             raise Rejected("Attempt not found in project")
         if row.cancel_requested or row.status == "cancelled":
             return {"status": "cancelled" if row.status == "cancelled" else "requested"}
+        if row.status == "question" and row.head_sha and row.repair:
+            task = get_task(db, project_id, row.task_id)
+            repairs.retire(db, task, row, user, "operator")
+            return {"status": "cancelled"}
         if row.status not in ("queued", "running"):
             raise Rejected("Only queued/running attempts can be cancelled; unknown attempts require recovery")
         row.cancel_requested = True

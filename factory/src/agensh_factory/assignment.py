@@ -45,7 +45,11 @@ def instructions(settings, attempt, task, *, checkout=None, base=None, brief=Non
 
             prompt += policy.render_hints(*hints(checkout, base, task))
     if getattr(task, "plan_id", None):
-        prompt += policy.render_plan_turn(task.plan_step, task.plan_dialogue or [], brief)
+        dialogue = task.plan_dialogue or []
+        if (repair := getattr(attempt, "repair", None)) and repair["continued"]:
+            # The pinned continuation supplies this decision with its check evidence.
+            dialogue = [entry for entry in dialogue if entry["attempt_id"] != repair["source_id"]]
+        prompt += policy.render_plan_turn(task.plan_step, dialogue, brief)
     return prompt
 
 

@@ -6,6 +6,7 @@ import { DispatchStatus } from "./DispatchStatus";
 import type { Attempt, DispatchCommand, Usage } from "./types";
 import { AgentReport, type Evidence } from "./EvidencePanel";
 import { useObserved } from "./useObserved";
+import { repairLabel } from "./RepairQuestion";
 import "./attempt.css";
 
 const destinations = [
@@ -194,11 +195,13 @@ export function AttemptSummary({
   project,
   command,
   evidence,
+  previous,
 }: {
   item: Attempt;
   project: string;
   command?: DispatchCommand;
   evidence: Evidence;
+  previous: (id: string) => void;
 }) {
   const sync = item.runtime === "sync";
   const runner = sync || item.runtime === "checks";
@@ -258,6 +261,25 @@ export function AttemptSummary({
             ? " · Đã nghiệm thu"
             : " · Chưa xác nhận nghiệm thu task")}
       </p>
+      {item.repair && (
+        <div className="plan-actions">
+          <strong>
+            {repairLabel(item.repair, item.status, item.repair_waiting)}
+          </strong>
+          <button
+            className="text-button"
+            onClick={() => previous(item.repair!.previous_id)}
+          >
+            Lượt trước · {short(item.repair.previous_id)}
+          </button>
+          <small>
+            Bản bắt đầu ·{" "}
+            <code title={item.repair.head_sha}>
+              {short(item.repair.head_sha)}
+            </code>
+          </small>
+        </div>
+      )}
       <div className="attempt-worker">
         {runner ? (
           <>

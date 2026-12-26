@@ -77,6 +77,11 @@ tin xác thực và budget, sau đó chủ động bỏ pause. Tạo run mới v
 sau khi kiểm tra SHA. Nếu cần nạp ledger mới, đăng ký ID mới và tránh nhập
 trùng các khoảng đã ghi nhận.
 
+Dữ liệu từ schema 0025 giữ liên kết giữa các lượt sửa, SHA đã ghim và đối
+thoại kiểm thử. Khôi phục giữ lịch sử và đóng câu hỏi sửa đang chờ. Lượt
+sửa đã xếp hàng dùng quy trình đối soát lượt đang mở. Sau đối soát, hãy
+chủ động giao lại trên môi trường mới.
+
 ## Kiểm chứng
 
 `factory/tests/test_backup.py`, `test_maintenance.py`, `test_restore.py` và

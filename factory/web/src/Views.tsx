@@ -6,6 +6,7 @@ import { PlanList } from "./WorkPlans";
 import { roleNames } from "./agents";
 import { DeliveryPanel } from "./DeliveryPanel";
 import { AttemptNavigation, AttemptSummary } from "./AttemptSummary";
+import { RepairQuestion, repairLabel } from "./RepairQuestion";
 import type { DispatchCommand } from "./types";
 import { api, ApiError } from "./api";
 import { AssignmentInfo } from "./AssignmentInfo";
@@ -216,6 +217,15 @@ export function TasksView({
                       </td>
                       <td>
                         <Badge status={task.status} />
+                        {attempt?.repair && (
+                          <small>
+                            {repairLabel(
+                              attempt.repair,
+                              task.status,
+                              task.status === "question" && !!attempt.head_sha,
+                            )}
+                          </small>
+                        )}
                       </td>
                       <td>
                         <div className="row-actions">
@@ -468,10 +478,33 @@ export function AttemptDetail({
           command={live?.command}
           project={project.id}
           evidence={evidence}
+          previous={(previousId) =>
+            action(async () => {
+              inspect(
+                await api<Attempt>(
+                  `/projects/${project.id}/attempts/${previousId}`,
+                ),
+              );
+            })
+          }
         />
+        {live?.repair_waiting && project.role !== "viewer" && (
+          <RepairQuestion
+            project={project.id}
+            id={item.id}
+            observed={observed}
+            onResolved={() =>
+              action(async () => {
+                setLive(
+                  await api(`/projects/${project.id}/attempts/${item.id}`),
+                );
+              })
+            }
+          />
+        )}
         {live?.plan_id && (
           <div className="plan-actions">
-            {live.status === "question" && (
+            {live.status === "question" && !live.repair_waiting && (
               <small>
                 Lượt này kết thúc bằng câu hỏi. Mở kế hoạch để xem trạng thái
                 trả lời.

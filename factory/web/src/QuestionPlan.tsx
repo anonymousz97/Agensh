@@ -4,6 +4,7 @@ import { ReadPlan } from "./WorkPlans";
 import { AttemptDetail } from "./Views";
 import type { PendingQuestion } from "./plans";
 import type { Project } from "./types";
+import { RepairQuestion } from "./RepairQuestion";
 
 export function QuestionPlan({
   question,
@@ -29,16 +30,34 @@ export function QuestionPlan({
     );
   return (
     <>
-      <ReadPlan
-        project={project}
-        id={question.plan_id}
-        questionId={question.attempt_id}
-        runLabel={question.run_name}
-        observed={observed}
-        onAnswer={onAnswer}
-        close={close}
-        inspect={setAttempt}
-      />
+      {question.kind === "repair" && !question.plan_id ? (
+        <Modal title="Kẹt sau hai lượt tự sửa" close={close}>
+          <div className="detail">
+            <small>
+              {project.name} · {question.run_name || "Chạy trực tiếp"}
+            </small>
+            <RepairQuestion
+              project={project.id}
+              id={question.attempt_id}
+              observed={observed}
+              inspect={setAttempt}
+              onResolved={onAnswer}
+              focus
+            />
+          </div>
+        </Modal>
+      ) : question.plan_id ? (
+        <ReadPlan
+          project={project}
+          id={question.plan_id}
+          questionId={question.attempt_id}
+          runLabel={question.run_name || undefined}
+          observed={observed}
+          onAnswer={onAnswer}
+          close={close}
+          inspect={setAttempt}
+        />
+      ) : null}
       {attempt && (
         <AttemptDetail
           key={attempt}

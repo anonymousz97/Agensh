@@ -68,6 +68,20 @@ def hold(db, settings, manifest):
     )
 
     recorded_tasks = set()
+    from .repairs import FINISHED_VERSION_DELTA, retire
+
+    for row in db.scalars(
+        select(Attempt).where(
+            Attempt.status == "question", Attempt.head_sha.is_not(None), Attempt.repair.is_not(None)
+        )
+    ):
+        task = db.get(Task, row.task_id)
+        if (
+            task
+            and task.status == "question"
+            and (task.version == (row.request_version or 0) + FINISHED_VERSION_DELTA)
+        ):
+            retire(db, task, row, actor, "restore")
     # All open reviews refer to a former host. Keep the exact evidence and
     # original state, but do not re-run a check, publish a branch or send a merge.
     for row in db.scalars(select(Attempt).where(Attempt.status.in_(OUTSTANDING))):

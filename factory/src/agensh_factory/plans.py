@@ -129,7 +129,9 @@ def receive(db, row):
     return "planned"
 
 
-def answer(db, plan, payload, user):
+def answer(db, settings, plan, payload, user):
+    from . import repairs
+
     attempt = db.get(Attempt, payload.attempt_id)
     if (
         not attempt
@@ -145,6 +147,8 @@ def answer(db, plan, payload, user):
     if not history or history[-1]["attempt_id"] != attempt.id:
         raise Rejected("Refresh the latest question")
     pending = history[-1]
+    if pending.get("kind") == "repair":
+        return repairs.answer(db, settings, db.get(Project, plan.project_id), task, attempt, payload, user)
     if "answer" in pending:
         if pending["answer"] == payload.answer and pending["answered_by"] == user:
             return
@@ -158,7 +162,12 @@ def answer(db, plan, payload, user):
     ]
     task.status = "ready"
     db.flush()
-    followup = assign(db, run, task, user)
+    if attempt.repair:
+        followup = repairs.followup(
+            db, settings, db.get(Project, plan.project_id), task, run, attempt, user, attempt.repair
+        )
+    else:
+        followup = assign(db, run, task, user)
     audit(
         db,
         plan.project_id,
@@ -257,7 +266,7 @@ def can_dispatch(db, settings, plan):
 
 
 def advance(db, settings):
-    """Runner holds the project locks. Never retry a failure or a cancelled task automatically."""
+    """Runner holds the project locks. Only schedule newly unblocked steps here."""
     from sqlalchemy import and_
 
     from .models import Run
