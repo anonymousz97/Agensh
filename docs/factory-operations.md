@@ -4,6 +4,14 @@ Bản này phục vụ một nhóm tin cậy trên một máy Linux. Muốn ch�
 trên macOS hoặc Linux, xem [hướng dẫn cục bộ](../factory/README.md).
 Các lệnh dưới đây dùng Bash từ thư mục gốc Agensh.
 
+## Thời gian chạy
+
+Mặc định cả CLI và Compose tính timeout của việc giao trực tiếp từ lịch sử
+dự án. Nếu đã dùng mẫu cũ có `export FACTORY_TASK_TIMEOUT=300`, bỏ dòng
+đó và chạy `unset FACTORY_TASK_TIMEOUT` trước khi tạo lại worker để
+bật tính tự động. Giữ biến nếu muốn cố định thời gian chạy mỗi tiến trình
+từ 1 đến 86.400 giây. Project Run dùng cấu hình được lưu riêng lúc tạo.
+
 ## Trước khi cài
 
 - Chọn máy hoặc VM dành riêng cho nhóm, cấp đủ ổ đĩa cho MySQL, hai kho

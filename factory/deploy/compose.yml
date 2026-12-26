@@ -8,7 +8,8 @@ x-environment: &environment
   FACTORY_DATABASE_URL: "mysql+pymysql://factory@db/factory?charset=utf8mb4"
   FACTORY_DATABASE_PASSWORD_FILE: /run/secrets/db_password
   FACTORY_MAX_WORKERS: ${FACTORY_MAX_WORKERS:-2}
-  FACTORY_TASK_TIMEOUT: ${FACTORY_TASK_TIMEOUT:-300}
+  # Pass through only an explicit override. Omission enables the project estimate.
+  FACTORY_TASK_TIMEOUT:
   FACTORY_SECURE_COOKIE: ${FACTORY_SECURE_COOKIE:-0}
 
 x-state: &state

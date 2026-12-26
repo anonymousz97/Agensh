@@ -108,3 +108,55 @@ def test_operator_reset_is_offline_and_revokes_only_owner(settings, monkeypatch)
         assert web.get("/api/me").status_code == 401
         assert login(web, "test-password-123") == 401
         assert login(web, password) == 200
+
+
+def test_task_timeout_is_adaptive_unless_set(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    initialize(data, "operator", "bootstrap-tests-123")
+    monkeypatch.setenv("FACTORY_DATA", str(data))
+    monkeypatch.delenv("FACTORY_TASK_TIMEOUT", raising=False)
+    assert Settings.load().adaptive_timeout
+    monkeypatch.setenv("FACTORY_TASK_TIMEOUT", "7200")
+    settings = Settings.load()
+    assert not settings.adaptive_timeout and settings.timeout == 7200
+    for invalid in ("0", "86401"):
+        monkeypatch.setenv("FACTORY_TASK_TIMEOUT", invalid)
+        with pytest.raises(ValueError, match="FACTORY_TASK_TIMEOUT"):
+            Settings.load()
+
+
+def test_compose_only_forwards_explicit_task_timeout(tmp_path):
+    """Render the deployment on the client. No engine or privileged containers are needed."""
+    import json
+    import shutil
+    from pathlib import Path
+
+    if (
+        not shutil.which("docker")
+        or subprocess.run(["docker", "compose", "version"], capture_output=True, timeout=10).returncode
+    ):
+        pytest.skip("Docker Compose CLI unavailable")
+    deploy = Path(__file__).resolve().parents[1] / "deploy"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("FACTORY_", "COMPOSE_"))}
+    env.update(FACTORY_HOME=str(tmp_path), FACTORY_UID="1000")
+    command = [
+        "docker",
+        "compose",
+        "--env-file",
+        os.devnull,
+        "-f",
+        str(deploy / "compose.yml"),
+        "config",
+        "--format",
+        "json",
+    ]
+    for value in (None, "5400"):
+        if value:
+            env["FACTORY_TASK_TIMEOUT"] = value
+        services = json.loads(subprocess.check_output(command, env=env, text=True, timeout=30))["services"]
+        for name in ("api", "worker"):
+            assert services[name]["environment"].get("FACTORY_TASK_TIMEOUT") == value
+    assert not any(
+        line.startswith("export FACTORY_TASK_TIMEOUT=")
+        for line in (deploy / "env.example").read_text().splitlines()
+    )
