@@ -7,10 +7,10 @@ from pydantic import Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import defer
 
-from . import plans
+from . import plan_recheck, plans
 from .agents import Strict
 from .domain import get_project
-from .models import Attempt, Task, WorkPlan
+from .models import Attempt, Task, WorkPlan, present
 from .plan_protocol import Proposal, Text, checked
 from .runs import scoped_run
 
@@ -87,6 +87,7 @@ def detail(db, plan):
                 status=task.status,
                 attempt_id=attempt.id if attempt else None,
                 base_sha=attempt.base_sha if attempt else None,
+                head_sha=attempt.head_sha if attempt else None,
                 dependencies=task.dependencies,
                 dialogue=(task.plan_dialogue or []) if can_operate else [],
             )
@@ -104,7 +105,7 @@ def detail(db, plan):
     }
 
 
-def register_plans(app, DB, USER):
+def register_plans(app, DB, USER, settings):
     router = APIRouter(prefix="/api/projects/{project_id}/plans", tags=["plans"])
 
     @router.post("", status_code=201)
@@ -156,7 +157,18 @@ def register_plans(app, DB, USER):
 
     @router.get("/{plan_id}")
     def plan_detail(project_id: str, plan_id: Id, db=DB, user=USER):
-        return detail(db, plans.scoped_plan(db, project_id, plan_id))
+        plan = plans.scoped_plan(db, project_id, plan_id)
+        result = detail(db, plan)
+        if db.info.get("role") == "owner" and any(item["status"] == "review" for item in result["items"]):
+            run = scoped_run(db, project_id, plan.run_id)
+            if run.delivery == "local":
+                result["mirror_sha"] = plan_recheck.current(settings, get_project(db, project_id))
+        return result
+
+    @router.post("/{plan_id}/recheck", status_code=202)
+    def recheck_plan(project_id: str, plan_id: Id, payload: plan_recheck.Refresh, db=DB, user=USER):
+        plan = plans.scoped_plan(db, project_id, plan_id, lock=True)
+        return present(db, plan_recheck.request(db, settings, plan, payload, user))
 
     @router.post("/{plan_id}/answers", status_code=202)
     def answer_question(project_id: str, plan_id: Id, payload: Answer, db=DB, user=USER):

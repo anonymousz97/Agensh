@@ -120,7 +120,10 @@ def enqueue(
         from .runs import scoped_run
 
         run = scoped_run(db, project_id, run_id, lock=True)
-        if run.runtime != runtime and runtime != "sync":
+        refreshing = (
+            from_plan and task.plan_id and task.plan_step and runtime == "checks" and run.delivery == "local"
+        )
+        if run.runtime != runtime and runtime != "sync" and not refreshing:
             raise Rejected("Dispatch runtime must match the immutable run configuration")
         if run.state in ("stopped", "stopping", "failed", "blocked") or run.desired_state == "stopped":
             raise Rejected("Run is not accepting work")

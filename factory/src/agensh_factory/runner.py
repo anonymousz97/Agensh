@@ -343,25 +343,39 @@ class Runner:
                     attempt_id,
                 )
             phase = "workspace"
+            refreshing = row.runtime == "checks" and bool(row.source_sha) and bool(task.plan_step)
             path, base, branch = workspace(self.settings, project, row)
             observation = observe_checkout(self.settings, attempt_id, str(path))
             with write(self.sessions) as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 active.workspace, active.branch = str(path), branch
                 active.checkout = observation
-                if row.runtime != "sync":
+                if row.runtime != "sync" and not refreshing:
                     active.base_sha = base
-            if row.runtime == "sync":
-                from .source_sync import import_source
+            if row.runtime == "sync" or refreshing:
+                if refreshing:
+                    from .plan_recheck import apply
 
-                phase = "source-sync"
-                conflict = import_source(self.settings, project, row, path, base)
+                    phase = "plan-recheck"
+                    conflict = apply(project, row, path, base)
+                else:
+                    from .source_sync import import_source
+
+                    phase = "source-sync"
+                    conflict = import_source(self.settings, project, row, path, base)
                 if conflict:
                     with write(self.sessions) as db:
                         self.assignment(db, attempt_id, generation)
                         db.add(conflict)
                         db.flush()
-                        audit(db, project.id, "source.conflict", "runner", {"id": conflict.id}, row.id)
+                        audit(
+                            db,
+                            project.id,
+                            "plan.conflict" if refreshing else "source.conflict",
+                            "runner",
+                            {"id": conflict.id},
+                            row.id,
+                        )
                     raise ValueError("Source merge failed. Inspect the conflict queue")
             if row.runtime in ("agensh", "codex", "antigravity"):
                 phase = "instructions"
@@ -447,7 +461,7 @@ class Runner:
             read_only = (row.agent_profile or {}).get("permissions") == "read-only"
             if read_only:
                 verify_read_only(path, base)
-            if task.plan_id:
+            if task.plan_id and not refreshing:
                 phase = "plan"
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)

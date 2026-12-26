@@ -146,7 +146,7 @@ def create_app(settings: Settings | None = None):
     register_evidence(app, DB, USER)
     register_conflicts(app, DB, USER, settings)
     claims.register_claims(app, DB, USER, settings)
-    register_plans(app, DB, USER)
+    register_plans(app, DB, USER, settings)
     register_progress(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)

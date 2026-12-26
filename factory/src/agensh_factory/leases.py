@@ -20,6 +20,7 @@ def retry_version(db, row):
     if (
         db.info.get("role") not in ("owner", "operator")
         or row.runtime == "sync"
+        or (row.runtime == "checks" and row.source_sha)
         or row.status not in ("failed", "cancelled", "rejected")
     ):
         return None
