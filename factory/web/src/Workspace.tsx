@@ -195,7 +195,7 @@ function Content({
             </button>
           </div>
         )}
-      {tab === "tasks" && plan && (
+      {plan && (
         <PlanDialog
           key={plan}
           id={plan}
@@ -206,8 +206,8 @@ function Content({
           refreshRuns={refreshRuns}
           open={setPlan}
           close={() => setPlan(null)}
-          observed={refreshed ?? 0}
-          refresh={refresh}
+          observed={at ?? 0}
+          refresh={tab === "sessions" ? history.refresh : refresh}
           inspect={(id) => {
             setPlan(null);
             inspect(id);
@@ -235,6 +235,10 @@ function Content({
           error={error}
           id={detail.id}
           initial={detail.preview}
+          openPlan={(id) => {
+            setDetail(null);
+            setPlan(id);
+          }}
           inspect={(next) =>
             setDetail((current) =>
               current === detail ? { id: next.id, preview: next } : current,

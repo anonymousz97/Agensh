@@ -42,6 +42,8 @@ class Proposal(Strict):
         checked(self.summary)
         names = set()
         for position, step in enumerate(self.steps, 1):
+            if step.role == "planner":
+                raise ValueError("The planner role is reserved for the read-only planning turn")
             name = " ".join(step.title.casefold().split())
             if name in names or "\n" in step.title:
                 raise ValueError("Give each task a distinct, single-line title")

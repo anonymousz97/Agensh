@@ -1,9 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-test("A large goal is one read-only request and stays queued on an unstarted run", async ({
-  page,
-}) => {
+async function openProject(page: Page, name: string) {
   const headers = { "x-factory-request": "1" };
   await page.request.post("/api/login", {
     headers,
@@ -16,7 +14,7 @@ test("A large goal is one read-only request and stays queued on an unstarted run
     await page.request.post("/api/projects", {
       headers,
       data: {
-        name: "Planner UI",
+        name,
         repository: repository_root + "/fixture",
         checks: [["python3", "-V"]],
       },
@@ -31,6 +29,13 @@ test("A large goal is one read-only request and stays queued on an unstarted run
   ).json();
   await page.goto("/#/tasks");
   await page.getByRole("combobox", { name: "Chọn dự án" }).selectOption(p.id);
+  return { root, run, headers };
+}
+
+test("A large goal is one read-only request and stays queued on an unstarted run", async ({
+  page,
+}) => {
+  const { root, run } = await openProject(page, "Planner UI");
   const open = page.getByRole("button", { name: "Giao việc lớn", exact: true });
   await open.click();
   const dialog = page.getByRole("dialog");
@@ -73,8 +78,95 @@ test("A large goal is one read-only request and stays queued on an unstarted run
   expect(await (await page.request.get(root + "/tasks")).json()).toHaveLength(
     1,
   );
+  await dialog.getByRole("button", { name: "Xem lượt Planner" }).click();
+  await dialog.getByRole("button", { name: "Mở kế hoạch công việc" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Xem lượt Planner" }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(/1 lượt · Chưa có số liệu token/),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("row").filter({ hasText: "Lập kế hoạch" }),
   ).toHaveCount(0);
+});
+
+test("Review UI preserves dependency order and never approves on Enter", async ({
+  page,
+}) => {
+  const { root, run, headers } = await openProject(page, "Plan review UI");
+  const goal = "Rà soát phụ thuộc của báo cáo doanh thu";
+  const plan = await (
+    await page.request.post(root + "/plans", {
+      headers,
+      data: {
+        run_id: run.id,
+        goal,
+        idempotency_key: "review-ui-only",
+      },
+    })
+  ).json();
+  // UI-only response fixture. The real server stays in draft, with no agent or approval.
+  const path = root + "/plans/" + plan.id;
+  const proposal_id = plan.items[0].attempt_id;
+  const steps = ["Đọc dữ liệu", "Chuyển đổi", "Lập báo cáo"].map(
+    (title, i) => ({
+      title,
+      description: "Trong thư mục reports",
+      criteria: "Đủ bộ kiểm thử",
+      role: "developer",
+      depends_on: i ? [i] : [],
+    }),
+  );
+  const approvals: unknown[] = [];
+  await page.route("**" + path, (route) =>
+    route.fulfill({
+      json: {
+        ...plan,
+        state: "review",
+        run_state: "running",
+        summary: "Ba bước có thứ tự",
+        proposal_id,
+        steps,
+        items: [{ ...plan.items[0], status: "planned" }],
+      },
+    }),
+  );
+  await page.route("**" + path + "/approve", async (route) => {
+    approvals.push(route.request().postDataJSON());
+    await route.fulfill({
+      status: 409,
+      json: { detail: "Đề xuất đã thay đổi" },
+    });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: new RegExp(goal) }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Chỉnh sửa" }).click();
+  const first = dialog.getByLabel("Tên công việc").first();
+  await first.fill("Đọc nguồn");
+  await first.press("Enter");
+  await dialog.getByRole("button", { name: "Bỏ bước 2" }).click();
+  await expect(
+    dialog.getByRole("checkbox", { name: /Đọc nguồn/ }),
+  ).toBeChecked();
+  await expect(
+    dialog.getByRole("button", { name: /Duyệt và tự giao 2/ }),
+  ).toBeEnabled();
+  expect(approvals).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Xem trước" }).click();
+  await dialog.getByRole("button", { name: /Duyệt và tự giao 2/ }).click();
+  await expect(dialog.getByRole("alert")).toBeInViewport();
+  expect(approvals).toEqual([
+    {
+      proposal_id,
+      summary: "Ba bước có thứ tự",
+      steps: [
+        { ...steps[0], title: "Đọc nguồn" },
+        { ...steps[2], depends_on: [1] },
+      ],
+    },
+  ]);
+  expect((await (await page.request.get(path)).json()).state).toBe("planning");
 });

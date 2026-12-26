@@ -359,7 +359,7 @@ def create_app(settings: Settings | None = None):
         from .leases import command_status
 
         result = db.execute(
-            select(Attempt, Task.title, Task.status, Task.accepted_attempt_id, Run.name)
+            select(Attempt, Task.title, Task.status, Task.accepted_attempt_id, Run.name, Task.plan_id)
             .outerjoin_from(
                 Attempt, Task, (Task.id == Attempt.task_id) & (Task.project_id == Attempt.project_id)
             )
@@ -368,10 +368,11 @@ def create_app(settings: Settings | None = None):
         ).one_or_none()
         if result is None or result[0].project_id != project_id:
             raise Rejected("Attempt not found in project")
-        row, task_title, task_status, accepted_id, run_name = result
+        row, task_title, task_status, accepted_id, run_name, plan_id = result
         return {
             **present(db, row),
             "task_title": task_title,
+            "plan_id": plan_id,
             "run_name": run_name,
             "task_accepted": row.status == "accepted" and task_status == "done" and accepted_id == row.id,
             "command": command_status(db, row),

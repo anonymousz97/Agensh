@@ -55,6 +55,7 @@ export type Attempt = {
   created_at: number;
   task_id: string;
   task_title?: string | null;
+  plan_id?: string | null;
   run_name?: string | null;
   task_accepted?: boolean;
   sync_run_name?: string | null;

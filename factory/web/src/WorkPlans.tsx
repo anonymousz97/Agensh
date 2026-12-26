@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./api";
 import {
   Badge,
@@ -12,14 +12,18 @@ import { runtimeName, profileLabel } from "./agents";
 import { RunForm } from "./RunBar";
 import type { Project, RunRecord } from "./types";
 import { useObserved } from "./useObserved";
-import type { Plan, PlanRow } from "./plans";
+import { canAssign, closedRun, type Plan, type PlanRow } from "./plans";
 import { PlanReview } from "./PlanReview";
 
 function rowSummary(plan: PlanRow) {
+  if (plan.state === "completed" || plan.state === "discarded")
+    return labels[plan.state];
+  if (!canAssign(plan)) return "Run · " + labels[plan.run_state];
   if (plan.questions) return plan.questions + " câu hỏi";
   if (plan.blocked_reason) return "Tạm ngừng giao";
   if (plan.state === "review") return "Chờ duyệt kế hoạch";
   if (plan.failed) return plan.failed + " việc cần xử lý";
+  if (plan.run_state !== "running") return "Run · " + labels[plan.run_state];
   if (plan.state === "planning" && plan.planner_status === "assigned")
     return "Đã giao Planner";
   return labels[plan.state];
@@ -34,13 +38,15 @@ export function PlanList({
   const [expanded, setExpanded] = useState(false);
   if (!rows.length) return null;
   const priority = (p: PlanRow) =>
-    p.questions
-      ? 0
-      : p.state === "review" || p.blocked_reason
-        ? 1
-        : p.state === "completed" || p.state === "discarded"
-          ? 3
-          : 2;
+    closedRun(p)
+      ? 3
+      : p.questions
+        ? 0
+        : p.state === "review" || p.blocked_reason
+          ? 1
+          : p.state === "completed" || p.state === "discarded"
+            ? 3
+            : 2;
   const ordered = [...rows].sort((a, b) => priority(a) - priority(b));
   return (
     <section aria-label="Việc lớn" className="plan-list">
@@ -229,6 +235,30 @@ function Goal({
   );
 }
 
+function PlanUsage({ usage }: { usage: Plan["usage"] }) {
+  return (
+    <small>
+      {usage.attempts} lượt ·{" "}
+      {usage.tokens == null ? (
+        "Chưa có số liệu token"
+      ) : (
+        <>
+          {usage.tokens.toLocaleString("vi-VN")} token ·{" "}
+          {usage.cached == null ? (
+            "Chưa có số liệu cache"
+          ) : (
+            <>
+              Đọc từ cache {usage.cached.toLocaleString("vi-VN")}
+              {usage.partial_cache ? " (một phần)" : ""}
+            </>
+          )}
+        </>
+      )}
+      {usage.partial && " · Số liệu chưa đủ"}
+    </small>
+  );
+}
+
 function ReadPlan({
   project,
   id,
@@ -245,7 +275,14 @@ function ReadPlan({
   const run = runs.find((r) => r.id === plan?.run_id);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const body = useRef<HTMLDivElement>(null);
   const planner = plan?.items[0];
+  const pendingQuestion = plan?.items.find(
+    (item) => item.status === "question",
+  )?.attempt_id;
+  useEffect(() => {
+    body.current?.closest("dialog")?.scrollTo({ top: 0 });
+  }, [plan?.state, pendingQuestion, error, current.error]);
   const edit = project.role !== "viewer";
   const canStart =
     run &&
@@ -277,7 +314,7 @@ function ReadPlan({
   }
   return (
     <Modal title="Kế hoạch công việc" close={close}>
-      <div className="detail plan-body">
+      <div ref={body} className="detail plan-body">
         {(error || current.error) && (
           <div className="banner error" role="alert">
             {error || current.error}
@@ -317,14 +354,18 @@ function ReadPlan({
                   </button>
                 )}
               </div>
+              <PlanUsage usage={plan.usage} />
             </div>
-            {run && run.state !== "running" && (
+            {plan.run_state !== "running" && (
               <div className="plan-actions banner">
                 <span>
-                  Run · {labels[run.state] ?? run.state}
-                  {run.reason ? " · " + run.reason : ""}
+                  Run · {labels[plan.run_state] ?? plan.run_state}
+                  {run?.reason ? " · " + run.reason : ""}
+                  {closedRun(plan) &&
+                    !["completed", "discarded"].includes(plan.state) &&
+                    " · Muốn phân tích lại mục tiêu này, hãy giao việc lớn trên run mới."}
                 </span>
-                {canStart && (
+                {run && canStart && canAssign(plan) && (
                   <button
                     disabled={busy}
                     onClick={() => void command("start", {})}
@@ -334,7 +375,7 @@ function ReadPlan({
                 )}
               </div>
             )}
-            {plan.blocked_reason && (
+            {canAssign(plan) && plan.blocked_reason && (
               <div className="banner warning">
                 <p>Đang chờ người có quyền giao việc. {plan.blocked_reason}</p>
                 {edit && (
@@ -347,7 +388,7 @@ function ReadPlan({
                 )}
               </div>
             )}
-            {plan.state === "planning" && (
+            {canAssign(plan) && plan.state === "planning" && (
               <p role="status">
                 {planner.status === "question"
                   ? "Planner cần bạn xác nhận trước khi chia việc."

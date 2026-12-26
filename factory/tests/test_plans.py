@@ -102,7 +102,9 @@ def test_asking_releases_the_slot_and_answer_is_replay_safe(client, project, set
     conclude(client, plan, '{"question":"Which file format should be supported?"}')
     item = client.get(path).json()["items"][0]
     assert item["status"] == "question" and item["dialogue"][0]["question"].startswith("Which")
-    assert client.get(project_path(project) + "/attempts/" + first).json()["status"] == "question"
+    detail = client.get(project_path(project) + "/attempts/" + first).json()
+    assert detail["status"] == "question" and detail["plan_id"] == plan["id"]
+    assert "plan_dialogue" not in detail
     body = {"attempt_id": first, "answer": "Use comma-separated UTF-8."}
     continued = client.post(path + "/answers", json=body).raise_for_status().json()
     assert client.post(path + "/answers", json=body).json() == continued
@@ -169,6 +171,7 @@ def test_strict_untrusted_model_responses():
         dict(criteria=" "),
         dict(commands=["deploy"]),
         dict(role="owner"),
+        dict(role="planner"),
         dict(title="JSON input"),
         dict(description="secret=abc"),
     ):
@@ -248,6 +251,9 @@ def test_cannot_approve_closed_run_or_form_an_invalid_plan(client, project):
     assert client.post(path + "/approve", json=body).status_code == 409
     assert len(client.get(path).json()["items"]) == 1
     assert client.get(path).json()["state"] == "review"
+    assert client.get(path).json()["run_state"] == "stopping"
+    [summary] = client.get(project_path(project) + "/plans").json()
+    assert summary["run_state"] == "stopping"
     assert (
         client.post(path + "/discard", json={"proposal_id": body["proposal_id"]})
         .raise_for_status()
@@ -354,3 +360,48 @@ def test_blocked_step_asks_independently_and_the_next_turn_receives_context(clie
         prompt = instructions(settings, attempt, task, brief=context(db, task))
         assert "Reject them" in prompt and "Make importing transactions reliable" in prompt
         assert "Implement only this approved step" in prompt
+
+
+def test_usage_bounds_every_turn_to_this_plan_and_distinguishes_missing_cache(client, project):
+    from agensh_factory.models import Usage
+
+    run, path, plan = start_plan(client, project)
+    assert plan["usage"] == dict(attempts=1, tokens=None, cached=None, partial=False, partial_cache=False)
+    first = plan["items"][0]["attempt_id"]
+    conclude(client, plan, '{"question":"Which regions?"}')
+    assert client.get(path).json()["usage"]["partial"]
+    answered = client.post(path + "/answers", json={"attempt_id": first, "answer": "Europe"}).json()
+    second = answered["items"][0]["attempt_id"]
+    other = client.post(
+        project_path(project) + "/plans", json={**request(run), "idempotency_key": "other-goal"}
+    ).json()
+
+    def record(key, attempt, n, **kwargs):
+        with client.app.state.sessions.begin() as db:
+            db.add(
+                Usage(
+                    project_id=project["id"],
+                    run_id=run["id"],
+                    attempt_id=attempt,
+                    source_key=key,
+                    agent="planner",
+                    input_tokens=n,
+                    output_tokens=2,
+                    **kwargs,
+                )
+            )
+
+    record("x", other["items"][0]["attempt_id"], 1000)
+    record("y", None, 1000)
+    record("first", first, 100)
+    assert client.get(path).json()["usage"] == dict(
+        attempts=2, tokens=102, cached=None, partial=False, partial_cache=False
+    )
+    record("second", second, 75, cached_tokens=32)
+    record("third", second, 80, raw_usage={"cached_input_tokens": 0})
+    assert client.get(path).json()["usage"] == dict(
+        attempts=2, tokens=261, cached=32, partial=False, partial_cache=True
+    )
+    record("partial", second, None)
+    partial = client.get(path).json()["usage"]
+    assert partial["tokens"] == 261 and partial["partial"]

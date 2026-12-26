@@ -10,9 +10,10 @@ from sqlalchemy.orm import defer
 from . import plan_recheck, plans
 from .agents import Strict
 from .domain import get_project
-from .models import Attempt, Task, WorkPlan, present
+from .models import Attempt, Run, Task, WorkPlan, present
 from .plan_protocol import Proposal, Text, checked
 from .runs import scoped_run
+from .usage_queries import plan_totals
 
 Id = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 
@@ -46,11 +47,15 @@ class Decision(Strict):
     proposal_id: Id
 
 
-def overview(plan):
+def overview(plan, run):
+    state = run.state
+    if run.desired_state == "stopped" and state not in ("failed", "blocked", "stopped"):
+        state = "stopping"
     return dict(
         id=plan.id,
         project_id=plan.project_id,
         run_id=plan.run_id,
+        run_state=state,
         goal=plan.goal,
         state=plan.state,
         created_at=plan.created_at,
@@ -94,10 +99,11 @@ def detail(db, plan):
         )
     visible = can_operate or bool(plan.approved_by)
     return {
-        **overview(plan),
+        **overview(plan, scoped_run(db, plan.project_id, plan.run_id)),
         "summary": plan.summary if visible else None,
         "steps": plan.steps if visible else [],
         "items": items,
+        "usage": plan_totals(db, plan),
         "proposal_id": plan.proposal_id,
         "created_by": plan.created_by,
         "approved_by": plan.approved_by,
@@ -115,29 +121,35 @@ def register_plans(app, DB, USER, settings):
     @router.get("")
     def list_plans(project_id: str, run_id: Id | None = None, db=DB, user=USER):
         get_project(db, project_id)
-        query = select(WorkPlan).where(WorkPlan.project_id == project_id)
+        query = (
+            select(WorkPlan, Run.state, Run.desired_state)
+            .join(Run, Run.id == WorkPlan.run_id)
+            .where(WorkPlan.project_id == project_id, Run.project_id == project_id)
+        )
         if run_id:
             scoped_run(db, project_id, run_id)
             query = query.where(WorkPlan.run_id == run_id)
         query = (
             query.options(defer(WorkPlan.steps), defer(WorkPlan.summary))
             .order_by(
-                WorkPlan.state.in_(("planning", "review", "running")).desc(),
+                (
+                    WorkPlan.state.in_(("planning", "review", "running")) & (Run.desired_state != "stopped")
+                ).desc(),
                 WorkPlan.created_at.desc(),
                 WorkPlan.id.desc(),
             )
             .limit(100)
         )
         results = {
-            plan.id: {
-                **overview(plan),
+            row.WorkPlan.id: {
+                **overview(row.WorkPlan, row),
                 "total": 0,
                 "done": 0,
                 "questions": 0,
                 "failed": 0,
                 "planner_status": None,
             }
-            for plan in db.scalars(query)
+            for row in db.execute(query)
         }
         if results:
             for key, position, status, accepted in db.execute(

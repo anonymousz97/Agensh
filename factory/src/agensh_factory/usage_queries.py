@@ -4,10 +4,10 @@ import time
 from concurrent.futures import Future
 from threading import Lock
 
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, func, or_, select
 
 from .gitops import redact
-from .models import Attempt, Usage, UsageFeed
+from .models import Attempt, Task, Usage, UsageFeed
 from .pricing import CACHE_READ_REPORTED, estimate
 
 MEASURED = and_(Usage.input_tokens.is_not(None), Usage.output_tokens.is_not(None))
@@ -18,6 +18,48 @@ TOKENS = Usage.input_tokens + Usage.output_tokens
 
 def summed(expr, condition=MEASURED):
     return func.coalesce(func.sum(case((condition, expr), else_=0)), 0)
+
+
+def plan_totals(db, plan):
+    """Count all turns, including questions and retries, without summing cached input twice."""
+    missing = or_(
+        Attempt.telemetry_error.is_not(None),
+        and_(Usage.id.is_not(None), ~MEASURED),
+        and_(Usage.id.is_(None), Attempt.started_at.is_not(None), Attempt.runtime != "checks"),
+    )
+    row = db.execute(
+        select(
+            func.count(Attempt.id.distinct()).label("attempts"),
+            summed(1).label("measured"),
+            summed(TOKENS).label("tokens"),
+            summed(1, READ_MEASURED).label("reads"),
+            summed(Usage.cached_tokens, READ_MEASURED).label("cached"),
+            summed(1, missing).label("missing"),
+        )
+        .select_from(Attempt)
+        .join(Task, Task.id == Attempt.task_id)
+        .outerjoin(
+            Usage,
+            and_(
+                Usage.attempt_id == Attempt.id,
+                Usage.project_id == plan.project_id,
+                Usage.run_id == plan.run_id,
+            ),
+        )
+        .where(
+            Task.plan_id == plan.id,
+            Task.project_id == plan.project_id,
+            Attempt.project_id == plan.project_id,
+            Attempt.run_id == plan.run_id,
+        )
+    ).one()
+    return dict(
+        attempts=row.attempts,
+        tokens=int(row.tokens) if row.measured else None,
+        cached=int(row.cached) if row.reads else None,
+        partial=bool(row.missing),
+        partial_cache=bool(row.reads and row.reads < row.measured),
+    )
 
 
 class InFlightReports:

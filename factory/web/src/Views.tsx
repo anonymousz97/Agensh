@@ -356,6 +356,7 @@ export function AttemptDetail({
   id,
   initial,
   project,
+  openPlan,
   inspect,
   close,
   action,
@@ -366,6 +367,7 @@ export function AttemptDetail({
   error: string;
   id: string;
   initial?: Attempt;
+  openPlan: (id: string) => void;
   inspect: (item: Attempt) => void;
   project: Project;
   close: () => void;
@@ -401,9 +403,14 @@ export function AttemptDetail({
         if (active) {
           setLive(next);
           if (
-            ["failed", "accepted", "cancelled", "rejected"].includes(
-              next.status,
-            )
+            [
+              "failed",
+              "accepted",
+              "cancelled",
+              "rejected",
+              "planned",
+              "question",
+            ].includes(next.status)
           )
             delay = 12000;
           if (next.status !== "review" || next.delivery?.error)
@@ -462,6 +469,24 @@ export function AttemptDetail({
           project={project.id}
           evidence={evidence}
         />
+        {live?.plan_id && (
+          <div className="plan-actions">
+            {live.status === "question" && (
+              <small>
+                Lượt này kết thúc bằng câu hỏi. Mở kế hoạch để xem trạng thái
+                trả lời.
+              </small>
+            )}
+            {live.status === "planned" && (
+              <small>
+                Planner đã gửi đề xuất. Lượt phân tích không tạo commit.
+              </small>
+            )}
+            <button onClick={() => openPlan(live.plan_id!)}>
+              Mở kế hoạch công việc
+            </button>
+          </div>
+        )}
         {(error || detailError) && (
           <p className="error" role="alert">
             {detailError

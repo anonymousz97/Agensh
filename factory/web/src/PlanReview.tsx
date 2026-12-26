@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { Badge, short } from "./components";
 import { roleNames } from "./agents";
-import type { Plan, PlanItem, Step, PlanAction } from "./plans";
+import {
+  canAssign,
+  type Plan,
+  type PlanItem,
+  type Step,
+  type PlanAction,
+} from "./plans";
 import type { Project } from "./types";
 
 type Props = {
@@ -14,12 +20,12 @@ type Props = {
 
 function Conversation({
   item,
-  edit,
+  available,
   busy,
   act,
 }: {
   item: PlanItem;
-  edit: boolean;
+  available: boolean;
   busy: boolean;
   act: PlanAction;
 }) {
@@ -41,7 +47,7 @@ function Conversation({
           ))}
         </details>
       )}
-      {question && edit && (
+      {question && (
         <form
           className="form plan-question"
           onSubmit={(event) => {
@@ -59,30 +65,50 @@ function Conversation({
               : "Planner hỏi bạn"}
           </h4>
           <p>{question.question}</p>
-          <label>
-            Câu trả lời
-            <textarea
-              rows={3}
-              maxLength={3000}
-              required
-              value={answer}
-              onChange={(e) => write(e.target.value)}
-            />
-          </label>
-          <small>
-            Factory sẽ mở lượt mới trên cùng run, kèm các câu trả lời đã lưu.
-            Thay đổi dở dang trong bản sao cũ không được chuyển sang.
-          </small>
-          <button className="primary" disabled={busy || !answer.trim()}>
-            Trả lời và tiếp tục
-          </button>
+          {available && (
+            <>
+              <label>
+                Câu trả lời
+                <textarea
+                  rows={3}
+                  maxLength={3000}
+                  required
+                  value={answer}
+                  onChange={(e) => write(e.target.value)}
+                />
+              </label>
+              <small>
+                Factory sẽ mở lượt mới trên cùng run, kèm các câu trả lời đã
+                lưu. Thay đổi dở dang trong bản sao cũ không được chuyển sang.
+              </small>
+              <button className="primary" disabled={busy || !answer.trim()}>
+                Trả lời và tiếp tục
+              </button>
+            </>
+          )}
         </form>
       )}
     </>
   );
 }
 
-function WorkStep({ step, n }: { step: Step; n: number }) {
+function WorkStep({
+  step,
+  n,
+  compact = false,
+}: {
+  step: Step;
+  n: number;
+  compact?: boolean;
+}) {
+  const scope = (
+    <>
+      <p>{step.description}</p>
+      <p>
+        <b>Nghiệm thu</b> · {step.criteria}
+      </p>
+    </>
+  );
   return (
     <>
       <h4>
@@ -94,10 +120,14 @@ function WorkStep({ step, n }: { step: Step; n: number }) {
           ? "Sau bước " + step.depends_on.join(", ")
           : "Có thể chạy độc lập"}
       </small>
-      <p>{step.description}</p>
-      <p>
-        <b>Nghiệm thu</b> · {step.criteria}
-      </p>
+      {compact ? (
+        <details className="plan-conversation">
+          <summary>Phạm vi và nghiệm thu</summary>
+          {scope}
+        </details>
+      ) : (
+        scope
+      )}
     </>
   );
 }
@@ -135,18 +165,7 @@ function Editor({ plan, busy, act }: Props) {
     new Set(steps.map((s) => s.title.trim().toLowerCase().replace(/\s+/g, " ")))
       .size !== steps.length;
   return (
-    <form
-      className="plan-review form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!invalid && !duplicate && !confirm)
-          void act("approve", {
-            summary,
-            steps,
-            proposal_id: plan.proposal_id,
-          });
-      }}
-    >
+    <div className="plan-review form">
       <div className="plan-actions">
         <h3>Đề xuất · {steps.length} công việc</h3>
         <button type="button" onClick={() => edit(!editing)}>
@@ -310,9 +329,21 @@ function Editor({ plan, busy, act }: Props) {
       ) : (
         <div className="plan-actions">
           <button
-            type="submit"
+            type="button"
             className="primary"
-            disabled={busy || invalid || duplicate}
+            disabled={
+              busy ||
+              invalid ||
+              duplicate ||
+              !["running", "paused"].includes(plan.run_state)
+            }
+            onClick={() =>
+              void act("approve", {
+                summary,
+                steps,
+                proposal_id: plan.proposal_id,
+              })
+            }
           >
             Duyệt và tự giao {steps.length} việc
           </button>
@@ -321,7 +352,7 @@ function Editor({ plan, busy, act }: Props) {
           </button>
         </div>
       )}
-    </form>
+    </div>
   );
 }
 
@@ -341,7 +372,7 @@ export function PlanReview(props: Props) {
           <Conversation
             key={i.attempt_id}
             item={i}
-            edit={edit}
+            available={edit && canAssign(plan)}
             busy={busy}
             act={act}
           />
@@ -388,8 +419,28 @@ export function PlanReview(props: Props) {
                       </button>
                     )}
                   </div>
-                  <WorkStep n={item.position} step={plan.steps[i]} />
-                  {stale && (
+                  <WorkStep n={item.position} step={plan.steps[i]} compact />
+                  {item.status === "backlog" &&
+                    item.dependencies.length > 0 && (
+                      <small>
+                        {items.some(
+                          (t) =>
+                            item.dependencies.includes(t.id) &&
+                            t.status !== "done",
+                        )
+                          ? "Đang chờ nghiệm thu bước " +
+                            items
+                              .filter(
+                                (t) =>
+                                  item.dependencies.includes(t.id) &&
+                                  t.status !== "done",
+                              )
+                              .map((t) => t.position)
+                              .join(", ")
+                          : "Đã đủ phụ thuộc, chờ run giao việc."}
+                      </small>
+                    )}
+                  {stale && canAssign(plan) && (
                     <div className="plan-actions">
                       <small>
                         Nhánh nền đã đổi. Ghép vào bản sao tại{" "}

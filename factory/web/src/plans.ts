@@ -30,6 +30,7 @@ export type PlanItem = {
 type PlanBase = {
   id: string;
   run_id: string;
+  run_state: string;
   project_id: string;
   goal: string;
   state: "planning" | "review" | "running" | "completed" | "discarded";
@@ -50,9 +51,20 @@ export type Plan = PlanBase & {
   summary: string | null;
   steps: Step[];
   items: PlanItem[];
+  usage: {
+    attempts: number;
+    tokens: number | null;
+    cached: number | null;
+    partial: boolean;
+    partial_cache: boolean;
+  };
   created_by: string;
   approved_by: string | null;
   dispatch_by: string | null;
   mirror_sha?: string;
 };
+export const closedRun = (plan: PlanBase) =>
+  ["stopping", "stopped", "failed"].includes(plan.run_state);
+export const canAssign = (plan: PlanBase) =>
+  !closedRun(plan) && plan.run_state !== "blocked";
 export type PlanAction = (suffix: string, body: unknown) => Promise<void>;
