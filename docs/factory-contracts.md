@@ -9,7 +9,7 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
 
 | Đối tượng | Nơi xác nhận | Khi thiếu bằng chứng |
 | --- | --- | --- |
-| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0023 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0024 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
 | Cấu hình agent | Phiên bản chung, phiên bản dự án và bản chụp tại lúc dispatch | Giữ mặc định runtime nếu không có lựa chọn. Không dùng cấu hình để suy ra usage |
 | Git và nhánh tích hợp | Bare mirror riêng theo project | Dừng tích hợp khi base hoặc head đổi |
 | Checkout của worker | Quan sát theo attempt và thời điểm | Giữ lần quan sát cuối hoặc báo thiếu dữ liệu |
@@ -64,6 +64,36 @@ SQLite dùng WAL và `BEGIN IMMEDIATE` cho các thao tác cần khóa ghi trư�
 khi đọc. MySQL 8.4 dùng READ COMMITTED và khóa hàng. Supervisor khóa project
 trước run. Giao dịch kết thúc prepare cũng cần khóa project trước, vì
 ghi sự kiện checkpoint phải kiểm tra khóa ngoại tới project.
+
+## Kế hoạch trong một Project Run
+
+Các đường dẫn dưới đây có tiền tố `/api/projects/{project_id}/plans`.
+Xem [thao tác trên UI](factory-plans.md) và
+[kiểu dữ liệu](../factory/src/agensh_factory/plan_protocol.py).
+
+| Thao tác | Ràng buộc và kết quả |
+| --- | --- |
+| `POST` tại tiền tố | Operator hoặc owner gửi `run_id`, `goal` và `idempotency_key`. Lặp cùng người, khóa và nội dung trả cùng kế hoạch. Chỉ tạo bước 0 với quyền đọc |
+| `GET` tại tiền tố hoặc `GET /{id}` | Danh sách tối đa 100 kế hoạch, có thể lọc bằng `run_id`. Chi tiết có trạng thái run, các bước, ID attempt mới nhất và số liệu token của toàn bộ lượt thuộc kế hoạch. Viewer không thấy hội thoại hoặc các bước chưa duyệt |
+| `POST /{id}/answers` | Operator hoặc owner gửi `attempt_id` đang hỏi và `answer`. Chấp nhận một câu trả lời, xếp một lượt mới trên cùng run. Lặp cùng lời đáp và người gửi không tạo thêm lượt |
+| `POST /{id}/approve` | Gửi `proposal_id`, `summary`, `steps` đã xem lại. Chỉ nhận đúng đề xuất đang chờ, kiểm tra tất cả vai trò và phụ thuộc, tạo task và giao bước độc lập trong một giao dịch. Duyệt lặp cùng nội dung và người duyệt trả cùng kết quả |
+| `POST /{id}/discard` | Gửi `proposal_id` của đề xuất chưa duyệt. Không tạo task con |
+| `POST /{id}/resume` | Người có quyền giao việc tiếp quản kế hoạch bị chặn. Giữ nguyên người duyệt ban đầu |
+| `POST /{id}/recheck` | Owner gửi `attempt_id`, `base_sha`, `head_sha` của lần bàn giao local đã cũ. Ghi nhận lượt cũ bị thay thế, ghép trên bản sao và chạy checks. Cần nghiệm thu SHA mới |
+
+`work_plans` đi qua `planning → review → running → completed` hoặc
+`review → discarded`. `tasks.plan_step` bắt đầu từ 0, duy nhất trong
+kế hoạch. Step 0 và lượt kết thúc bằng `question` hay `planned` không
+đóng góp vào số việc đã nghiệm thu. Worker nhận JSON từ thông điệp cuối
+của agent. Chỉ chấp nhận một câu hỏi hoặc 1–20 bước có tiêu chí,
+tên riêng và `depends_on` gồm số thứ tự bắt đầu từ 1 của bước trước.
+Cấu hình model, quyền, lệnh chạy và phê duyệt không thuộc giao thức này.
+
+Worker chỉ tự giao task backlog trên run đang chạy, sau khi kiểm tra
+quyền và từng liên kết nghiệm thu đúng task, project và run. Từ chối,
+hủy, thất bại và câu hỏi đều cần thao tác của người dùng. Với recheck
+thất bại, lệnh retry phải có `use_agent: true` để xác nhận gọi lại model.
+Downgrade từ `0024` bị từ chối khi còn kế hoạch trong DB.
 
 ## Hồ sơ và định tuyến
 

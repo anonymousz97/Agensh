@@ -309,7 +309,7 @@ Trong khi chờ, worker trả slot cho hàng đợi.
 - [x] F45–F46. Cho sửa và duyệt toàn bộ đề xuất một lần. Tạo task theo
   giao dịch, xếp việc độc lập qua bộ điều phối hiện có và chờ nghiệm thu
   trước khi mở phụ thuộc. Task con cũng được hỏi và chờ riêng.
-- [ ] F47–F48. Nối giao diện với API, hướng dẫn sử dụng, chạy thử repo
+- [x] F47–F48. Nối giao diện với API, hướng dẫn sử dụng, chạy thử repo
   dùng một lần, kiểm thử hồi quy và xác nhận bản cài trên máy.
 
 Giữ giới hạn theo run, slot, vai trò, ngân sách và quyền dự án. Duyệt

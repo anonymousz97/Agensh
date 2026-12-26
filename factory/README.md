@@ -98,6 +98,22 @@ head trong container Python 3.13 không có mạng, không khởi tạo submodul
 Xem [bàn giao](../docs/factory-delivery.md) trước khi chọn lệnh cần thư viện
 ngoài. Run giữ bản chụp cấu hình lúc tạo. Tạo run mới khi thay policy.
 
+## Giao việc lớn
+
+Trong **Giao việc → Giao việc lớn**, nhập mục tiêu và chọn một run dùng
+agent. Có thể **Tạo run mới** ngay tại đây. Chọn **Phân tích repo**, hoặc
+**Xếp hàng phân tích** và **Start run** nếu chưa chạy. Hãy đồng bộ commit
+nguồn vào mirror trước khi giao việc.
+
+Planner đọc repo trong bản sao riêng. Khi cần quyết định, agent gửi câu hỏi
+về mục **Việc lớn** và trả slot. Trả lời để mở lượt mới. Đọc, sửa hoặc bỏ
+đề xuất. Bấm **Duyệt và tự giao** một lần để Factory tạo các task và giao
+việc độc lập. Mỗi bước phụ thuộc chờ nghiệm thu các bước đi trước. Owner
+vẫn duyệt từng kết quả trên đúng commit.
+
+Xem [hướng dẫn và ví dụ](../docs/factory-plans.md) để chọn model, xử lý
+câu hỏi khi đang làm, đối chiếu token và kiểm tra lại hai nhánh song song.
+
 ## Agents & Models
 
 Với Codex, đặt model và reasoning trong **Toàn Factory** hoặc **Dự án**, theo từng
@@ -108,7 +124,7 @@ Tạo một task cho mỗi vai trò hoặc dùng quy tắc theo loại việc v�
 Khi giao task, mỗi trường lấy giá trị ưu tiên theo thứ tự task, run, dự án,
 Factory và mặc định worker. Hồ sơ được lưu theo attempt. Đổi hồ sơ chỉ
 áp dụng cho lần giao sau. Xem [hướng dẫn cấu hình](../docs/factory-agents.md)
-về quyền, giới hạn, model dự phòng, API và nâng cấp lên schema `0023`.
+về quyền, giới hạn, model dự phòng, API và nâng cấp lên schema `0024`.
 
 ### Antigravity và mgy
 

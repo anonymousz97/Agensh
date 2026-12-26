@@ -224,7 +224,9 @@ quyền, version task hay idempotency key.
 
 Schema `0022` bổ sung hồ sơ, cấu hình task, reasoning của run và bản chụp
 attempt. Schema `0023` thêm `runs.mgy_profile` có thể để trống đối với
-run cũ. Trước khi nâng cấp, dừng API và worker, sao lưu bằng đúng phiên
+run cũ. Schema `0024` thêm kế hoạch, bước thực hiện và lịch sử trao đổi
+cho [việc lớn](factory-plans.md). Planner luôn được giao quyền chỉ đọc.
+Trước khi nâng cấp, dừng API và worker, sao lưu bằng đúng phiên
 bản đang chạy và kiểm tra archive. Nâng cấp cả web, API, worker và
 `tasks/software_factory` cùng nhau, chạy `factory migrate` rồi kiểm tra
 `/readyz`. Attempt cũ dùng cấu hình run cũ, lịch sử thiếu dữ liệu không

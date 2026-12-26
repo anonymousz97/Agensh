@@ -255,7 +255,7 @@ export const topics: Topic[] = [
     intro:
       "Một run gom nhiều task của cùng dự án và giữ các lệnh nghiệm thu tại lúc tạo. Một attempt là một lượt thực thi của một task. Lượt gọi model dùng hạn mức thật.",
     terms:
-      "task run dispatch start preflight deadline timeout stop pause resume cancel dependency worker",
+      "task run dispatch start preflight deadline timeout stop pause resume cancel dependency worker việc lớn planner chia nhỏ kế hoạch hỏi đáp tự giao song song",
     tools: ["tasks", "sessions"],
     next: "sessions",
     steps: [
@@ -281,6 +281,29 @@ export const topics: Topic[] = [
       {
         title: "Kiểm tra và bắt đầu",
         body: "Chọn tên run trong **Project Run**, bấm **Kiểm tra trước khi chạy**, đọc kết quả rồi bấm **Start run** khi run sẵn sàng. Start cũng kiểm tra môi trường. Chờ **Đang chạy**. Run chưa Start có thể nhận task vào hàng đợi.",
+      },
+      {
+        title: "Giao một mục tiêu lớn",
+        body: "Chọn **Giao việc lớn**. Viết mục tiêu, hành vi cần giữ và các ràng buộc. Chọn run dùng agent hoặc **Tạo run mới**. Bấm **Phân tích repo**. Nếu run còn là bản nháp, bấm **Xếp hàng phân tích** rồi **Start run**. Planner đọc bản sao từ mirror, tìm tệp liên quan và đề xuất từ 1 đến 20 việc.",
+        example: {
+          label: "Ví dụ cho repo bán hàng đã có giỏ hàng",
+          code: "Thêm phí giao hàng vào tổng tiền theo quy ước của repo. Giữ nguyên cách làm tròn và hóa đơn cũ. Bổ sung kiểm thử. Hỏi tôi nếu còn thiếu quy tắc tính phí.",
+        },
+        note: "Hãy đồng bộ commit nguồn cần phân tích vào mirror trước. Phân tích chỉ đọc và dùng token. Kiểm tra thời hạn của run vì đồng hồ vẫn chạy khi chờ duyệt hoặc trả lời.",
+      },
+      {
+        title: "Trả lời khi agent cần quyết định",
+        body: "Mở mục có **câu hỏi** trong danh sách **Việc lớn**, hoặc chọn **Mở kế hoạch công việc** từ chi tiết lượt chạy. Planner hoặc agent thực hiện từng bước có thể hỏi. Chọn **Trả lời và tiếp tục** để mở lượt mới trên cùng run, dùng câu trả lời đã lưu và bản sao mới. Không gửi thông tin đăng nhập.",
+        note: "Khi chờ, agent trả slot. Việc độc lập khác vẫn có thể chạy. Những thay đổi dở dang của lượt hỏi không được chuyển tiếp. Kế hoạch trên run đã dừng cần giao lại trên run mới.",
+      },
+      {
+        title: "Duyệt một lần để tự giao việc",
+        body: "Đọc nhận xét về repo, phạm vi, tiêu chí và thứ tự. Dùng **Chỉnh sửa** để thêm hoặc bỏ bước, đổi vai trò và chọn việc cần chờ. Xem lại liên kết phụ thuộc rồi bấm **Duyệt và tự giao**. Factory xếp hàng các việc độc lập trước. Để chạy đồng thời, cần ít nhất hai slot trống và cấu hình run cho phép hai worker.",
+        note: "Trong kế hoạch, xem số lượt, tổng token và phần đọc từ cache. Chọn từng lượt để xem log, diff và bằng chứng. Owner vẫn cần nghiệm thu đúng commit. Factory chỉ giao bước tiếp theo khi mọi việc mà bước đó phụ thuộc đã được nghiệm thu.",
+      },
+      {
+        title: "Khi hai nhánh song song có cùng bản gốc",
+        body: "Với mirror nội bộ, sau khi nghiệm thu một nhánh, mở lại kế hoạch. Nếu nhánh còn lại đã cũ, owner chọn **Kiểm tra lại trên nền mới**. Factory ghép trong bản sao riêng và chạy lại kiểm thử mà không gọi model. Kiểm tra diff và nghiệm thu commit mới. Nếu có xung đột, xem **Conflicts**. Chỉ chọn **Giao lại cho agent** khi muốn dùng thêm token.",
       },
       {
         title: "Viết yêu cầu có thể kiểm tra",

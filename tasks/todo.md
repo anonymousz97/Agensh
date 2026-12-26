@@ -1956,9 +1956,9 @@ hạn về runtime, hiệu năng, deployment và ngân sách có trong
 - [x] F46. Sau F45, dùng hàng đợi bền vững và cổng nghiệm thu. Thử song
   song, pause, khởi động lại, mất quyền, chờ trả lời và nghiệm thu theo SHA.
   Kiểm tra giữ nguyên luồng task thường.
-- [ ] F47. Sau F44–F46, hoàn thiện Giao việc, tiến độ, trạng thái chờ và
+- [x] F47. Sau F44–F46, hoàn thiện Giao việc, tiến độ, trạng thái chờ và
   Help. Kiểm tra bàn phím, màn hình nhỏ, ba trình duyệt và build frontend.
-- [ ] F48. Sau F47, chạy thử bằng CLI thật trên repo tạm, kiểm tra kết quả,
+- [x] F48. Sau F47, chạy thử bằng CLI thật trên repo tạm, kiểm tra kết quả,
   chi phí và Git. Chạy hồi quy và đối soát dữ liệu khi nâng cấp cục bộ.
 
 Ngày 26/12/2026, F43–F44 qua 57 kiểm tra có liên quan trên SQLite, 26
@@ -1970,3 +1970,15 @@ F45–F46 qua 27 kiểm tra về kế hoạch, tiến độ, điều phối và 
 trên SQLite. Bộ thử khóa, quyền, trạng thái và phụ thuộc trên SQLite cùng
 MySQL 8.4 qua 29 kiểm tra. Hai yêu cầu duyệt đồng thời chỉ tạo một bộ task.
 Quyền giao tiếp có thể chuyển cho operator mới, giữ nguyên người duyệt.
+
+F47–F48 đã nối [Giao việc lớn](../docs/factory-plans.md), Help và Sessions.
+Bài thử giỏ hàng qua giao diện dùng một mục tiêu, một vòng hỏi đáp và một
+lần duyệt. Hai lượt Antigravity chạy chồng nhau 35,2 giây. Sau khi kiểm
+tra lại nhánh cũ trên nền mới và nghiệm thu cả hai kết quả, Factory tự giao
+bước tích hợp. Kết quả 3/3, dùng 325.024 token gồm 194.355 token đọc từ
+cache. Git ở repo gốc sạch. Chi tiết trong [báo cáo triển khai](../docs/factory-implementation.md#giao-việc-lớn).
+
+Bộ hồi quy với Gitea qua 374 test và 4 subtest, bỏ qua 12 trường hợp tùy
+môi trường. Đã chạy riêng CLI thật, SQLite và MySQL 8.4, kiểm tra khóa
+và chuyển dữ liệu. Diễn tập nâng cấp và hạ schema trên bản sao giữ nguyên
+nội dung 21 bảng hiện có.

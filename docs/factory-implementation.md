@@ -42,7 +42,7 @@ thái nghiệm thu cần bằng chứng tương ứng. Bảng tiến độ chỉ
 
 | Tab | Dữ liệu và thao tác chính |
 | --- | --- |
-| Giao việc | Task, tiêu chí, ưu tiên, dependency, run, giao việc, hủy và thử lại |
+| Giao việc | Mục tiêu lớn, câu hỏi, kế hoạch, duyệt và tự giao theo phụ thuộc, task đơn, run, hủy và thử lại |
 | Tiến độ | Pipeline, số task nghiệm thu, nguyên nhân chặn, timeline, check, PR và người duyệt |
 | Git tree | DAG, branch, ahead/behind, diff theo commit, checkout, trạng thái nguồn và yêu cầu đồng bộ |
 | Sessions | Slot, generation, ID phiên, turn, hoạt động, heartbeat, CPU/RAM và lý do xếp hàng |
@@ -66,6 +66,28 @@ Chế độ Agensh dùng AcpClient, EventTap và Codex adapter từ core. Profil
 Factory dùng lệnh giao việc riêng. Gitea tạo theo run khi chọn PR.
 Không cần khởi động Mattermost, board-service hoặc toàn bộ cụm benchmark
 để điều phối. Cấu hình mặc định của benchmark vẫn được kiểm tra riêng.
+
+## Giao việc lớn
+
+Ngày 26/12/2026, [Codex qua Agensh ACP](../factory/tests/test_live_plans.py)
+đã đọc một giá trị ngẫu nhiên trong README của repo tạm, hỏi đơn vị tiền
+tệ và lập kế hoạch hai việc theo câu trả lời. Không có commit mới trước
+khi duyệt. [Các test của API](../factory/tests/test_plans.py) kiểm tra
+quyền, câu hỏi khi đang làm, duyệt đồng thời, chống giao lặp, thứ tự
+phụ thuộc và số liệu token.
+
+Trong một bài thử khác trên macOS, operator giao một mục tiêu tính tiền
+giỏ hàng qua UI cho Antigravity `gemini-4-carbon-low` dùng một profile mgy.
+Agent đã hỏi phí vận chuyển. Sau câu trả lời, người thử sửa tên một bước
+và duyệt một lần. Hai lượt thực hiện độc lập chạy chồng nhau 35,2 giây.
+Sau khi nghiệm thu việc đầu, owner [kiểm tra lại](../factory/tests/test_plan_recheck.py)
+việc còn lại trên nền mới. Worker tự giao việc thứ ba khi cả hai SHA đã
+được duyệt. Ba việc được nghiệm thu trong mirror. Repo gốc vẫn sạch.
+
+Tổng của bài thử giỏ hàng là 325.024 token, gồm 194.355 token đọc từ
+cache qua 5 lượt agent. Một lượt kiểm tra trên nền mới không gọi model.
+Số đo thuộc riêng repo thử, không dùng để ước tính chi phí của repo khác.
+Xem [hướng dẫn sử dụng](factory-plans.md).
 
 ## Antigravity với hai tài khoản mgy
 
