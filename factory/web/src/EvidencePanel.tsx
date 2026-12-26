@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { useObserved } from "./useObserved";
+import { runtimeName } from "./agents";
 import { SessionTrace } from "./SessionTrace";
 import { TaskLogs } from "./TaskLogs";
 import { date, short } from "./components";
@@ -265,7 +266,7 @@ export function EvidencePanel({
       {manifest?.archive && (
         <p className="muted">
           {manifest.archive.events} sự kiện{" "}
-          {item.runtime === "codex" ? "Codex exec" : "ACP"} ·{" "}
+          {item.runtime === "agensh" ? "ACP" : runtimeName(item.runtime)} ·{" "}
           {manifest.archive.closed_at
             ? "Đóng lúc " + date(manifest.archive.closed_at)
             : "Chưa xác nhận kết thúc"}
@@ -310,7 +311,7 @@ export function EvidencePanel({
           trên máy runner.
         </small>
       )}
-      {(item.runtime === "agensh" || item.runtime === "codex") &&
+      {["agensh", "codex", "antigravity"].includes(item.runtime) &&
         item.generation &&
         path && (
           <SessionTrace
@@ -318,7 +319,7 @@ export function EvidencePanel({
             observed={observed}
             project={project.id}
             attempt={item.id}
-            direct={item.runtime === "codex"}
+            runtime={item.runtime}
           />
         )}
     </section>

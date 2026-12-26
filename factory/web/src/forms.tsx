@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { OverrideFields, modelChoice } from "./ModelFields";
 import { Modal } from "./components";
-import type { Project, Task } from "./types";
+import type { Project, Task, RunRecord } from "./types";
 
 export function ProjectForm({
   close,
@@ -130,6 +130,7 @@ export function ProjectForm({
 
 export function TaskForm({
   project,
+  run,
   tasks,
   item,
   close,
@@ -137,6 +138,7 @@ export function TaskForm({
 }: {
   project: Project;
   tasks: Task[];
+  run: RunRecord | null;
   item?: Task;
   close: () => void;
   saved: () => void;
@@ -233,7 +235,12 @@ export function TaskForm({
             placeholder="Kết quả nào chứng minh công việc hoàn tất?"
           />
         </label>
-        <OverrideFields project={project.id} task={item?.agent} forTask />
+        <OverrideFields
+          project={project.id}
+          task={item?.agent}
+          forTask
+          antigravity={run?.runtime === "antigravity" ? run.model : null}
+        />
         <div className="form-grid">
           <label>
             Ưu tiên

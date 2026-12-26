@@ -43,14 +43,14 @@ function source(kind: string) {
   if (/^(delivery|integration|review)\./.test(kind)) return "Nghiệm thu";
   if (/^(checks?|ci)\./.test(kind) || kind === "optimization.baseline")
     return "Kiểm thử";
-  if (/^(acp\.|codex\.)?tool\./.test(kind)) return "Công cụ";
-  if (/^(acp|codex|turn|agent)\./.test(kind)) return "Agent";
+  if (/^(acp\.|codex\.|antigravity\.)?tool\./.test(kind)) return "Công cụ";
+  if (/^(acp|codex|antigravity|turn|agent)\./.test(kind)) return "Agent";
   return "Factory";
 }
 
 export function eventRow(event: LogEvent) {
   const { kind, turn, seq, slot, tool, status, stop, reason } = event;
-  const title = names[kind.replace(/^(acp|codex)\./, "")] ?? kind;
+  const title = names[kind.replace(/^(acp|codex|antigravity)\./, "")] ?? kind;
   const details = [
     seq != null && "#" + seq,
     slot != null && "Slot " + slot,

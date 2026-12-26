@@ -1,5 +1,6 @@
 import {
   optimizationSummary,
+  profileLabel,
   origin,
   roleNames,
   runtimeName,
@@ -26,7 +27,9 @@ export function AssignmentInfo({
       </b>
       <small>
         {preview ? "Dự kiến" : "Đã giao"} · {runtimeName(profile.runtime)} ·{" "}
-        {origin(profile.model_source)}
+        {profile.mgy_profile
+          ? profileLabel(profile.mgy_profile)
+          : origin(profile.model_source)}
       </small>
       {optimizationSummary(profile) && (
         <details>
@@ -64,6 +67,12 @@ export function AssignmentDetail({
           : "Chưa rõ"}
         {profile.role_source && " · " + origin(profile.role_source)}
       </dd>
+      {profile.mgy_profile && (
+        <>
+          <dt>Profile Antigravity</dt>
+          <dd>{profileLabel(profile.mgy_profile)}</dd>
+        </>
+      )}
       <dt>Model đã giao</dt>
       <dd>
         {profile.model || "Mặc định worker"}

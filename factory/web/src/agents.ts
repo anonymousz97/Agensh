@@ -32,7 +32,9 @@ export type AgentProfile = AgentChoice & {
   instructions?: string;
   skills?: string[];
 };
-export type AgentSnapshot = AgentProfile & {
+export type AgentSnapshot = Omit<AgentProfile, "runtime"> & {
+  runtime?: AgentProfile["runtime"] | "antigravity";
+  mgy_profile?: string;
   requested_model: string | null;
   model_source: string;
   effort_source: string;
@@ -60,7 +62,25 @@ type Price = Record<
   "input" | "read" | "write" | "output" | "currency" | "version",
   string
 >;
+export type AntigravityProfile = {
+  name: string;
+  models: { id: string; name: string }[];
+  quotas: {
+    group: string;
+    window: string;
+    remaining: number;
+    reset_at: number | null;
+  }[];
+};
+export type AntigravityCatalog = {
+  version: string | null;
+  observed_at: number | null;
+  status: "ready" | "unavailable" | "offline" | "stale" | "unknown";
+  profiles: AntigravityProfile[];
+};
+
 export type AgentSettings = Record<Scope, Policy> & {
+  antigravity: AntigravityCatalog | null;
   admin: boolean;
   roles: string[];
   kinds: string[];
@@ -117,14 +137,20 @@ export const practices: Record<string, string> = {
   document: "Tài liệu",
   performance: "Đo hiệu năng",
 };
+export function profileLabel(name: string) {
+  return name === "@default" ? "Mặc định của agy" : name;
+}
+
 export const runtimeName = (value?: string) =>
-  value === "codex"
-    ? "Codex exec"
-    : value === "auto"
-      ? "Theo vai trò"
-      : value === "checks"
-        ? "Chỉ kiểm tra"
-        : "Agensh ACP";
+  value === "antigravity"
+    ? "Antigravity"
+    : value === "codex"
+      ? "Codex exec"
+      : value === "auto"
+        ? "Theo vai trò"
+        : value === "checks"
+          ? "Chỉ kiểm tra"
+          : "Agensh ACP";
 export function origin(source: string) {
   const [scope, role] = source.split(".");
   const names: Record<string, string> = {
@@ -141,7 +167,7 @@ export function origin(source: string) {
   );
 }
 
-export function optimizationSummary(p: AgentProfile) {
+export function optimizationSummary(p: AgentProfile | AgentSnapshot) {
   return [
     p.targeted_reads && "Đọc theo phạm vi",
     p.compact_tools && "Tắt Apps, plugin và tìm kiếm web",

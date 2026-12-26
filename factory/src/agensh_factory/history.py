@@ -166,7 +166,9 @@ def register_history_routes(app, DB, USER, settings):
                 for item in result["items"]:
                     if item["status"] in ("backlog", "ready", "failed", "cancelled"):
                         try:
-                            item["assignment"] = preview(context, item["agent"], run)
+                            item["assignment"] = preview(
+                                context, item["agent"], run, admin=db.info.get("admin")
+                            )
                         except Rejected as error:
                             item["assignment"] = {"error": str(error)}
         return result

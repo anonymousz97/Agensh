@@ -96,7 +96,7 @@ export function CapacityPanel({
           }
         />
         <Metric
-          label="Phiên Codex đã ghi nhận"
+          label="Phiên agent đã ghi nhận"
           value={sessions?.observed ?? "—"}
           note={
             sessions?.missing_identity

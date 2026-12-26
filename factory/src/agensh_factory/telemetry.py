@@ -1,4 +1,4 @@
-"""Replay-safe import of normalized Agensh ledger records and native Codex usage."""
+"""Replay-safe import of normalized Agensh ledger records and native CLI usage."""
 
 import time
 from pathlib import Path

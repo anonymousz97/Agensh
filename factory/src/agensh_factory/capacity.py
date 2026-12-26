@@ -90,7 +90,7 @@ def report(db, project_id, run_id, capacity):
     slots = []
     active_threads = set()
     confirmed = online
-    runtimes = ("agensh", "codex")
+    runtimes = ("agensh", "codex", "antigravity")
     for item, trace in live:
         sample = snapshot.samples.get(item.id) if usable else None
         health = (

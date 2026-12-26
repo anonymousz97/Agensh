@@ -3,9 +3,10 @@ import type { AgentSettings, Policy, Scope } from "./agents";
 import { api } from "./api";
 import { date } from "./components";
 import type { Project, RunRecord } from "./types";
-import { runtimeName } from "./agents";
+import { profileLabel, runtimeName } from "./agents";
 import { AgentEditor, type EditTarget } from "./AgentEditor";
 import { Profiles, Rules } from "./AgentTables";
+import { AntigravityAccounts } from "./Antigravity";
 import { ModelRegistry, registryState } from "./ModelRegistry";
 
 const sections = ["Hồ sơ agent", "Quy tắc định tuyến", "Model Registry"];
@@ -80,38 +81,43 @@ export function AgentsView({
     <div className="agent-space">
       <div className="agent-banner">
         <div className="agent-nav" role="group" aria-label="Thiết lập agent">
-          {sections.map((s, i) => (
-            <button
-              key={s}
-              aria-pressed={section === i}
-              onClick={() => {
-                switchTo(i);
-                setMessage("");
-                setError("");
-              }}
-            >
-              {s}
-            </button>
-          ))}
+          {(settings.antigravity ? [...sections, "Antigravity"] : sections).map(
+            (s, i) => (
+              <button
+                key={s}
+                aria-pressed={section === i}
+                onClick={() => {
+                  switchTo(i);
+                  setMessage("");
+                  setError("");
+                }}
+              >
+                {s}
+              </button>
+            ),
+          )}
         </div>
-        <div className="agent-connection">
-          <strong>
-            Codex ·{" "}
-            {registry.status === "ready"
-              ? registry.models.length + " model"
-              : registryState[registry.status]}
-          </strong>
-          <small>
-            {registry.version ?? "Chưa rõ phiên bản"} ·{" "}
-            {date(registry.observed_at)}
-          </small>
-        </div>
+        {section !== 3 && (
+          <div className="agent-connection">
+            <strong>
+              Codex ·{" "}
+              {registry.status === "ready"
+                ? registry.models.length + " model"
+                : registryState[registry.status]}
+            </strong>
+            <small>
+              {registry.version ?? "Chưa rõ phiên bản"} ·{" "}
+              {date(registry.observed_at)}
+            </small>
+          </div>
+        )}
       </div>
       {run && (
         <p className="agent-order">
           Run đang chọn · {run.name}{" "}
           <strong>
             {runtimeName(run.runtime)}
+            {run.mgy_profile && " · " + profileLabel(run.mgy_profile)}
             {run.model ? " · " + run.model : ""}
             {run.effort ? " / " + run.effort : ""}
           </strong>{" "}
@@ -130,7 +136,7 @@ export function AgentsView({
           {error}
         </p>
       )}
-      {section !== 2 && (
+      {section < 2 && (
         <>
           <div className="agent-scope">
             <div
@@ -170,7 +176,7 @@ export function AgentsView({
           </div>
           <p className="agent-order">
             {section === 0
-              ? "Ưu tiên model và reasoning theo từng trường"
+              ? "Ưu tiên model và reasoning cho Codex"
               : "Ưu tiên chọn vai trò"}
             <strong>
               {section === 0
@@ -195,6 +201,8 @@ export function AgentsView({
             void commit(changes).catch((e) => setError(String(e)))
           }
         />
+      ) : section === 3 && settings.antigravity ? (
+        <AntigravityAccounts catalog={settings.antigravity} stale={stale} />
       ) : (
         <ModelRegistry
           settings={settings}

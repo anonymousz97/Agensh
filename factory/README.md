@@ -1,7 +1,8 @@
 # SWE-Agent-Factory 0.3
 
 Quản lý công việc của nhiều dự án, giao cho Codex qua Agensh ACP hoặc
-`codex exec`, kiểm tra thay đổi và nghiệm thu theo đúng commit. Kết quả
+`codex exec`, hay dùng Antigravity CLI với profile `mgy`. Kiểm tra thay đổi
+và nghiệm thu theo đúng commit. Kết quả
 nằm trong mirror riêng của Factory. Người vận hành quyết định khi nào đưa
 mã đã duyệt về repository nguồn.
 
@@ -52,10 +53,10 @@ uv run --project factory --locked factory serve
 uv run --project factory --locked factory worker
 ```
 
-Kiểm tra `/readyz` và trạng thái worker trên thanh điều hướng. Để giao cho
-model, cài và đăng nhập Codex trên máy chạy worker rồi kiểm tra bằng
-`codex login status`. Worker kiểm tra định kỳ, có thể mất một phút để giao
-diện cập nhật. Chọn **Kiểm tra baseline** để thử các lệnh nghiệm thu mà
+Kiểm tra `/readyz` và trạng thái worker trên thanh điều hướng. Đăng nhập
+trên máy worker theo runtime muốn dùng. Với Codex, chạy `codex login status`.
+Với Antigravity, kiểm tra `agy --version` và `mgy list` nếu dùng nhiều tài khoản.
+Worker kiểm tra định kỳ, khoảng một phút với Codex và ba phút với Antigravity. Chọn **Kiểm tra baseline** để thử các lệnh nghiệm thu mà
 không gọi model. Dùng Ctrl+C trong từng terminal để dừng. Với dịch vụ cho
 nhóm, xem [hướng dẫn Compose](../docs/factory-operations.md) trước khi mở
 quyền truy cập. Cấu hình TLS và `FACTORY_SECURE_COOKIE=1` khi dùng HTTPS.
@@ -99,7 +100,7 @@ ngoài. Run giữ bản chụp cấu hình lúc tạo. Tạo run mới khi thay 
 
 ## Agents & Models
 
-Đặt model và reasoning trong **Toàn Factory** hoặc **Dự án**, theo từng
+Với Codex, đặt model và reasoning trong **Toàn Factory** hoặc **Dự án**, theo từng
 vai trò. Chọn **Theo vai trò** khi tạo run để dùng runtime của hồ sơ.
 Để trống model của run nếu Main và Helper cần dùng hai model khác nhau.
 Tạo một task cho mỗi vai trò hoặc dùng quy tắc theo loại việc và độ phức tạp.
@@ -107,7 +108,15 @@ Tạo một task cho mỗi vai trò hoặc dùng quy tắc theo loại việc v�
 Khi giao task, mỗi trường lấy giá trị ưu tiên theo thứ tự task, run, dự án,
 Factory và mặc định worker. Hồ sơ được lưu theo attempt. Đổi hồ sơ chỉ
 áp dụng cho lần giao sau. Xem [hướng dẫn cấu hình](../docs/factory-agents.md)
-về quyền, giới hạn, model dự phòng, API và nâng cấp lên schema `0022`.
+về quyền, giới hạn, model dự phòng, API và nâng cấp lên schema `0023`.
+
+### Antigravity và mgy
+
+Quản trị viên mở **Agents & Models → Antigravity** để kiểm tra profile đã
+đăng nhập, model và hạn mức. Trong **Giao việc → Tạo run** chọn **Antigravity**,
+chọn profile và model rồi **Start run**. Giao task vào run đó. Muốn chạy hai
+tài khoản song song, chọn hai run riêng và đảm bảo còn hai slot. Factory giữ
+nguyên profile khi retry. Xem [cách cài đặt và kiểm tra](../docs/factory-agents.md#antigravity-và-mgy).
 
 ## Tài khoản và phạm vi
 
@@ -147,8 +156,11 @@ Không nhập mật khẩu hoặc token vào giao diện, câu lệnh, URL hoặ
 | `FACTORY_CI_DOCKER_HOST` | Chung daemon với Gitea | Socket Unix của daemon CI riêng, đã cấu hình trong Compose |
 | `FACTORY_REPOSITORY_ROOT` | Thư mục cha của cwd | Allowlist root cho local repositories; chạy CLI từ repo root |
 | `FACTORY_MAX_WORKERS` | `2` | Slot cap cho một runner process |
-| `FACTORY_TASK_TIMEOUT` | `300` giây mỗi process | Giới hạn thời gian Codex hoặc từng acceptance command |
+| `FACTORY_TASK_TIMEOUT` | `300` giây mỗi process | Giới hạn thời gian agent hoặc từng acceptance command |
 | `FACTORY_CODEX_BINARY` | `codex` | Executable trên worker host |
+| `FACTORY_AGY_BINARY` | `agy` | Antigravity CLI trên worker. Đặt chuỗi rỗng để tắt |
+| `FACTORY_MGY_BINARY` | `mgy` | Dò profile qua `mgy list`. Đặt chuỗi rỗng để dùng profile mặc định của agy |
+| `MULTIGRAVITY_PROFILES_DIR` | `~/.config/multigravity-profiles` | Thư mục profile đã khởi tạo của mgy trên máy worker |
 | `FACTORY_AGENSH_ROOT` | Agensh root trong editable install | Source chứa AcpClient, EventTap và Codex adapter; đặt rõ khi cài wheel |
 | `FACTORY_SECURE_COOKIE` | `0` | Đặt `1` khi phục vụ HTTPS |
 | `FACTORY_WEB_DIST` | `factory/web/dist` trong editable install | Override đường dẫn built web khi đóng gói |

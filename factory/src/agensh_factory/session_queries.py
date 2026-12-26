@@ -19,7 +19,7 @@ def report(db, row):
     condition = (
         Event.attempt_id == row.id,
         Event.project_id == row.project_id,
-        Event.kind.like("codex.%" if row.runtime == "codex" else "acp.%"),
+        Event.kind.like(row.runtime + ".%" if row.runtime in ("codex", "antigravity") else "acp.%"),
     )
     total = db.scalar(select(func.count()).select_from(Event).where(*condition))
     partial = bool(row.telemetry_error or not feed)

@@ -186,6 +186,7 @@ function Content({
         )}
       {form && (
         <TaskForm
+          run={run}
           project={project}
           tasks={data.tasks}
           item={form === true ? undefined : form}

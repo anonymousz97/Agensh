@@ -1,9 +1,101 @@
 # Chọn model theo vai trò và dự án
 
-Mở **Agents & Models** sau khi chọn một dự án. Worker cần đăng nhập
-Codex để lấy danh sách model. Tab này dùng chung cho hai cách chạy
-**Agensh ACP** và **Codex exec**. Cả hai đều gọi Codex. Các harness của
-benchmark khác chưa được nối vào Factory.
+Mở **Agents & Models** sau khi chọn một dự án. **Agensh ACP** và **Codex exec**
+dùng Codex. **Antigravity** dùng CLI `agy` trên worker, hỗ trợ nhiều tài khoản
+qua `mgy`. Đăng nhập tại máy worker cho runtime muốn dùng.
+
+## Antigravity và mgy
+
+### Chọn một tài khoản cho mỗi run
+
+1. Dùng tài khoản hệ điều hành chạy worker. Kiểm tra `agy --version` rồi
+   `mgy list`. Đã thử trên macOS với Antigravity CLI 1.6.4 và mgy dùng
+   thư mục HOME riêng cho mỗi profile. Nếu chưa đăng nhập, chạy
+   `mgy ten-profile` trong terminal và hoàn tất đăng nhập. Kiểm tra bằng
+   `mgy ten-profile models` và `mgy ten-profile usage`. Thay `ten-profile`
+   bằng tên thực tế. Khi chỉ dùng agy, chạy `agy login` và `agy models`.
+2. Quản trị viên khởi tạo Factory mở **Agents & Models → Antigravity**.
+   Chọn **Xem model** dưới từng tài khoản để đối chiếu ID. Hạn mức là số
+   còn lại cho cả tài khoản, kể cả sử dụng ngoài Factory. Nếu không đọc được
+   `agy usage`, UI báo chưa có số đo. Worker dò khoảng ba phút một lần.
+   Mất heartbeat từ 15 giây hoặc mẫu cũ từ sáu phút sẽ chặn chọn profile mới.
+3. Trong **Giao việc → Tạo run**, chọn **Antigravity · agy / mgy**, chọn
+   profile và một model. Chọn **Mirror nội bộ** để thử trên repo tin cậy.
+   Bấm **Tạo run**, **Kiểm tra trước khi chạy**, rồi **Start run**.
+   Giao task bằng **Giao vào run · Antigravity**. Chỉ quản trị viên được
+   xem danh mục và gắn tài khoản. Operator của dự án có thể giao việc vào
+   run đã gắn. Điều đó cho phép tiêu hạn mức của profile đã chọn.
+4. Để chạy bằng hai tài khoản, tạo hai run với hai profile khác nhau.
+   Cần hai slot worker, hai task độc lập, không bị chặn bởi quyền, giới hạn
+   vai trò, ngân sách hoặc xung đột. Khi gặp lỗi, kiểm tra **Sessions**,
+   **Logs** và quota trước khi thử lại. Retry cùng run vẫn dùng profile cũ.
+   Factory không tự chuyển tài khoản hoặc chuyển sang Codex.
+5. Mỗi run chốt một cặp profile và model dùng chung cho các vai trò. ID model
+   đã gồm biến thể nếu có. Giữ vai trò, quyền, timeout, giới hạn token, quy tắc
+   định tuyến, kiểm tra baseline, gợi ý đọc file, chỉ dẫn và skills. Bỏ model
+   và effort Codex ghi riêng trên task nếu có. Dự phòng model và các tùy chọn
+   dành riêng cho Codex không áp dụng. Run `auto` và giao ngoài run vẫn dùng
+   Codex. Hãy tạo run mới nếu cần đổi model hoặc tài khoản.
+
+### Worker và quyền riêng tư
+
+- Đặt `FACTORY_AGY_BINARY` và `FACTORY_MGY_BINARY` thành đường dẫn tuyệt đối
+  nếu worker có PATH khác terminal. Đặt `MULTIGRAVITY_PROFILES_DIR` khi mgy
+  dùng thư mục riêng. Khởi động lại worker sau khi đổi môi trường. Bản
+  Compose tiêu chuẩn chưa đóng gói agy, mgy hay Keychain của máy Mac.
+- Factory chỉ gọi `mgy list` để tìm tối đa 32 tên hợp lệ. Tên dài 1–64 ký tự
+  ASCII, bắt đầu bằng chữ, số hoặc gạch dưới, có thể chứa dấu chấm và
+  gạch nối. Bỏ qua tên lệnh quản lý và thư mục profile dạng symlink.
+  Không có mgy hoặc đặt `FACTORY_MGY_BINARY=""` sẽ cho phép chọn rõ
+  `@default` của agy. Đặt `FACTORY_AGY_BINARY=""` để tắt dò và chạy agy.
+- Worker chạy trực tiếp `agy --no-server` với HOME và USERPROFILE của
+  profile đã khởi tạo. Tránh thay đổi liên kết và cấu hình Keychain do
+  wrapper mgy tạo khi khởi động. Factory không đọc kho đăng nhập, không
+  gửi thông tin xác thực về trình duyệt. Tên profile nằm trong cấu hình
+  run và backup. Không đặt bí mật trong tên. Tên trỏ đến thư mục trên
+  worker, vì vậy việc đăng nhập lại profile đó có thể thay đổi tài khoản.
+- Mỗi lượt nhận một prompt qua stdin ở clone riêng. Worker bật sandbox,
+  từ chối URL và MCP trong phiên, tắt lệnh slash. Vai trò chỉ đọc dùng
+  chế độ plan, từ chối ghi file và chạy lệnh. Factory kiểm tra lại checkout
+  trước bàn giao. Chỉ dùng repository và lệnh nghiệm thu tin cậy. Profile
+  mgy có thể dùng chung lịch sử và cài đặt agy trên máy. Factory không
+  dùng resume và không quét lịch sử cá nhân. Tệp sự kiện riêng trên máy
+  worker có thể chứa dữ liệu nhạy cảm. Bảo vệ thư mục dữ liệu và backup.
+- **Token burn** ghi provider `antigravity` với model đã xác nhận ở sự kiện
+  init. CLI 1.6.4 trả input chưa cache và cache đọc riêng. Factory cộng
+  hai trường thành input chuẩn, tính ngân sách bằng input chuẩn cộng
+  output. Thinking đã nằm trong output. Không áp giá Codex cho agy.
+  Xem [giao thức CLI](https://antigravity.google/docs/cli/headless/) và
+  [quyền công cụ](https://antigravity.google/docs/cli/permissions/).
+
+### API và kiểm thử thật
+
+Đọc `antigravity.profiles` trong `GET /api/projects/{id}/agents` bằng tài
+khoản quản trị. Tạo run bằng `POST /api/projects/{id}/runs` với ID có trong
+`models` của profile. Ví dụ sau dùng tên minh họa.
+
+```json
+{
+  "name": "Kiểm tra README",
+  "runtime": "antigravity",
+  "mgy_profile": "team-a",
+  "model": "gemini-4-carbon-low",
+  "delivery": "local",
+  "workers": 1,
+  "timeout": 300
+}
+```
+
+Gửi `runtime: "antigravity"` và `run_id` khi dispatch. Kiểm thử dưới đây
+tạo repo tạm và **tiêu quota thật** của hai profile. Chọn một ID model
+cùng có trên cả hai tài khoản.
+
+```bash
+FACTORY_LIVE_ANTIGRAVITY=1 FACTORY_LIVE_MGY_PROFILES=team-a,team-b \
+FACTORY_LIVE_AGY_MODEL=gemini-4-carbon-low \
+uv run --locked --project factory python -m pytest -c factory/pyproject.toml \
+  factory/tests/test_live_antigravity.py -qs
+```
 
 ## Cấu hình Main và Helper
 
@@ -31,7 +123,7 @@ phụ thuộc, nghiệm thu phần của Main rồi mới giao phần của Help
 trò Reviewer không cấp quyền duyệt hay merge. Dự án bắt buộc PR vẫn cần
 reviewer độc lập theo [quy định bàn giao](factory-delivery.md).
 
-## Khi nhiều cấu hình cùng áp dụng
+## Khi nhiều cấu hình Codex cùng áp dụng
 
 - Vai trò trên task được ưu tiên. Nếu chọn **Tự động**, Factory xét quy
   tắc dự án từ trên xuống, sau đó xét quy tắc chung. Một quy tắc có thể
@@ -88,7 +180,7 @@ chỉnh sửa. Xem [cách cấu hình và đo trên từng task](factory-token-o
 ## API và nâng cấp
 
 Dùng cookie đăng nhập và header `X-Factory-Request: 1` với lệnh ghi.
-`GET /api/projects/{id}/agents` trả `global`, `project`, `registry` và các
+`GET /api/projects/{id}/agents` trả `global`, `project`, `registry`, `antigravity` và các
 giá trị cho phép. Chỉ quản trị viên Factory được ghi `PUT /api/agents`.
 Owner ghi `PUT /api/projects/{id}/agents`. Mỗi PUT thay trọn cấu hình
 trong phạm vi đó. Đọc cấu hình trước, giữ các trường muốn kế thừa trong
@@ -119,7 +211,7 @@ Ví dụ cho dự án chưa từng cấu hình. Thay ID minh họa bằng ID t�
 ```
 
 Task nhận đối tượng `agent` gồm `role`, `kind`, `complexity`, `model`,
-`effort`. Gửi `agent: null` khi muốn xóa lựa chọn. Run nhận `model` và
+`effort`. Gửi `agent: null` khi muốn xóa lựa chọn. Run Codex nhận `model` và
 `effort` tùy chọn. Trên web, run mới dùng `auto`. API giữ mặc định
 `agensh` nếu bỏ qua `runtime` để tương thích với client cũ.
 
@@ -131,9 +223,10 @@ trong trường `agent_revision` lúc dispatch. Server từ chối nếu kết q
 quyền, version task hay idempotency key.
 
 Schema `0022` bổ sung hồ sơ, cấu hình task, reasoning của run và bản chụp
-attempt. Trước khi nâng cấp, dừng API và worker, sao lưu bằng đúng phiên
+attempt. Schema `0023` thêm `runs.mgy_profile` có thể để trống đối với
+run cũ. Trước khi nâng cấp, dừng API và worker, sao lưu bằng đúng phiên
 bản đang chạy và kiểm tra archive. Nâng cấp cả web, API, worker và
 `tasks/software_factory` cùng nhau, chạy `factory migrate` rồi kiểm tra
 `/readyz`. Attempt cũ dùng cấu hình run cũ, lịch sử thiếu dữ liệu không
-được gán thêm tên model. Khi khôi phục từ archive `0021`, dùng bản
-`0021` để restore trước khi nâng cấp. Xem [hướng dẫn sao lưu](factory-backup.md).
+được gán thêm tên model. Khi khôi phục từ archive cũ, dùng đúng phiên
+bản schema của archive để restore trước khi nâng cấp. Xem [hướng dẫn sao lưu](factory-backup.md).

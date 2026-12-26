@@ -174,10 +174,12 @@ export function OverrideFields({
   project,
   task,
   forTask = false,
+  antigravity,
 }: {
   project: string;
   task?: TaskAgent | null;
   forTask?: boolean;
+  antigravity?: string | null;
 }) {
   const { data, error } = useObserved<AgentSettings>(
     "/projects/" + project + "/agents",
@@ -224,18 +226,32 @@ export function OverrideFields({
             </label>
           </>
         )}
-        {data ? (
+        {antigravity ? (
+          <small className="agent-wide">
+            Run Antigravity dùng <strong>{antigravity}</strong> cho mọi vai trò.
+            {(task?.model || task?.effort) && (
+              <label className="form-check">
+                <input type="checkbox" required />
+                Bỏ model và reasoning của Codex trên task này khi lưu
+              </label>
+            )}
+            <input type="hidden" name="model" value="" />
+            <input type="hidden" name="effort" value="" />
+          </small>
+        ) : data ? (
           <ModelFields settings={data} choice={task} />
         ) : (
           <small role="status" className="agent-wide">
             {error || "Đang tải model…"}
           </small>
         )}
-        <small className="agent-wide">
-          {forTask
-            ? "Lựa chọn trên task ưu tiên hơn run và hồ sơ."
-            : "Để kế thừa nếu mỗi vai trò dùng model riêng. Model chọn ở đây áp dụng cho cả run, trừ task có lựa chọn riêng."}
-        </small>
+        {!antigravity && (
+          <small className="agent-wide">
+            {forTask
+              ? "Lựa chọn trên task ưu tiên hơn run và hồ sơ."
+              : "Để kế thừa nếu mỗi vai trò dùng model riêng. Model chọn ở đây áp dụng cho cả run, trừ task có lựa chọn riêng."}
+          </small>
+        )}
       </div>
     </fieldset>
   );

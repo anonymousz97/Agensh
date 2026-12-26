@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sqlalchemy import select
 
 from .domain import Rejected
-from .models import AgentPolicy
+from .models import AgentPolicy, public_profile
 
 Role = Literal[
     "main", "helper", "planner", "architect", "developer", "junior", "reviewer", "tester", "documentation"
@@ -16,7 +16,7 @@ Role = Literal[
 Kind = Literal["general", "feature", "bugfix", "refactor", "design", "review", "test", "docs", "research"]
 Complexity = Literal["simple", "normal", "complex"]
 Skill = Literal["plan", "review", "test", "document", "performance"]
-Runtime = Literal["checks", "codex", "agensh", "auto"]
+Runtime = Literal["checks", "codex", "agensh", "auto", "antigravity"]
 ModelId = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=120, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:/-]*$")
 ]
@@ -116,11 +116,9 @@ def routing_context(db, project_id):
     return policy(db, "global"), policy(db, project_id), observation(db)
 
 
-def preview(context, selection, run):
+def preview(context, selection, run, *, admin=False):
     role, spec = resolve_agent(context, selection, run, run.runtime if run else "codex")
-    if spec:
-        spec.pop("instructions", None)
-    return {"agent_role": role, "agent_profile": spec}
+    return {"agent_role": role, "agent_profile": public_profile(spec, admin=admin)}
 
 
 def resolve_agent(context, task_agent, run, runtime):
@@ -172,7 +170,28 @@ def resolve_agent(context, task_agent, run, runtime):
         spec["timeout"] = min(run.timeout, spec["timeout"] or run.timeout)
         if run.delivery == "gitea" and spec["permissions"] == "read-only":
             raise Rejected("Read-only assignments cannot deliver a PR. Use a local run")
-    select_model(catalog, spec, factory.disabled_models)
+    if runtime == "antigravity":
+        if selection.get("model") or selection.get("effort"):
+            raise Rejected("Remove the task's Codex model and effort to use the Antigravity run model")
+        if not run.model or not run.mgy_profile or run.model in factory.disabled_models:
+            raise Rejected("Select an enabled Antigravity model and profile in a new run")
+        # Model IDs encode the variant. Codex defaults and fallback never cross providers.
+        spec.update(
+            provider="antigravity",
+            mgy_profile=run.mgy_profile,
+            model=run.model,
+            requested_model=run.model,
+            model_source="run",
+            effort=None,
+            effort_source="run",
+            fallback_model=None,
+            compact_tools=False,
+            tool_output_token_limit=0,
+            detect_repeated_actions=False,
+            no_progress_warning=False,
+        )
+    else:
+        select_model(catalog, spec, factory.disabled_models)
     # Opt-in comparison protects a browser preview against concurrent edits and new fallback decisions.
     decision = (
         spec["versions"],
@@ -183,6 +202,8 @@ def resolve_agent(context, task_agent, run, runtime):
         spec["effort"],
         spec.get("fallback_reason"),
     )
+    if runtime == "antigravity":
+        decision += (run.mgy_profile,)
     spec["revision"] = hashlib.sha256(json.dumps(decision, sort_keys=True).encode()).hexdigest()
     return role, spec
 

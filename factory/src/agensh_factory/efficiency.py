@@ -173,7 +173,7 @@ def outcomes(db, scope, project_id):
             earlier.task_id == a.task_id,
             # Exclude the current key before looking up runtime in the base table.
             earlier.id != a.id,
-            earlier.runtime.in_(("agensh", "codex")),
+            earlier.runtime.in_(("agensh", "codex", "antigravity")),
             or_(
                 earlier.created_at < a.created_at, and_(earlier.created_at == a.created_at, earlier.id < a.id)
             ),

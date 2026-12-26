@@ -9,7 +9,7 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
 
 | Đối tượng | Nơi xác nhận | Khi thiếu bằng chứng |
 | --- | --- | --- |
-| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0022 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0023 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
 | Cấu hình agent | Phiên bản chung, phiên bản dự án và bản chụp tại lúc dispatch | Giữ mặc định runtime nếu không có lựa chọn. Không dùng cấu hình để suy ra usage |
 | Git và nhánh tích hợp | Bare mirror riêng theo project | Dừng tích hợp khi base hoặc head đổi |
 | Checkout của worker | Quan sát theo attempt và thời điểm | Giữ lần quan sát cuối hoặc báo thiếu dữ liệu |
@@ -97,14 +97,19 @@ hạn mức còn hiệu lực và thời hạn. Lượt đã bị hủy cần m�
 Một attempt chạy checks hoặc sync có thể dùng slot mà không mở phiên
 model. Reconnect cùng ID không làm tăng số thread. ID phiên đã ghi nhận
 được đếm riêng trong từng phạm vi và so sánh theo byte. Mỗi generation
-Codex hoặc ACP thiếu ID được báo riêng, kể cả dữ liệu cũ chưa có biên
+Codex, Antigravity hoặc ACP thiếu ID được báo riêng, kể cả dữ liệu cũ chưa có biên
 nhận. Lượt chưa cấp generation, checks và sync không được cộng vào số
 này. Số phiên đang mở trả về null khi mất heartbeat hoặc thiếu dữ liệu
 cần thiết để xác nhận phiên vẫn hoạt động.
 
 Agensh ACP ghi sự kiện có sequence và thời gian nguồn. Codex trực tiếp
 chạy một prompt tạm thời, dùng thời gian worker đọc sự kiện và tổng
-usage cuối lượt. Dữ liệu hiển thị trên web loại bỏ nội dung lệnh của
+usage cuối lượt. Antigravity tạo một phiên `agy --no-server` cho mỗi
+attempt. Worker xác thực model và workspace khi khởi tạo, kiểm tra
+`conversation_id` trên từng sự kiện và chỉ công nhận một kết quả thành
+công khi CLI thoát với mã 0. Các bước có usage được ghi theo ID attempt
+và chỉ số bước. Kết quả lũy kế chỉ bổ sung phần chênh lệch chưa ghi.
+Dữ liệu hiển thị trên web loại bỏ nội dung lệnh của
 tool và transcript. Không suy đoán model từ cấu hình nếu CLI không
 trả tên model. Xem [kiểm chứng Codex](factory-smoke.md).
 

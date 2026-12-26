@@ -27,6 +27,8 @@ package-check:
 # Requires a disposable factory_test database, local images and Chromium.
 acceptance: export FACTORY_TEST_GITEA = 1
 acceptance: export FACTORY_LIVE_CODEX = 0
+acceptance: export FACTORY_LIVE_ANTIGRAVITY = 0
+acceptance: export FACTORY_TEST_AGY = 0
 acceptance: export FACTORY_TEST_DEPLOY = 0
 acceptance:
 	@test -n "$$FACTORY_TEST_MYSQL_URL" || { echo "Set FACTORY_TEST_MYSQL_URL to a disposable MySQL factory_test database" >&2; exit 2; }
@@ -39,7 +41,7 @@ compose-smoke:
 
 # Explicitly opt in to billable real Codex calls. Run once on disposable SQLite.
 live:
-	env -u FACTORY_TEST_MYSQL_URL FACTORY_TEST_GITEA=1 FACTORY_LIVE_CODEX=1 \
+	env -u FACTORY_TEST_MYSQL_URL FACTORY_TEST_GITEA=1 FACTORY_LIVE_CODEX=1 FACTORY_LIVE_ANTIGRAVITY=0 \
 		uv run --locked pytest -c pyproject.toml tests/test_live_*.py -qs --tb=short
 
 # Separate opt-in for one billable browser-to-PR workflow on a temporary project.

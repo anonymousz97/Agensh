@@ -1,5 +1,5 @@
 import { useObserved } from "./useObserved";
-import { optimizationNotice } from "./agents";
+import { optimizationNotice, runtimeName } from "./agents";
 import { date } from "./components";
 
 type Trace = {
@@ -41,12 +41,12 @@ const coverage = {
 export function SessionTrace({
   project,
   attempt,
-  direct,
+  runtime,
   observed,
 }: {
   observed: number;
   project: string;
-  direct: boolean;
+  runtime: string;
   attempt: string;
 }) {
   const { data, error } = useObserved<Trace>(
@@ -56,9 +56,9 @@ export function SessionTrace({
   return (
     <section aria-label="Diễn biến phiên" className="session-trace">
       <h3>Diễn biến phiên</h3>
-      {direct && (
+      {runtime !== "agensh" && (
         <p className="muted">
-          Codex exec · Thời gian do worker ghi nhận khi đọc sự kiện.
+          {runtimeName(runtime)} · Thời gian do worker ghi nhận khi đọc sự kiện.
         </p>
       )}
       {error ? (

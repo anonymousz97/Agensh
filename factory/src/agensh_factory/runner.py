@@ -74,7 +74,7 @@ class Runner:
     def recover(self):
         with write(self.sessions) as db:
             maintenance.writable(db)
-            db.execute(delete(WorkerSnapshot).where(WorkerSnapshot.id == 3))
+            db.execute(delete(WorkerSnapshot).where(WorkerSnapshot.id.in_((3, 4))))
             list(db.scalars(select(Project).order_by(Project.id).with_for_update()))
             for row in db.scalars(select(Attempt).where(Attempt.status == "running")):
                 fence(db, row, "Runner restarted; inspect archived process state before retry")
@@ -96,6 +96,13 @@ class Runner:
                     samples={"codex": bool(version), "version": version, "models": models},
                 )
             )
+
+    def observe_antigravity(self):
+        from .antigravity import discover
+
+        samples = discover(self.settings)
+        with self.sessions.begin() as db:
+            db.merge(WorkerSnapshot(id=4, observed_at=time.time(), samples=samples))
 
     def controls(self):
         advance(self.sessions, self.settings)
@@ -186,7 +193,17 @@ class Runner:
             raise Cancelled("Cancellation requested before execution")
 
     def process(
-        self, attempt_id, arguments, directory, name, generation, *, archive=None, watch=None, activity=None
+        self,
+        attempt_id,
+        arguments,
+        directory,
+        name,
+        generation,
+        *,
+        archive=None,
+        watch=None,
+        activity=None,
+        env=None,
     ):
         self.checkpoint(attempt_id, generation)
         logs = self.settings.data / "attempts" / attempt_id
@@ -198,10 +215,12 @@ class Runner:
                 arguments,
                 cwd=directory,
                 stdout=stream,
-                stderr=subprocess.STDOUT,
+                stderr=subprocess.DEVNULL if env is not None else subprocess.STDOUT,
                 stdin=subprocess.PIPE if name == "agent-acp" else archive or subprocess.DEVNULL,
                 start_new_session=True,
-                env={
+                env=env
+                if env is not None
+                else {
                     key: value
                     for key, value in os.environ.items()
                     if not key.startswith(("FACTORY_", "GIT_"))
@@ -239,6 +258,10 @@ class Runner:
                                         {"generation": generation, "slot": row.slot},
                                         row.id,
                                     )
+                        elif row.runtime == "antigravity" and name == "agent":
+                            from .antigravity_stream import ingest
+
+                            ingest(db, row, output, activity=activity)
                         elif row.runtime == "codex" and name == "agent":
                             from .codex_telemetry import ingest
 
@@ -267,6 +290,10 @@ class Runner:
 
     @staticmethod
     def capture_usage(db, row, output, *, reason="interrupted", watch=None, activity=None):
+        if row.runtime == "antigravity":
+            from .antigravity_stream import ingest
+
+            return ingest(db, row, output, reason, activity=activity)
         from .codex_telemetry import ingest
 
         return ingest(db, row, output, reason, watch=watch, activity=activity)
@@ -333,10 +360,12 @@ class Runner:
                         db.flush()
                         audit(db, project.id, "source.conflict", "runner", {"id": conflict.id}, row.id)
                     raise ValueError("Source merge failed. Inspect the conflict queue")
-            if row.runtime in ("agensh", "codex"):
+            if row.runtime in ("agensh", "codex", "antigravity"):
                 phase = "instructions"
                 prompt = instructions(self.settings, row, task, checkout=path, base=base)
-            if row.runtime in ("agensh", "codex") and (row.agent_profile or {}).get("baseline_checks"):
+            if row.runtime in ("agensh", "codex", "antigravity") and (row.agent_profile or {}).get(
+                "baseline_checks"
+            ):
                 phase = "baseline"
                 self.checkpoint(attempt_id, generation)
                 baseline.check(self, run, row, project, path, branch, base)
@@ -364,19 +393,34 @@ class Runner:
                     with write(self.sessions) as db:
                         active, _ = self.assignment(db, attempt_id, generation)
                         index_evidence(db, active, agent_text=completion["summary"])
-            elif row.runtime == "codex":
+            elif row.runtime in ("codex", "antigravity"):
                 phase = "agent"
-                watch = ToolWatch(row.agent_profile)
                 activity = Recorder(directory, identity(row))
-                code, output = self.process(
-                    attempt_id,
-                    direct_command(self.settings, run, row, prompt),
-                    path,
-                    "agent",
-                    generation,
-                    watch=watch,
-                    activity=activity,
-                )
+                if row.runtime == "antigravity":
+                    from .antigravity import invocation
+
+                    with invocation(self.settings, run, row, prompt) as (command, env, stdin):
+                        code, output = self.process(
+                            attempt_id,
+                            command,
+                            path,
+                            "agent",
+                            generation,
+                            archive=stdin,
+                            env=env,
+                            activity=activity,
+                        )
+                else:
+                    watch = ToolWatch(row.agent_profile)
+                    code, output = self.process(
+                        attempt_id,
+                        direct_command(self.settings, run, row, prompt),
+                        path,
+                        "agent",
+                        generation,
+                        watch=watch,
+                        activity=activity,
+                    )
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
                     success = self.capture_usage(
@@ -388,7 +432,13 @@ class Runner:
                         activity=activity,
                     )
                 if not success:
+                    if row.runtime == "antigravity":
+                        raise ValueError(
+                            active.telemetry_error or "Antigravity exited without confirming success"
+                        )
                     raise ValueError("Codex did not confirm a successful turn. Inspect private agent.log")
+            elif row.runtime not in ("checks", "sync"):
+                raise ValueError("Unrecognized execution runtime")
             phase = "commit"
             self.checkpoint(attempt_id, generation)
             if (row.agent_profile or {}).get("permissions") == "read-only":
@@ -465,7 +515,7 @@ class Runner:
                     from .acp_telemetry import ingest
 
                     ingest(db, self.settings, active, finished=True)
-                elif active.runtime == "codex" and (directory / "agent.log").is_file():
+                elif active.runtime in ("codex", "antigravity") and (directory / "agent.log").is_file():
                     self.capture_usage(db, active, directory / "agent.log", watch=watch, activity=activity)
                 message = (
                     type(error).__name__
@@ -515,9 +565,11 @@ class Runner:
                         logging.warning("Waiting for database during recovery (%s)", type(exc).__name__)
                         self.stopping.wait(2)
                 # Keep supervision, cancellation and slot heartbeats responsive during cold stack starts.
-                with ThreadPoolExecutor(max_workers=4, thread_name_prefix="control") as lifecycle:
-                    controller = sampler = checker = capability = None
-                    next_sample = next_harness = 0
+                from .antigravity import REFRESH
+
+                with ThreadPoolExecutor(max_workers=5, thread_name_prefix="control") as lifecycle:
+                    controller = sampler = checker = capability = agy = None
+                    next_sample = next_harness = next_agy = 0
                     while not self.stopping.is_set():
                         if completed(controller, "lifecycle"):
                             controller = lifecycle.submit(self.controls)
@@ -527,6 +579,9 @@ class Runner:
                         if time.monotonic() >= next_harness and completed(capability, "harness availability"):
                             capability = lifecycle.submit(self.observe_harness)
                             next_harness = time.monotonic() + 60
+                        if time.monotonic() >= next_agy and completed(agy, "Antigravity availability"):
+                            agy = lifecycle.submit(self.observe_antigravity)
+                            next_agy = time.monotonic() + REFRESH
                         if completed(checker, "conflict check"):
                             checker = lifecycle.submit(check_next, self.sessions, self.settings)
                         try:

@@ -82,6 +82,7 @@ def authorize(db, request, settings, username):
     if role is None:
         raise HTTPException(403, "Insufficient permissions")
     db.info["role"] = role
+    db.info["admin"] = username == settings.username
     return username
 
 

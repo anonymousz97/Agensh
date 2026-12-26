@@ -1,7 +1,8 @@
-"""Scoped, compare-and-swap policy revisions. Only the worker talks to Codex."""
+"""Scoped, compare-and-swap policy revisions. Only workers probe native providers."""
 
 from typing import get_args
 
+from . import antigravity
 from .agents import (
     Complexity,
     GlobalPolicyInput,
@@ -74,13 +75,17 @@ def register_agents(app, DB, USER, settings):
             "skills": get_args(Skill),
             "admin": admin,
             "registry": registry(db),
+            "antigravity": antigravity.catalog(db) if admin else None,
         }
 
     @app.get("/api/projects/{project_id}/tasks/{task_id}/agent")
     def preview_agent(project_id: str, task_id: str, run_id: str | None = None, db=DB, user=USER):
         task = get_task(db, project_id, task_id)
         run = scoped_run(db, project_id, run_id) if run_id else None
-        return {**preview(routing_context(db, project_id), task.agent, run), "version": task.version}
+        return {
+            **preview(routing_context(db, project_id), task.agent, run, admin=db.info.get("admin")),
+            "version": task.version,
+        }
 
     @app.put("/api/projects/{project_id}/agents")
     def update_project_agents(project_id: str, payload: PolicyInput, db=DB, user=USER):

@@ -58,6 +58,8 @@ class Settings:
     timeout: int = 300
     codex_binary: str = "codex"
     agensh_root: Path = Path(__file__).resolve().parents[3]
+    agy_binary: str = ""
+    mgy_binary: str = "mgy"
 
     def __post_init__(self):
         # Match Settings.load even for programmatic hosts (e.g. /var vs /private/var on macOS).
@@ -88,6 +90,8 @@ class Settings:
             max_workers=int(os.environ.get("FACTORY_MAX_WORKERS", "2")),
             timeout=int(os.environ.get("FACTORY_TASK_TIMEOUT", "300")),
             codex_binary=os.environ.get("FACTORY_CODEX_BINARY", "codex"),
+            agy_binary=os.environ.get("FACTORY_AGY_BINARY", "agy"),
+            mgy_binary=os.environ.get("FACTORY_MGY_BINARY", "mgy"),
             agensh_root=Path(
                 os.environ.get("FACTORY_AGENSH_ROOT", str(Path(__file__).resolve().parents[3]))
             ).resolve(),

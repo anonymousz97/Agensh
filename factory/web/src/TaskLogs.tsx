@@ -318,7 +318,7 @@ function AttemptLog({
         )}
         {manifest &&
           !manifest.archive &&
-          ["agensh", "codex"].includes(current.runtime) &&
+          ["agensh", "codex", "antigravity"].includes(current.runtime) &&
           !data?.telemetry_error && (
             <p className="warning">Chưa có dữ liệu đo của phiên agent.</p>
           )}

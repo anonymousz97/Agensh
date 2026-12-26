@@ -81,7 +81,7 @@ def collect(db, settings, row, directory, detail):
             or received.get("telemetry_write_failures")
         ):
             row.telemetry_error = row.telemetry_error or "Incomplete native receipt after interruption"
-    if row.runtime == "codex" and (directory / "agent.log").exists():
+    if row.runtime in ("codex", "antigravity") and (directory / "agent.log").exists():
         from .runner import Runner
 
         Runner.capture_usage(db, row, directory / "agent.log")

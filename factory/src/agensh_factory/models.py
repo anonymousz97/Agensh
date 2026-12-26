@@ -112,6 +112,7 @@ class Run(Base):
     name: Mapped[str] = mapped_column(String(120))
     runtime: Mapped[str] = mapped_column(String(16))
     harness: Mapped[str] = mapped_column(String(16), default="codex")
+    mgy_profile: Mapped[str | None] = mapped_column(String(64))
     model: Mapped[str | None] = mapped_column(String(120))
     effort: Mapped[str | None] = mapped_column(String(32))
     workers: Mapped[int] = mapped_column(Integer, default=1)
@@ -407,6 +408,13 @@ def serialize(row):
     return {column.name: getattr(row, column.name) for column in row.__table__.columns}
 
 
+def public_profile(profile, *, admin=False):
+    if not profile:
+        return profile
+    hidden = {"instructions"} if admin else {"instructions", "mgy_profile"}
+    return {key: value for key, value in profile.items() if key not in hidden}
+
+
 def present(db, row):
     """Project-scoped public data. Raw check output and host details require ownership."""
     result = serialize(row)
@@ -414,11 +422,12 @@ def present(db, row):
         result.pop("request_key")
         result.pop("lease_id")
     if isinstance(row, Run):
+        if not db.info.get("admin"):
+            result.pop("mgy_profile")
         result.pop("prepare_token")
         result.pop("prepare_until")
     if isinstance(row, Attempt):
-        if row.agent_profile:
-            result["agent_profile"] = {k: v for k, v in row.agent_profile.items() if k != "instructions"}
+        result["agent_profile"] = public_profile(row.agent_profile, admin=db.info.get("admin"))
         result.update(workspace=None, telemetry_identity=None)
         # Only the scoped evidence route can disclose check log content.
         result["checks"] = [{**c, "output": ""} for c in row.checks]

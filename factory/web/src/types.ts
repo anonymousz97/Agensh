@@ -109,7 +109,8 @@ export type RunRecord = {
   id: string;
   project_id: string;
   name: string;
-  runtime: "checks" | "codex" | "agensh" | "auto";
+  runtime: "checks" | "codex" | "agensh" | "auto" | "antigravity";
+  mgy_profile?: string | null;
   effort: string | null;
   harness: string;
   model: string | null;

@@ -1,43 +1,15 @@
 """Direct codex exec produces JSONL without timestamps. Record only local observations."""
 
 import json
-import os
 import re
-import stat
-import time
 
+from .direct_stream import emit, read_batch
 from .evidence import index
-from .ledger import fingerprint
-from .models import Event, SessionTurn
-from .session_trace import observe, trace_for
+from .models import SessionTurn
+from .session_trace import trace_for
 from .telemetry import record
 
-LIMIT = 20 * 1024 * 1024
 TOOLS = ("command_execution", "file_change", "mcp_tool_call", "web_search", "dynamic_tool_call")
-
-
-def read_batch(path, row, feed, final):
-    # While the CLI is live, read only complete new records. At exit also
-    # reconcile usage by the same line numbers used by previous releases.
-    start = row.telemetry_offset
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as stream:
-        info = os.fstat(stream.fileno())
-        identity = f"{info.st_dev}:{info.st_ino}"
-        if not stat.S_ISREG(info.st_mode) or info.st_size > LIMIT:
-            raise ValueError("Invalid direct Codex log")
-        if (
-            (row.telemetry_identity and identity != row.telemetry_identity)
-            or info.st_size < start
-            or (start and fingerprint(stream, start) != feed.guard)
-        ):
-            raise ValueError("Direct Codex log changed")
-        offset = 0 if final else start
-        data = os.pread(stream.fileno(), info.st_size - offset, offset)
-        end = len(data) if final else data.rfind(b"\n") + 1
-        row.telemetry_identity = identity
-        row.telemetry_offset = offset + end
-        feed.guard = fingerprint(stream, row.telemetry_offset)
-    return data[start - offset : end], data if final else None
 
 
 def entries(data):
@@ -80,31 +52,6 @@ def reconcile(db, row, data):
         record(db, row.project_id, f"codex:{row.id}:missing", {"agent": "codex"}, row.id)
     elif summary:
         index(db, row, agent_text=summary)
-
-
-def emit(db, row, feed, kind, **fields):
-    seq, now = feed.last_seq + 1, time.time()
-    detail = dict(run_id=row.run_id, generation=row.generation, seq=seq, source="codex-exec")
-    item = dict(emitter="codex-exec", **fields)
-    if "stop" in fields:
-        detail["stop"] = fields["stop"]
-    if "reason" in fields:
-        detail["reason"] = fields["reason"]
-    if kind == "optimization.warning":
-        detail["status"] = fields["status"]
-    observe(db, row, feed, item, seq, now, kind, detail)
-    db.add(
-        Event(
-            project_id=row.project_id,
-            attempt_id=row.id,
-            source_key=f"exec:{row.id}:{row.generation}:{seq}",
-            kind="codex." + kind,
-            actor="codex",
-            detail=detail,
-            created_at=now,
-        )
-    )
-    db.flush()
 
 
 def project(db, row, feed, item, watch):

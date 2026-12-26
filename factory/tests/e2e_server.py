@@ -455,6 +455,8 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitSta
         password_hash=PasswordHash.recommended().hash("browser-tests-only-123"),
         signing_key="browser-fixture-session-key-not-production",
         timeout=10,
+        agy_binary=os.getenv("FACTORY_AGY_BINARY", "agy") if os.getenv("FACTORY_TEST_AGY") == "1" else "",
+        mgy_binary=os.getenv("FACTORY_MGY_BINARY", "mgy"),
     )
     migrate(settings.database_url)
     if os.environ.get("FACTORY_TEST_GITEA") == "1":

@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useObserved } from "./useObserved";
 import { api } from "./api";
 import { OverrideFields, modelChoice } from "./ModelFields";
-import { runtimeName } from "./agents";
+import { profileLabel, runtimeName, type AgentSettings } from "./agents";
+import { AntigravityFields } from "./Antigravity";
 import { BudgetDecision, ReservationFields } from "./BudgetPanel";
 import { Badge, Icon, date, labels, Modal, number, short } from "./components";
 import type { Project, RunRecord, System } from "./types";
@@ -177,7 +178,9 @@ export function RunBar({
           <div className="run-facts">
             <Badge status={run.state} />
             <span>
-              {runtimeName(run.runtime)} · {run.workers} worker(s)
+              {runtimeName(run.runtime)}
+              {run.mgy_profile && " · " + profileLabel(run.mgy_profile)} ·{" "}
+              {run.workers} worker(s)
             </span>
             <span>
               Timeout {run.timeout}s · thời hạn {run.duration}s
@@ -260,6 +263,17 @@ function RunForm({
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [runtime, setRuntime] = useState("auto");
+  const [binding, bind] = useState({ profile: "", model: "" });
+  const antigravity = runtime === "antigravity";
+  const accounts = useObserved<AgentSettings>(
+    antigravity ? "/projects/" + project.id + "/agents" : "",
+    0,
+  );
+  const ready =
+    !antigravity ||
+    (!!binding.model &&
+      !!binding.profile &&
+      accounts.data?.antigravity?.status === "ready");
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -271,6 +285,7 @@ function RunForm({
         delivery: f.get("delivery"),
         runtime: f.get("runtime"),
         ...modelChoice(f),
+        ...(antigravity ? { mgy_profile: f.get("mgy_profile") } : {}),
         workers: Number(f.get("workers")),
         timeout: Number(f.get("timeout")),
         duration: Number(f.get("duration")),
@@ -299,11 +314,16 @@ function RunForm({
           <select
             name="runtime"
             value={runtime}
-            onChange={(e) => setRuntime(e.target.value)}
+            onChange={(e) => {
+              setRuntime(e.target.value);
+              bind({ profile: "", model: "" });
+              setError("");
+            }}
           >
             <option value="auto">Theo vai trò · ACP hoặc Codex exec</option>
             <option value="agensh">Agensh ACP / Codex</option>
             <option value="codex">Codex exec trực tiếp</option>
+            <option value="antigravity">Antigravity · agy / mgy</option>
             <option value="checks">Chỉ acceptance checks</option>
           </select>
         </label>
@@ -323,7 +343,17 @@ function RunForm({
           Với PR Gitea, CI chạy ngoại tuyến trong container Linux. Chế độ chỉ
           kiểm tra dùng để đồng bộ nguồn qua Git tree.
         </small>
-        {runtime !== "checks" && <OverrideFields project={project.id} />}
+        {antigravity ? (
+          <AntigravityFields
+            settings={accounts.data}
+            error={accounts.error}
+            reload={() => accounts.reload()}
+            profile={binding.profile}
+            change={(profile, model) => bind({ profile, model })}
+          />
+        ) : (
+          runtime !== "checks" && <OverrideFields project={project.id} />
+        )}
         <div className="form-grid">
           <label>
             Số worker
@@ -400,7 +430,7 @@ function RunForm({
             {error}
           </p>
         )}
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || !ready}>
           {busy ? "Đang tạo…" : "Tạo run"}
         </button>
       </form>

@@ -41,6 +41,8 @@ def policy(settings, run, project, report):
             "reservation_tokens",
         )
     }
+    if run.runtime == "antigravity":
+        snapshot["mgy_profile"] = run.mgy_profile
     if run.effort:
         snapshot["effort"] = run.effort
     snapshot.update(

@@ -179,7 +179,7 @@ def register_evidence(app, DB, USER):
             attempt_id=row.id,
             checks=checks,
             agent={**_metadata(agent), "trust": "agent"}
-            if agent or row.runtime in ("agensh", "codex")
+            if agent or row.runtime in ("agensh", "codex", "antigravity")
             else None,
             base_sha=row.base_sha,
             head_sha=row.head_sha,

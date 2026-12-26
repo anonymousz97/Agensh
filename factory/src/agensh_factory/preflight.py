@@ -177,7 +177,12 @@ def probe(settings, project, run):
         disk_free_bytes=disk.free,
         at=time.time(),
     )
-    if run.runtime != "checks":
+    if run.runtime == "antigravity":
+        from .antigravity import preflight
+
+        _, _, result["harness_version"] = preflight(settings, run)
+        result["transport"] = "agy-stream-json"
+    elif run.runtime != "checks":
         result["harness_version"] = harness(settings, run.runtime)
     if run.delivery == "gitea":
         result["docker"] = docker_host()

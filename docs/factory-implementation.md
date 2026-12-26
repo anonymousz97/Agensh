@@ -1,7 +1,7 @@
 # SWE-Agent-Factory 0.3
 
 Factory phục vụ một nhóm trên một máy. Người điều hành giao task, theo
-dõi phiên Codex, kiểm tra nhánh, xét bằng chứng và duyệt đúng commit.
+dõi phiên Codex và Antigravity, kiểm tra nhánh, xét bằng chứng và duyệt đúng commit.
 Mỗi project có thành viên, mirror Git, lịch sử và hạn mức riêng. Có hai
 kiểu bàn giao, gồm tích hợp cục bộ và PR qua Gitea riêng của run.
 
@@ -22,7 +22,7 @@ flowchart LR
     Worker[Worker nhiều slot] <--> DB
     Worker --> Clone[Clone mỗi attempt]
     Git --> Clone
-    Clone --> Agent[Agensh ACP hoặc Codex exec]
+    Clone --> Agent[Agensh ACP, Codex exec hoặc Antigravity CLI]
     Agent --> Evidence[Biên nhận và telemetry]
     Evidence --> Worker
     Clone --> Local[Checks trên host]
@@ -66,6 +66,23 @@ Chế độ Agensh dùng AcpClient, EventTap và Codex adapter từ core. Profil
 Factory dùng lệnh giao việc riêng. Gitea tạo theo run khi chọn PR.
 Không cần khởi động Mattermost, board-service hoặc toàn bộ cụm benchmark
 để điều phối. Cấu hình mặc định của benchmark vẫn được kiểm tra riêng.
+
+## Antigravity với hai tài khoản mgy
+
+Ngày 26/12/2026, [kiểm thử tích hợp](../factory/tests/test_live_antigravity.py)
+đã chạy hai Project Run song song bằng `agy 1.6.4` trên macOS, mỗi run
+gắn với một profile mgy. Hai task dùng cùng model `gemini-4-carbon-low`
+và hai clone của một repo tạm. Worker ghi hai ID phiên khác nhau.
+
+| Nhiệm vụ | Kết quả | Input và output chuẩn hóa | Trong đó đọc cache |
+| --- | --- | ---: | ---: |
+| Tạo tệp có nội dung yêu cầu | Tạo đúng tệp, thay đổi commit | 53.379 | 33.154 |
+| Đọc dòng đầu README | Giữ nguyên commit và checkout | 26.773 | 10.943 |
+
+Cả hai qua kiểm tra và dừng ở bước chờ duyệt. Kiểm tra thêm trên trình
+duyệt đã xác nhận báo cáo, timeline, hoạt động và diff. Phát lại log theo
+từng đoạn vẫn cho cùng số token. Đây là số đo của hai lượt thử trên
+mirror nội bộ. Xem [quyền, phạm vi và cách dùng](factory-agents.md#antigravity-và-mgy).
 
 ## Những lần Factory tự phát triển
 

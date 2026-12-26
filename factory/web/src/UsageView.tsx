@@ -476,9 +476,9 @@ export function UsageView({
           {u.available && <Cost usage={u} />}
           <p className="footnote">
             Giới hạn mềm áp dụng lúc cấp lượt. Lượt đang chạy có thể vượt mức.
-            Các số liệu chỉ phản ánh usage đã nhận từ Codex và proxy. Tỷ lệ
-            trong ngoặc cho biết bao nhiêu bản ghi đã đo có báo thành phần đó.
-            Dấu — biểu thị chưa có số đo.
+            Các số liệu chỉ phản ánh usage đã nhận từ Codex, Antigravity và
+            proxy. Tỷ lệ trong ngoặc cho biết bao nhiêu bản ghi đã đo có báo
+            thành phần đó. Dấu — biểu thị chưa có số đo.
           </p>
         </>
       )}

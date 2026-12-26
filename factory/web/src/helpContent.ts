@@ -181,12 +181,26 @@ export const topics: Topic[] = [
     id: "agents",
     title: "Agent và model",
     intro:
-      "Dùng Agents & Models để đặt model, reasoning và quyền cho từng vai trò. Cả Agensh ACP lẫn Codex exec đều dùng Codex.",
+      "Agensh ACP và Codex exec dùng Codex theo hồ sơ vai trò. Antigravity dùng profile và model của từng Project Run.",
     terms:
-      "agent chính phụ main helper reviewer model registry routing fallback dự phòng login profile override",
+      "agent chính phụ main helper reviewer model registry routing fallback dự phòng login profile override agy mgy Antigravity multigravity quota nhiều tài khoản",
     tools: ["agents"],
     next: "runs",
     steps: [
+      {
+        title: "Kiểm tra Antigravity và các tài khoản mgy",
+        body: "Trên máy chạy worker, dùng đúng tài khoản hệ điều hành của worker để kiểm tra các lệnh bên dưới. Thay ten-profile bằng tên đã có trong danh sách. Đăng nhập trước bằng mgy ten-profile nếu cần. Khi chỉ dùng agy, đăng nhập bằng agy login.",
+        example: {
+          label: "Kiểm tra Antigravity CLI và profile mgy",
+          code: "agy --version\nmgy list\nmgy ten-profile models\nmgy ten-profile usage",
+        },
+        note: "Quản trị viên mở **Agents & Models → Antigravity** để xem từng profile, model và phần trăm hạn mức còn lại. Worker cập nhật khoảng 3 phút một lần. Hạn mức của tài khoản gồm cả hoạt động ngoài Factory.",
+      },
+      {
+        title: "Chạy song song với hai tài khoản",
+        body: "Trong **Giao việc → Tạo run**, chọn **Antigravity · agy / mgy**, chọn profile và model, sau đó bấm **Tạo run**. Bấm **Start run** và giao task vào run đã chọn. Lặp lại với profile khác cho task độc lập. Hai lượt chạy cùng lúc cần ít nhất hai slot trống và các giới hạn dự án, vai trò cho phép.",
+        note: "Chỉ quản trị viên Factory chọn tài khoản khi tạo run. Operator có thể giao task vào run đã cấu hình. Mọi vai trò dùng chung model của run. Bỏ model và reasoning Codex đặt riêng trên task trước khi giao. Factory không tự đổi tài khoản khi gặp lỗi hoặc hết hạn mức.",
+      },
       {
         title: "Cài Codex CLI nếu cần",
         body: "Chạy trên máy worker bằng tài khoản hệ điều hành chạy dịch vụ. Lệnh chỉ cài khi chưa tìm thấy codex trong PATH, dùng phiên bản của factory/deploy/Dockerfile. Nếu đã dùng Compose, CLI có sẵn trong worker.",
@@ -237,7 +251,7 @@ export const topics: Topic[] = [
   },
   {
     id: "runs",
-    title: "Giao việc cho Codex",
+    title: "Giao việc cho agent",
     intro:
       "Một run gom nhiều task của cùng dự án và giữ các lệnh nghiệm thu tại lúc tạo. Một attempt là một lượt thực thi của một task. Lượt gọi model dùng hạn mức thật.",
     terms:
@@ -262,7 +276,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Chọn đúng dự án và runtime",
-        body: "Trong **Giao việc**, bấm **Tạo run**. Chọn **Theo vai trò** để dùng runtime từ hồ sơ, mặc định là Agensh ACP. Hai lựa chọn Agensh ACP và Codex exec cố định cách chạy cho run. Chỉ acceptance checks không gọi model. Để thử trên repo mẫu, chọn **Mirror nội bộ**, 1 worker và thời hạn đủ cho cả agent lẫn kiểm thử.",
+        body: "Trong **Giao việc**, bấm **Tạo run**. Chọn **Theo vai trò** để dùng runtime từ hồ sơ, mặc định là Agensh ACP. Để chạy bằng một tài khoản mgy, chọn **Antigravity** rồi chọn profile và model. Agensh ACP và Codex exec dùng Codex. Chỉ acceptance checks không gọi model. Để thử trên repo mẫu, chọn **Mirror nội bộ**, 1 worker và thời hạn đủ cho cả agent lẫn kiểm thử.",
       },
       {
         title: "Kiểm tra và bắt đầu",
@@ -309,7 +323,7 @@ export const topics: Topic[] = [
       {
         title: "Đọc mức tiêu thụ",
         body: "Trong **Token burn**, chọn khoảng thời gian, dự án, run hoặc attempt cần xem. Tổng ngân sách dùng input cộng output. Cache đã nằm trong input, reasoning có thể nằm trong output. Final evaluation được tính riêng. Không cộng lại các số này.",
-        note: "Thiếu telemetry khác với dùng 0 token. Codex exec có thể trả token nhưng thiếu tên model. Chỉ ước tính chi phí khi có dữ liệu và đơn giá được công bố bằng factory add-price.",
+        note: "Thiếu telemetry khác với dùng 0 token. Factory tính phần đọc cache vào input Antigravity đúng một lần. Codex exec có thể trả token nhưng thiếu tên model. Chỉ ước tính chi phí khi có dữ liệu và đơn giá được công bố bằng factory add-price.",
       },
       {
         title: "So sánh hiệu quả giữa các lần chạy",
@@ -489,6 +503,11 @@ export const topics: Topic[] = [
       {
         title: "Không thấy dự án hoặc nút bị khóa",
         body: "Kiểm tra tài khoản và dự án đang chọn. Nhờ chủ dự án kiểm tra quyền trong Chi tiết dự án. Nếu hệ thống vừa restore và ở chế độ chỉ đọc, cần đối soát trên host trước khi ghi. Nếu phiên hết hạn, đăng nhập lại rồi mở đúng dự án.",
+      },
+      {
+        title: "Antigravity không thấy profile hoặc không chạy được",
+        body: "Kiểm tra agy --version, mgy list và đăng nhập trên máy worker. Nếu worker dùng PATH khác terminal, đặt FACTORY_AGY_BINARY và FACTORY_MGY_BINARY là đường dẫn tuyệt đối. Kiểm tra MULTIGRAVITY_PROFILES_DIR nếu dùng thư mục riêng. Khởi động lại worker khi đổi biến môi trường và tải lại sau khi worker cập nhật.",
+        note: "Nếu hết quota, kiểm tra mốc đặt lại trong **Agents & Models → Antigravity**. Chờ hạn mức mới hoặc chủ động tạo run khác sau khi kiểm tra task cũ. Nút Thử lại trong cùng run vẫn dùng profile của run đó.",
       },
       {
         title: "Worker ngoại tuyến hoặc chưa có model",

@@ -2,11 +2,12 @@
 
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
-from .agents import Effort, ModelId, Runtime
+from . import antigravity
+from .agents import Effort, ModelId, Runtime, policy
 from .budget import Action, Mode, allocation, forecast, validate
 from .domain import Rejected, audit, get_project
 from .model_registry import validate_choices
@@ -18,7 +19,8 @@ class RunInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=120)
     runtime: Runtime = "agensh"
-    harness: Literal["codex"] = "codex"
+    harness: Literal["codex", "antigravity"] | None = None
+    mgy_profile: str | None = Field(default=None, max_length=64)
     delivery: Literal["local", "gitea"] = "local"
     grace_seconds: int = Field(default=60, ge=0, le=3600)
     workers: int = Field(default=1, ge=1, le=32)
@@ -69,11 +71,26 @@ def register_run_routes(app, DB, USER, settings):
             raise Rejected("Run workers exceed configured host capacity")
         if not project.checks:
             raise Rejected("Configure acceptance commands before creating a run")
-        validate_choices(db, payload)
+        provider = "antigravity" if payload.runtime == "antigravity" else "codex"
+        if payload.harness and payload.harness != provider:
+            raise Rejected("Harness must match the run runtime")
+        if provider == "antigravity":
+            if user != settings.username:
+                raise HTTPException(403, "Only the Factory administrator can select a worker profile")
+            if payload.effort or payload.model in policy(db, "global").disabled_models:
+                raise Rejected("Choose an enabled Antigravity variant without a Codex effort override")
+            antigravity.require_model(antigravity.catalog(db), payload.mgy_profile, payload.model)
+        else:
+            if payload.mgy_profile is not None:
+                raise Rejected("Only Antigravity runs accept a profile")
+            validate_choices(db, payload)
         amount = forecast(allocation(db, project_id), payload, payload.runtime)
         validate(payload.budget_mode, payload.token_limit, max(amount, payload.reservation_tokens))
         row = Run(
-            project_id=project_id, checks=list(project.checks), **payload.model_dump(exclude={"budget_mode"})
+            project_id=project_id,
+            checks=list(project.checks),
+            harness=provider,
+            **payload.model_dump(exclude={"budget_mode", "harness"}),
         )
         db.add(row)
         db.flush()

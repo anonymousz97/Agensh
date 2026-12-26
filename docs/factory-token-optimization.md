@@ -110,4 +110,5 @@ Gọi `GET /api/projects/{id}/usage?include_efficiency=true`. Có thể thêm
 toàn bộ lịch sử. Đọc `efficiency` cùng `coverage`, `missing_usage` và
 `partial_attempts`. Nếu bỏ cờ, cấu trúc usage cũ được giữ nguyên.
 Nâng cấp web, API, worker và `tasks/software_factory` cùng bản. Các trường
-mới dùng snapshot JSON hiện có, giữ nguyên schema 0022.
+tối ưu dùng snapshot JSON có từ schema 0022. Với Antigravity, dùng schema 0023
+và xem [quy tắc tính cache, model và hạn mức theo profile](factory-agents.md#antigravity-và-mgy).

@@ -212,6 +212,13 @@
   }
 }
 @media (max-width: 480px) {
+  .agent-nav:has(button:nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .agent-nav button {
+    white-space: normal;
+  }
   .agent-nav,
   .agent-toggle {
     flex-direction: column;
@@ -278,5 +285,88 @@
   }
   .agent-space .profile-table td:last-child {
     align-self: center;
+  }
+}
+
+.agy-accounts {
+  padding: 14px 18px 8px;
+}
+.agy-accounts > p {
+  margin-bottom: 4px;
+}
+.agy-accounts > small {
+  display: block;
+  margin-bottom: 16px;
+}
+.agy-account {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 4fr;
+  gap: 10px 20px;
+}
+.agy-account h3,
+.agy-limits h4,
+.agy-group {
+  display: block;
+  margin: 0 0 6px;
+}
+.agy-account details {
+  grid-column: 2;
+  font-size: 13px;
+}
+.agy-account summary {
+  cursor: pointer;
+  color: var(--accent);
+  width: fit-content;
+}
+.agy-account ul {
+  padding: 0;
+  list-style: none;
+  margin: 8px 0 0;
+}
+.agy-account li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 0;
+}
+.agy-account code {
+  color: var(--muted);
+}
+.agy-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr));
+  gap: 14px 24px;
+  font-size: 13px;
+}
+.agent-fields .agy-limits {
+  margin-top: 8px;
+}
+.agy-limit {
+  display: grid;
+  grid-template-columns: minmax(42px, auto) minmax(36px, 1fr) 40px;
+  align-items: center;
+  gap: 1px 9px;
+  padding: 3px 0;
+  font-variant-numeric: tabular-nums;
+}
+.agy-limit meter {
+  width: 100%;
+}
+.agy-limit strong {
+  text-align: right;
+}
+.agy-limit small {
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+@media (max-width: 680px) {
+  .agy-account {
+    grid-template-columns: 1fr;
+  }
+  .agy-account details {
+    grid-column: 1;
   }
 }

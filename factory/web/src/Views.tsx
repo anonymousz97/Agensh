@@ -305,8 +305,14 @@ export function TasksView({
         </Modal>
       )}
       <p className="footnote">
-        Kiểm tra baseline chỉ chạy acceptance commands. Giao Codex cho phép
-        agent sửa code trong clone riêng; không push upstream.
+        {!run && (
+          <>
+            Để dùng Antigravity, chọn <strong>Tạo run</strong> rồi chọn profile
+            và model.{" "}
+          </>
+        )}
+        Kiểm tra baseline chỉ chạy các lệnh nghiệm thu. Agent làm việc trong bản
+        sao Git riêng theo quyền đã cấp. Factory không tự đẩy code lên upstream.
       </p>
     </>
   );
