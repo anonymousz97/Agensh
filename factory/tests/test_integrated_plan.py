@@ -3,12 +3,16 @@
 import pytest
 from sqlalchemy import select
 from test_plans import project_path, proposed
+from test_revision import candidate
 from test_verification import implement, verify
 from test_verification import worker as worker
 
+from agensh_factory import verification
+from agensh_factory.assignment import instructions
 from agensh_factory.gitops import git, mirror_path, resolve
 from agensh_factory.models import Attempt, Project, Run, Task, WorkPlan
 from agensh_factory.plans import advance
+from agensh_factory.scheduler import Admission
 
 
 def integrated(client, project, worker):
@@ -84,6 +88,90 @@ def test_stage_three_steps_and_accept_only_the_verified_tip(client, project, wor
             assert a.review["actor"] == "operator" and a.review["head_sha"] == a.head_sha
             assert a.review["integration_id"] == three
     assert not (repository / "step-1.txt").exists()
+
+
+def test_final_revision_preserves_staged_work_and_requires_new_verification(
+    client, project, worker, repository
+):
+    run, plan_url = integrated(client, project, worker)
+    attempts = project_path(project) + "/attempts/"
+    one, _ = step(worker, 1)
+    two, _ = step(worker, 2, one)
+    old, old_head = step(worker, 3, two)
+    feedback = "Preserve the three steps and add the missing Sunday case."
+    request = dict(head_sha=old_head, reason=feedback, revision=True)
+    old_url = attempts + old
+    old_detail = client.get(old_url).raise_for_status().json()
+    assert old_detail["can_revise"]
+    child = client.post(old_url + "/reject", json=request).raise_for_status().json()
+    assert client.post(old_url + "/reject", json=request).raise_for_status().json()["id"] == child["id"]
+    assert child["status"] == "queued" and child["independent_qa"]
+    assert (child["run_id"], child["task_id"]) == (run["id"], old_detail["task_id"])
+    assert child["flow"]["kind"] == "revision" and child["flow"]["source_id"] == old
+
+    with worker.sessions.begin() as db:
+        original = db.get(Attempt, old_detail["flow"]["source_id"])
+        rejected = db.get(Attempt, old)
+        assert rejected.status == "rejected" and rejected.review["reason"] == feedback
+        local_project = db.get(Project, project["id"])
+        mirror = mirror_path(worker.settings, local_project)
+        base = original.base_sha
+        assert resolve(mirror, "main") == base
+        for key in (one, two):
+            staged = db.get(Attempt, key)
+            task = db.get(Task, staged.task_id)
+            assert staged.status == task.status == "staged"
+            assert task.staged_attempt_id == key and task.accepted_attempt_id is None
+
+        revised = Admission(db, 2).next()
+        assert revised and revised.id == child["id"]
+        assert (revised.agent_role, revised.runtime, revised.agent_profile) == (
+            original.agent_role,
+            original.runtime,
+            original.agent_profile,
+        )
+        prompt = instructions(worker.settings, revised, db.get(Task, revised.task_id))
+        assert feedback in prompt and old_head in prompt
+        revised.native_session = "author-" + revised.id
+        head = candidate(db, worker.settings, revised, text="Sunday covered", filename="sunday.txt")
+        assert git(mirror, "rev-parse", head + "^") == old_head
+        verification.publish(worker, db, revised, local_project, db.get(Run, run["id"]))
+        assert revised.status == "tested"
+
+    decision = dict(head_sha=head, reason="The Sunday case is covered")
+    assert client.post(old_url + "/accept", json={**decision, "head_sha": old_head}).status_code == 409
+    assert client.post(attempts + child["id"] + "/accept", json=decision).status_code == 409
+    plan = client.get(plan_url).raise_for_status().json()
+    assert plan["state"] == "running"
+    assert [item["status"] for item in plan["items"][1:]] == ["staged", "staged", "assigned"]
+    assert resolve(mirror, "main") == base
+
+    with worker.sessions.begin() as db:
+        qa = verify(db, worker)
+        assert qa.id != old and qa.status == "review" and qa.head_sha == head
+        assert qa.flow["source_id"] == child["id"] and qa.flow["verdict"] == "pass"
+        assert qa.native_session != db.get(Attempt, child["id"]).native_session
+        review_url = attempts + qa.id
+
+    assert client.post(review_url + "/accept", json={**decision, "head_sha": old_head}).status_code == 409
+    plan = client.get(plan_url).raise_for_status().json()
+    assert plan["state"] == "running"
+    assert [item["status"] for item in plan["items"][1:]] == ["staged", "staged", "review"]
+    assert resolve(mirror, "main") == base
+
+    accepted = client.post(review_url + "/accept", json=decision).raise_for_status().json()
+    assert accepted["id"] == qa.id
+    plan = client.get(plan_url).raise_for_status().json()
+    assert plan["state"] == "completed"
+    assert [item["status"] for item in plan["items"][1:]] == ["done"] * 3
+    assert resolve(mirror, "main") == head
+    for i, key in enumerate((one, two, accepted["id"]), 1):
+        delivery = client.get(attempts + key).raise_for_status().json()
+        assert delivery["task_accepted"] and delivery["review"]["integration_id"] == accepted["id"]
+        assert git(mirror, "show", f"main:step-{i}.txt") == str(i)
+    assert client.get(old_url).raise_for_status().json()["status"] == "rejected"
+    assert git(mirror, "show", "main:sunday.txt") == "Sunday covered"
+    assert resolve(repository, "main") == base
 
 
 @pytest.mark.parametrize("change", ["ref", "checks", "plan", "tester", "policy", "base"])
