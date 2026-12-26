@@ -1,5 +1,6 @@
 """Disposable browser-test deployment; never uses the operator's real factory data."""
 
+import json
 import os
 import signal
 import tempfile
@@ -15,7 +16,7 @@ from pwdlib import PasswordHash
 from agensh_factory.api import create_app
 from agensh_factory.auth import create_account
 from agensh_factory.config import Settings
-from agensh_factory.db import migrate
+from agensh_factory.db import migrate, write
 from agensh_factory.gitops import create_mirror, git
 from agensh_factory.leases import free_slot
 from agensh_factory.models import Attempt, Event, Project, Run, Task, identifier
@@ -30,6 +31,33 @@ def history_fixtures(app, settings, repo):
         create_account(db, settings, "member", "browser-member-only-123")
 
     conflict_repos = {}
+
+    @app.post("/__test__/plan-reply/{attempt_id}")
+    def plan_reply(attempt_id: str, reply: dict):
+        from agensh_factory.evidence import index
+        from agensh_factory.plans import receive
+
+        with write(app.state.sessions) as db:
+            row = db.get(Attempt, attempt_id)
+            task = db.get(Task, row.task_id) if row else None
+            run = db.get(Run, row.run_id) if row else None
+            if not (
+                row
+                and row.status == "queued"
+                and task
+                and task.plan_id
+                and run
+                and run.state in ("draft", "paused")
+            ):
+                raise HTTPException(409, "Expected a queued plan fixture on an inactive run")
+            # The worker cannot claim this attempt or its follow-up. Feed a
+            # deterministic reply through the production persistence path.
+            run.state = run.desired_state = "paused"
+            row.status = task.status = "running"
+            index(db, row, agent_text=json.dumps(reply))
+            state = receive(db, row)
+            Runner.finish(None, db, row, state)
+            return {"status": state}
 
     @app.post("/__test__/conflict-project")
     def conflict_project():

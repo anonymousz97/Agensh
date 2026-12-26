@@ -27,6 +27,27 @@ export type PlanItem = {
   dialogue: Exchange[];
 };
 
+export type PendingQuestion = {
+  attempt_id: string;
+  project_id: string;
+  plan_id: string;
+  run_name: string;
+  title: string;
+  step: number;
+  asked_at: number;
+};
+
+export function pendingExchange(item: PlanItem) {
+  const latest = item.dialogue.at(-1);
+  if (
+    item.status === "question" &&
+    latest &&
+    latest.attempt_id === item.attempt_id &&
+    !("answer" in latest)
+  )
+    return latest;
+}
+
 type PlanBase = {
   id: string;
   run_id: string;

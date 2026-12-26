@@ -25,6 +25,7 @@ function Content({
   run,
   runs,
   refreshRuns,
+  onAnswer,
 }: {
   project: Project;
   tab: string;
@@ -32,6 +33,7 @@ function Content({
   run: RunRecord | null;
   runs: RunRecord[];
   refreshRuns: () => Promise<void>;
+  onAnswer: (id: string) => void;
 }) {
   const {
     data,
@@ -207,6 +209,7 @@ function Content({
           open={setPlan}
           close={() => setPlan(null)}
           observed={at ?? 0}
+          onAnswer={onAnswer}
           refresh={tab === "sessions" ? history.refresh : refresh}
           inspect={(id) => {
             setPlan(null);
@@ -259,6 +262,7 @@ export function Workspace(props: {
   project: Project;
   tab: string;
   system: System | null;
+  onAnswer: (id: string) => void;
 }) {
   const { runs, selected, setSelected, refresh, error, loadMore, loadingMore } =
     useRuns(props.project.id);

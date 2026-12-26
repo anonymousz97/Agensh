@@ -123,6 +123,68 @@ def test_asking_releases_the_slot_and_answer_is_replay_safe(client, project, set
     assert "plan_dialogue" not in client.get(project_path(project) + "/tasks").json()[0]
 
 
+def test_pending_questions_are_scoped_to_operator_and_current_attempt(client, project, repository):
+    from agensh_factory.models import Control, Task, WorkPlan
+
+    endpoint = "/api/pending-plan-questions"
+    peer = member(client)
+    path = project_path(project)
+    other = (
+        client.post(
+            "/api/projects",
+            json={"name": "Other", "repository": str(repository), "checks": [["python3", "-V"]]},
+        )
+        .raise_for_status()
+        .json()
+    )
+    other_run, _, other_plan = start_plan(client, other)
+    conclude(client, other_plan, '{"question":"Other private question?"}')
+    run, detail, plan = start_plan(client, project)
+    attempt = plan["items"][0]["attempt_id"]
+    conclude(client, plan, '{"question":"First private question?"}')
+    grant = path + "/members/alice"
+    for role in ("viewer", "operator", "owner"):
+        client.put(grant, json={"role": role}).raise_for_status()
+        result = peer.get(endpoint).raise_for_status().json()
+        assert result["username"] == "alice"
+        assert [q["attempt_id"] for q in result["questions"]] == ([] if role == "viewer" else [attempt])
+    result = client.get(endpoint)
+    assert result.headers["cache-control"] == "no-store"
+    questions = result.json()["questions"]
+    assert len(questions) == 2
+    for q in questions:
+        assert set(q) == {"project_id", "plan_id", "step", "title", "attempt_id", "run_name", "asked_at"}
+    assert "private question" not in result.text
+    client.delete(grant).raise_for_status()
+    assert peer.get(endpoint).json()["questions"] == []
+
+    with client.app.state.sessions.begin() as db:
+        db.get(Run, other_run["id"]).desired_state = "stopped"
+        db.get(Control, 1).restore_id = "f" * 32
+    assert client.get(endpoint).json()["questions"] == []
+    with client.app.state.sessions.begin() as db:
+        db.get(Control, 1).restore_id = None
+        row = db.get(Run, run["id"])
+        row.state = row.desired_state = "paused"
+    assert [q["attempt_id"] for q in client.get(endpoint).json()["questions"]] == [attempt]
+    continued = client.post(detail + "/answers", json={"attempt_id": attempt, "answer": "UTF-8"}).json()
+    assert client.get(endpoint).json()["questions"] == []
+    with client.app.state.sessions.begin() as db:
+        row = db.get(Run, run["id"])
+        row.state = row.desired_state = "running"
+        # A stale task status alone cannot turn an old exchange into a notification.
+        db.get(Task, plan["items"][0]["id"]).status = "question"
+    assert client.get(endpoint).json()["questions"] == []
+    with client.app.state.sessions.begin() as db:
+        db.get(Task, plan["items"][0]["id"]).status = "assigned"
+    conclude(client, continued, '{"question":"Second private question?"}')
+    [next_question] = client.get(endpoint).json()["questions"]
+    assert next_question["attempt_id"] == continued["items"][0]["attempt_id"] != attempt
+    with client.app.state.sessions.begin() as db:
+        db.get(WorkPlan, plan["id"]).state = "discarded"
+    assert client.get(endpoint).json()["questions"] == []
+
+
 def test_valid_proposal_creates_no_implementation_until_review(client, project):
     import json
 
@@ -348,8 +410,16 @@ def test_blocked_step_asks_independently_and_the_next_turn_receives_context(clie
     pending = client.get(path).json()
     assert [i["status"] for i in pending["items"]] == ["planned", "question", "assigned", "backlog"]
     first = pending["items"][1]
+    [question] = client.get("/api/pending-plan-questions").raise_for_status().json()["questions"]
+    assert question["plan_id"] == pending["id"]
+    assert (question["attempt_id"], question["step"], question["title"]) == (
+        first["attempt_id"],
+        1,
+        "CSV input",
+    )
     reply = {"attempt_id": first["attempt_id"], "answer": "Reject them before import."}
     resumed = client.post(path + "/answers", json=reply).raise_for_status().json()
+    assert client.get("/api/pending-plan-questions").json()["questions"] == []
     assert resumed["items"][1]["status"] == "assigned"
     assert resumed["items"][2]["attempt_id"] == pending["items"][2]["attempt_id"]
     with client.app.state.sessions() as db:

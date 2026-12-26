@@ -11,7 +11,7 @@ from .models import Account, Membership, Project, serialize
 
 # Routes are named by FastAPI, not selected from user-provided strings.
 # All new routes require ownership until explicitly classified.
-GLOBAL_READ = {"me", "system", "projects"}
+GLOBAL_READ = {"me", "system", "projects", "pending_plan_questions"}
 PROJECT_READ = {
     "list_plans",
     "plan_detail",

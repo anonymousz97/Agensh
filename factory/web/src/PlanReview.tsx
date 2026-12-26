@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, short } from "./components";
 import { roleNames } from "./agents";
 import {
   canAssign,
+  pendingExchange,
   type Plan,
   type PlanItem,
   type Step,
@@ -16,6 +17,7 @@ type Props = {
   act: PlanAction;
   busy: boolean;
   inspect: (id: string) => void;
+  questionId?: string;
 };
 
 function Conversation({
@@ -23,15 +25,34 @@ function Conversation({
   available,
   busy,
   act,
+  questionId,
 }: {
   item: PlanItem;
   available: boolean;
   busy: boolean;
   act: PlanAction;
+  questionId?: string;
 }) {
-  const [answer, write] = useState("");
+  const [draft, write] = useState<{ id: string; value: string }>();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const focused = useRef(false);
   const history = item.dialogue.filter((m) => m.answer);
-  const question = item.status === "question" ? item.dialogue.at(-1) : null;
+  const question = pendingExchange(item);
+  const answer = draft?.id === question?.attempt_id ? (draft?.value ?? "") : "";
+  const unsent =
+    draft &&
+    draft.id !== question?.attempt_id &&
+    !history.some(
+      (m) => m.attempt_id === draft.id && m.answer === draft.value.trim(),
+    );
+  const targeted =
+    available && !!questionId && question?.attempt_id === questionId;
+  useEffect(() => {
+    if (targeted && !focused.current) {
+      field.current?.focus();
+      focused.current = true;
+    }
+  }, [targeted]);
   return (
     <>
       {!!history.length && (
@@ -47,12 +68,18 @@ function Conversation({
           ))}
         </details>
       )}
+      {unsent && (
+        <details className="plan-conversation">
+          <summary>Bản nháp chưa gửi của câu hỏi trước</summary>
+          <p>{draft.value}</p>
+        </details>
+      )}
       {question && (
         <form
           className="form plan-question"
           onSubmit={(event) => {
             event.preventDefault();
-            if (answer.trim())
+            if (available && !busy && answer.trim())
               void act("answers", {
                 attempt_id: question.attempt_id,
                 answer: answer.trim(),
@@ -65,23 +92,30 @@ function Conversation({
               : "Planner hỏi bạn"}
           </h4>
           <p>{question.question}</p>
-          {available && (
+          {(available || answer) && (
             <>
               <label>
                 Câu trả lời
                 <textarea
+                  ref={field}
                   rows={3}
                   maxLength={3000}
                   required
+                  readOnly={!available}
                   value={answer}
-                  onChange={(e) => write(e.target.value)}
+                  onChange={(e) =>
+                    write({ id: question.attempt_id, value: e.target.value })
+                  }
                 />
               </label>
               <small>
                 Factory sẽ mở lượt mới trên cùng run, kèm các câu trả lời đã
                 lưu. Thay đổi dở dang trong bản sao cũ không được chuyển sang.
               </small>
-              <button className="primary" disabled={busy || !answer.trim()}>
+              <button
+                className="primary"
+                disabled={!available || busy || !answer.trim()}
+              >
                 Trả lời và tiếp tục
               </button>
             </>
@@ -357,29 +391,39 @@ function Editor({ plan, busy, act }: Props) {
 }
 
 export function PlanReview(props: Props) {
-  const { plan, project, busy, act, inspect } = props;
+  const { plan, project, busy, act, inspect, questionId } = props;
   const edit = project.role !== "viewer";
   const items = plan.items.slice(1);
+  const canAnswer = edit && canAssign(plan);
+  function available(item: PlanItem) {
+    return canAnswer && plan.state === (item.position ? "running" : "planning");
+  }
+  const targeted = plan.items.find(
+    (item) =>
+      available(item) && pendingExchange(item)?.attempt_id === questionId,
+  );
   return (
     <>
+      {questionId && !targeted && (
+        <p className="banner" role="status">
+          Câu hỏi đã chọn không còn chờ trả lời.
+        </p>
+      )}
       {plan.items
         .filter((i) => i.dialogue.length)
-        .sort(
-          (a, b) =>
-            Number(b.status === "question") - Number(a.status === "question"),
-        )
         .map((i) => (
           <Conversation
-            key={i.attempt_id}
+            key={i.id}
             item={i}
-            available={edit && canAssign(plan)}
+            available={available(i)}
             busy={busy}
             act={act}
+            questionId={questionId}
           />
         ))}
       {plan.state === "review" &&
         (edit ? (
-          <Editor {...props} />
+          <Editor key={plan.proposal_id ?? plan.id} {...props} />
         ) : (
           <p>Chờ người điều phối duyệt kế hoạch.</p>
         ))}

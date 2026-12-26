@@ -1,0 +1,69 @@
+.heading-actions button.question-bell {
+  position: relative;
+  min-width: 40px;
+}
+.heading-actions .question-bell b {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  min-width: 18px;
+  padding-inline: 3px;
+  border-radius: 9px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.question-notice:not(:empty),
+.question-inbox {
+  margin: 0 0 12px auto;
+  max-width: 520px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.question-notice:not(:empty),
+.question-inbox > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.question-notice > span,
+.question-inbox h2 {
+  flex: 1;
+}
+.question-notice > svg {
+  flex: none;
+  color: var(--accent);
+}
+.question-inbox ul {
+  max-height: min(40vh, 320px);
+  overflow: auto;
+  padding: 2px;
+  margin: 0;
+  list-style: none;
+}
+.question-inbox li + li {
+  margin-top: 4px;
+}
+.question-inbox li button {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.question-inbox li :is(strong, small) {
+  min-width: 0;
+}
+.question-inbox footer {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}

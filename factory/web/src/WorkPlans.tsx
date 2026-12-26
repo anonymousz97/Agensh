@@ -88,18 +88,27 @@ export function PlanList({
   );
 }
 
-type Props = {
+type ReadProps = {
   id: string;
   project: Project;
+  observed: number;
+  refresh?: () => Promise<void>;
+  close: () => void;
+  inspect: (id: string) => void;
+  onAnswer: (id: string) => void;
+  runs?: RunRecord[];
+  refreshRuns?: () => Promise<void>;
+  questionId?: string;
+  runLabel?: string;
+};
+
+type Props = ReadProps & {
   selected: RunRecord | null;
   runs: RunRecord[];
   maxWorkers: number;
-  refreshRuns: () => Promise<void>;
-  observed: number;
   refresh: () => Promise<void>;
+  refreshRuns: () => Promise<void>;
   open: (id: string) => void;
-  close: () => void;
-  inspect: (id: string) => void;
 };
 
 const canPlan = (r: RunRecord) =>
@@ -259,7 +268,7 @@ function PlanUsage({ usage }: { usage: Plan["usage"] }) {
   );
 }
 
-function ReadPlan({
+export function ReadPlan({
   project,
   id,
   runs,
@@ -268,21 +277,22 @@ function ReadPlan({
   close,
   refresh,
   refreshRuns,
-}: Props) {
+  onAnswer,
+  questionId,
+  runLabel,
+}: ReadProps) {
   const path = "/projects/" + project.id + "/plans/" + id;
   const current = useObserved<Plan>(path, observed);
   const plan = current.data;
-  const run = runs.find((r) => r.id === plan?.run_id);
+  const run = runs?.find((r) => r.id === plan?.run_id);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const body = useRef<HTMLDivElement>(null);
   const planner = plan?.items[0];
-  const pendingQuestion = plan?.items.find(
-    (item) => item.status === "question",
-  )?.attempt_id;
   useEffect(() => {
-    body.current?.closest("dialog")?.scrollTo({ top: 0 });
-  }, [plan?.state, pendingQuestion, error, current.error]);
+    if (error || current.error)
+      body.current?.closest("dialog")?.scrollTo({ top: 0 });
+  }, [error, current.error]);
   const edit = project.role !== "viewer";
   const canStart =
     run &&
@@ -300,12 +310,19 @@ function ReadPlan({
           version: run.version,
           idempotency_key: crypto.randomUUID(),
         });
-        await refreshRuns();
+        await refreshRuns?.();
+      } else if (endpoint === "answers") {
+        const answer = body as { attempt_id: string; answer: string };
+        const updated = await api<Plan>(path + "/answers", answer);
+        current.reload(updated);
+        onAnswer(answer.attempt_id);
+        await refresh?.();
+        return;
       } else {
         await api(path + "/" + endpoint, body);
       }
       current.reload(await api<Plan>(path));
-      await refresh();
+      await refresh?.();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -335,7 +352,8 @@ function ReadPlan({
           <>
             <div className="plan-context">
               <small>
-                {run ? runName(run) : "Run " + short(plan.run_id)} ·{" "}
+                {project.name} ·{" "}
+                {run ? runName(run) : runLabel || "Run " + short(plan.run_id)} ·{" "}
                 {date(plan.created_at)}
               </small>
               <h3>{plan.goal}</h3>
@@ -400,12 +418,12 @@ function ReadPlan({
               </p>
             )}
             <PlanReview
-              key={plan.proposal_id ?? plan.id}
               plan={plan}
               project={project}
               busy={busy}
               act={command}
               inspect={inspect}
+              questionId={questionId}
             />
           </>
         )}

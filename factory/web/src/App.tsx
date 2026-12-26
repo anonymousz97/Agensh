@@ -18,6 +18,11 @@ import { Workspace } from "./Workspace";
 import { SettingsForm } from "./SettingsForm";
 import { ProjectDetails } from "./ProjectDetails";
 import { gitTarget } from "./PinnedDiff";
+import { QuestionInbox, questionInboxId } from "./QuestionInbox";
+import { QuestionPlan } from "./QuestionPlan";
+import { useQuestionAlerts } from "./useQuestionAlerts";
+import type { PendingQuestion } from "./plans";
+import { answersChanged, sessionChanged, signal } from "./browserState";
 
 const HelpView = lazy(() =>
   import("./HelpView").catch(() => ({
@@ -31,18 +36,26 @@ const HelpView = lazy(() =>
 );
 
 type Identity = { username: string; role: "owner" | "member" };
+type QuestionFeed = { username: string; questions: PendingQuestion[] };
+const appTitle = document.title;
 
 export function App() {
   const [account, setAccount] = useState<Identity | null | undefined>();
-  const identify = useCallback(
-    () =>
-      api<Identity>("/me")
-        .then(setAccount)
-        .catch(() => setAccount(null)),
-    [],
-  );
+  const identification = useRef(0);
+  const identify = useCallback(async () => {
+    const request = ++identification.current;
+    const next = await api<Identity>("/me").catch(() => null);
+    if (request === identification.current) setAccount(next);
+  }, []);
   useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key !== sessionChanged) return;
+      setAccount(undefined);
+      void identify();
+    };
     void identify();
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
   }, [identify]);
   if (account === undefined)
     return (
@@ -50,7 +63,15 @@ export function App() {
         Đang kết nối Factory…
       </main>
     );
-  if (!account) return <Login signedIn={identify} />;
+  if (!account)
+    return (
+      <Login
+        signedIn={() => {
+          signal(sessionChanged);
+          void identify();
+        }}
+      />
+    );
   return (
     <Dashboard
       key={account.username}
@@ -81,6 +102,14 @@ function Dashboard({
   }, [key, selected]);
   const [system, setSystem] = useState<System | null>(null);
   const [error, setError] = useState("");
+  const [questions, setQuestions] = useState<PendingQuestion[]>();
+  const [questionError, setQuestionError] = useState("");
+  const [questionFeedback, setQuestionFeedback] = useState("");
+  const [questionTarget, setQuestionTarget] = useState<PendingQuestion>();
+  const [inbox, setInbox] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const openingRequest = useRef(false);
+  const bell = useRef<HTMLButtonElement>(null);
   const [addProject, setAddProject] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [route, setRoute] = useState(() => location.hash.slice(2));
@@ -95,6 +124,16 @@ function Dashboard({
   const generation = useRef(0);
   const reload = useCallback(async () => {
     const current = ++generation.current;
+    const request = new AbortController();
+    const deadline = window.setTimeout(() => request.abort(), 4500);
+    const feed = api<QuestionFeed>(
+      "/pending-plan-questions",
+      undefined,
+      "GET",
+      request.signal,
+    )
+      .catch(() => undefined)
+      .finally(() => clearTimeout(deadline));
     try {
       const [p, s, me] = await Promise.all([
         api<Project[]>("/projects"),
@@ -103,6 +142,7 @@ function Dashboard({
       ]);
       if (current !== generation.current) return;
       if (me.username !== identity || me.role !== account.role) {
+        setQuestions(undefined);
         setAccount(me);
         return;
       }
@@ -112,12 +152,97 @@ function Dashboard({
         p.some((x) => x.id === old) ? old : (p[0]?.id ?? ""),
       );
       setError("");
+      const canAnswer = new Set(
+        p
+          .filter((project) => project.role !== "viewer")
+          .map((project) => project.id),
+      );
+      const permitted = (q: PendingQuestion) => canAnswer.has(q.project_id);
+      setQuestions((old) => {
+        if (s.restore_id) return [];
+        if (old?.some((q) => !permitted(q))) return old.filter(permitted);
+        return old;
+      });
+      // A slow question feed must not delay the dashboard or restore checks.
+      return {
+        questions: feed.then((result) => {
+          if (current !== generation.current) return;
+          const allowed = s.restore_id
+            ? []
+            : result?.username === identity
+              ? result.questions.filter(permitted)
+              : undefined;
+          setQuestions(allowed);
+          setQuestionError(
+            allowed ? "" : "Chưa cập nhật được danh sách câu hỏi.",
+          );
+          return allowed;
+        }),
+      };
     } catch (error) {
       if (current !== generation.current) return;
+      setQuestions(undefined);
+      setQuestionError("Chưa cập nhật được danh sách câu hỏi.");
       if (error instanceof ApiError && error.status === 401) setAccount(null);
       else setError(String(error));
     }
   }, [identity, account.role, setAccount]);
+  const openQuestion = useCallback(
+    async (requested: PendingQuestion) => {
+      if (openingRequest.current) return;
+      openingRequest.current = true;
+      setOpening(true);
+      setQuestionFeedback("");
+      try {
+        const response = await reload();
+        const fresh = await response?.questions;
+        const target = fresh?.find(
+          (q) => q.attempt_id === requested.attempt_id,
+        );
+        if (target) setQuestionTarget(target);
+        else
+          setQuestionFeedback(
+            fresh
+              ? "Câu hỏi đã được xử lý hoặc bạn không còn quyền trả lời."
+              : "Chưa kiểm tra được câu hỏi. Hãy mở lại từ danh sách.",
+          );
+      } finally {
+        openingRequest.current = false;
+        setOpening(false);
+      }
+    },
+    [reload],
+  );
+  const alerts = useQuestionAlerts(identity, questions, openQuestion);
+  const count = questions?.length ?? 0;
+  useEffect(() => {
+    document.title = count ? `(${count}) ${appTitle}` : appTitle;
+    return () => {
+      document.title = appTitle;
+    };
+  }, [count]);
+  const onAnswer = useCallback(
+    (id: string) => {
+      setQuestions((previous) => previous?.filter((q) => q.attempt_id !== id));
+      signal(answersChanged);
+      void reload();
+    },
+    [reload],
+  );
+  useEffect(() => {
+    const updated = (event: StorageEvent) => {
+      if (event.key === answersChanged) void reload();
+    };
+    const visible = () => {
+      if (!document.hidden && !openingRequest.current) void reload();
+    };
+    window.addEventListener("storage", updated);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      window.removeEventListener("storage", updated);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [reload]);
   useEffect(() => {
     const hash = () => {
       setRoute(location.hash.slice(2));
@@ -132,7 +257,7 @@ function Dashboard({
     let active = true,
       timer = 0;
     async function poll() {
-      await reload();
+      if (!openingRequest.current) await reload();
       if (active) timer = window.setTimeout(poll, 5000);
     }
     void poll();
@@ -149,12 +274,18 @@ function Dashboard({
     restored && visible ? { ...visible, role: "viewer" } : visible;
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
   const configure = admin || project?.role === "owner";
+  const answerProject =
+    !restored &&
+    projects.find(
+      (p) => p.id === questionTarget?.project_id && p.role !== "viewer",
+    );
   const controlLabel = system?.paused
     ? "Tiếp tục cấp việc"
     : "Tạm dừng cấp việc";
   const logout = async () => {
     try {
       await api("/logout", {});
+      signal(sessionChanged);
       setAccount(null);
     } catch (error) {
       setError(String(error));
@@ -275,9 +406,50 @@ function Dashboard({
                 <span>{controlLabel}</span>
               </button>
             )}
+            <button
+              className="icon-button question-bell"
+              ref={bell}
+              aria-label={
+                count ? `Câu hỏi chờ trả lời · ${count}` : "Câu hỏi chờ trả lời"
+              }
+              title="Câu hỏi chờ trả lời"
+              aria-controls={questionInboxId}
+              aria-expanded={inbox}
+              onClick={() => setInbox(!inbox)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setInbox(false);
+              }}
+            >
+              <Icon name="bell" />
+              {count > 0 && (
+                <b aria-hidden="true">{count > 99 ? "99+" : count}</b>
+              )}
+            </button>
           </div>
         </header>
         <main className="content">
+          <QuestionInbox
+            expanded={inbox}
+            close={() => {
+              setInbox(false);
+              bell.current?.focus();
+            }}
+            questions={questions}
+            projects={projects}
+            error={questionError}
+            open={openQuestion}
+            opening={opening}
+            retry={reload}
+            alerts={alerts}
+          />
+          {questionFeedback && (
+            <div className="banner warning" role="status">
+              {questionFeedback}
+              <button onClick={() => setQuestionFeedback("")}>
+                Đóng thông báo
+              </button>
+            </div>
+          )}
           {error && (
             <div role="alert" className="banner error">
               {error}
@@ -331,6 +503,7 @@ function Dashboard({
               project={project}
               tab={current.id}
               system={system}
+              onAnswer={onAnswer}
             />
           ) : !system ? (
             <p role="status">Đang tải dự án…</p>
@@ -365,6 +538,22 @@ function Dashboard({
           </footer>
         </main>
       </div>
+      {questionTarget && (
+        <QuestionPlan
+          key={questionTarget.attempt_id}
+          question={questionTarget}
+          project={answerProject || undefined}
+          observed={system?.observed_at ?? 0}
+          onAnswer={onAnswer}
+          close={() => {
+            setQuestionTarget(undefined);
+            window.requestAnimationFrame(() => {
+              if (document.activeElement === document.body)
+                bell.current?.focus();
+            });
+          }}
+        />
+      )}
       {details && project?.id === details && (
         <ProjectDetails
           key={project.id + project.role}

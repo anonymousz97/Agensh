@@ -255,7 +255,7 @@ export const topics: Topic[] = [
     intro:
       "Một run gom nhiều task của cùng dự án và giữ các lệnh nghiệm thu tại lúc tạo. Một attempt là một lượt thực thi của một task. Lượt gọi model dùng hạn mức thật.",
     terms:
-      "task run dispatch start preflight deadline timeout stop pause resume cancel dependency worker việc lớn planner chia nhỏ kế hoạch hỏi đáp tự giao song song",
+      "task run dispatch start preflight deadline timeout stop pause resume cancel dependency worker việc lớn planner chia nhỏ kế hoạch hỏi đáp chuông thông báo trình duyệt tự giao song song",
     tools: ["tasks", "sessions"],
     next: "sessions",
     steps: [
@@ -293,8 +293,13 @@ export const topics: Topic[] = [
       },
       {
         title: "Trả lời khi agent cần quyết định",
-        body: "Mở mục có **câu hỏi** trong danh sách **Việc lớn**, hoặc chọn **Mở kế hoạch công việc** từ chi tiết lượt chạy. Planner hoặc agent thực hiện từng bước có thể hỏi. Chọn **Trả lời và tiếp tục** để mở lượt mới trên cùng run, dùng câu trả lời đã lưu và bản sao mới. Không gửi thông tin đăng nhập.",
+        body: "Chuông trên thanh đầu trang và tiêu đề tab đếm các câu bạn có quyền trả lời ở mọi dự án và run. Bấm chuông hoặc **Mở câu hỏi** trong thông báo mới để đến đúng Planner hoặc bước cần quyết định. Chọn **Trả lời và tiếp tục** để gửi câu trả lời và mở lượt mới trên cùng run. Không gửi thông tin đăng nhập.",
         note: "Khi chờ, agent trả slot. Việc độc lập khác vẫn có thể chạy. Những thay đổi dở dang của lượt hỏi không được chuyển tiếp. Kế hoạch trên run đã dừng cần giao lại trên run mới.",
+      },
+      {
+        title: "Nhận thông báo khi Factory ở nền",
+        body: "Mở chuông và bật **Thông báo trình duyệt trên máy này**, rồi cho phép khi trình duyệt hỏi. Giữ một tab Factory đang mở để nhận thông báo. Thông báo hệ thống chỉ nhắc bạn mở Factory và có thể bấm để xem đúng câu hỏi. Bạn có thể tắt bằng cùng tùy chọn.",
+        note: "Chuông và thông báo trong Factory vẫn hoạt động nếu bạn từ chối quyền hoặc trình duyệt không hỗ trợ. Nếu đã chặn quyền, có thể đổi trong cài đặt của trang.",
       },
       {
         title: "Duyệt một lần để tự giao việc",

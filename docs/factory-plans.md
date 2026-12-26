@@ -47,6 +47,12 @@ Operator và owner có thể trả lời. Tránh đưa mật khẩu, token và d
 nhạy cảm vào mục tiêu, câu trả lời hoặc tiêu chí. Trao đổi được lưu trong
 DB của Factory và ngữ cảnh liên quan sẽ được gửi đến model của run.
 
+Chuông trên thanh đầu trang và tiêu đề tab đếm các câu bạn có quyền trả
+lời, kể cả khi đang ở Help, dự án hoặc run khác. Mở mục trong chuông để
+đến đúng câu hỏi. Trong chuông, bật **Thông báo trình duyệt trên máy này**
+nếu muốn nhận lời nhắc kín đáo khi tab Factory mở ở nền. Chuông vẫn cập
+nhật nếu bạn tắt tùy chọn hoặc trình duyệt chặn quyền.
+
 ## 3. Duyệt một lần
 
 Đề xuất có nhận xét về repo và từ 1 đến 20 việc. Chọn **Chỉnh sửa** để

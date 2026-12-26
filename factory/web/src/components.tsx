@@ -1,4 +1,5 @@
 import {
+  useId,
   useLayoutEffect,
   useRef,
   type MouseEvent,
@@ -102,15 +103,16 @@ export function Modal({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const heading = useId();
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
   return (
-    <dialog ref={ref} onCancel={close} aria-labelledby="dialog-title">
+    <dialog ref={ref} onCancel={close} aria-labelledby={heading}>
       <div className="modal-header">
-        <h2 id="dialog-title">{title}</h2>
+        <h2 id={heading}>{title}</h2>
         {navigation}
         <button className="icon-button" onClick={close} aria-label="Đóng">
           <Icon name="close" />
@@ -227,6 +229,9 @@ const paths: Record<string, ReactNode> = {
       <rect x="4" y="7" width="16" height="13" rx="3" />
       <path d="M12 7V3m-2 0h4M9 12v2m6-2v2m-5 3h4M2 12v3m20-3v3" />
     </>
+  ),
+  bell: (
+    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2.3 2.3 0 0 0 4 0" />
   ),
   help: (
     <>
