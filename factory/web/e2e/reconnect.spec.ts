@@ -29,9 +29,12 @@ test("a slow page survives an intervening refresh and does not launch parallel c
   });
   let hits = 0;
   let summaryCalls = 0;
+  let released = false;
   await page.route("**" + root + "/progress/page?*", async (route) => {
-    const response = await route.fetch();
+    // A queued refresh can outlive the test if we fetch another response here.
+    if (released) return route.continue();
     hits++;
+    const response = await route.fetch();
     await gate;
     await route.fulfill({ response });
   });
@@ -48,6 +51,7 @@ test("a slow page survives an intervening refresh and does not launch parallel c
     await expect.poll(() => summaryCalls, { timeout: 7500 }).toBeGreaterThan(2);
     expect(hits).toEqual(1);
   } finally {
+    released = true;
     release();
   }
   await expect(
