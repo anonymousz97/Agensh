@@ -77,7 +77,7 @@ def render_hints(files, rules):
         + '. Check all applicable instructions.\n'
     )
 
-def render_plan_turn(position, dialogue):
+def render_plan_turn(position, dialogue, brief=None):
     """Each response is public. Only the runner and operator can create new assignments."""
     import json
 
@@ -92,6 +92,11 @@ your recommended default. Return ONLY {"question":"..."} as your entire final me
 and end the turn. Do not wait in the shell. Do not ask for credentials. A fresh checkout
 and your operator's replies will be provided in the next turn. Never repeat a resolved question.
 """
+    if brief:
+        prompt += 'Approved context for this step only (do not implement other steps):\n'
+        prompt += json.dumps({'goal': brief['goal'], 'summary': brief['summary']}, ensure_ascii=False) + '\n'
+        messages = [json.dumps({key: entry[key] for key in ('question', 'answer')}, ensure_ascii=False)
+                    for entry in brief['decisions'] if entry.get('answer')] + messages
     if messages:
         prompt += 'Recent operator decisions (oldest first):\n' + '\n'.join(
             reversed(_bounded(reversed(messages), '\n', 16000).splitlines())) + '\n'

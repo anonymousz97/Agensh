@@ -17,7 +17,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from . import baseline, maintenance
+from . import baseline, maintenance, plans
 from .activity import Recorder
 from .assignment import direct_command, identity, instructions, verify_read_only
 from .budget import interrupt_if_exhausted
@@ -155,6 +155,8 @@ class Runner:
                 task = db.get(Task, row.task_id)
                 task.status, task.version = "cancelled", task.version + 1
                 audit(db, row.project_id, "attempt.cancelled", "runner", attempt_id=row.id)
+            if not state.paused:
+                plans.advance(db, self.settings)
             if not state.paused and len(self.futures) < self.settings.max_workers:
                 queued = Admission(db, self.settings.max_workers).next()
             if queued:
@@ -309,6 +311,7 @@ class Runner:
                 row, run = self.assignment(db, attempt_id, generation)
                 project = db.get(Project, row.project_id)
                 task = db.get(Task, row.task_id)
+                brief = plans.context(db, task)
                 if row.cancel_requested:
                     raise Cancelled("Cancelled before assignment receipt")
             phase = "receipt"
@@ -362,7 +365,7 @@ class Runner:
                     raise ValueError("Source merge failed. Inspect the conflict queue")
             if row.runtime in ("agensh", "codex", "antigravity"):
                 phase = "instructions"
-                prompt = instructions(self.settings, row, task, checkout=path, base=base)
+                prompt = instructions(self.settings, row, task, checkout=path, base=base, brief=brief)
             if row.runtime in ("agensh", "codex", "antigravity") and (row.agent_profile or {}).get(
                 "baseline_checks"
             ):
@@ -445,14 +448,12 @@ class Runner:
             if read_only:
                 verify_read_only(path, base)
             if task.plan_id:
-                from .plans import receive
-
                 phase = "plan"
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
                     if active.cancel_requested:
                         raise Cancelled("Cancelled before recording a plan response")
-                    if result := receive(db, active):
+                    if result := plans.receive(db, active):
                         # A proposal or clarification never publishes code or consumes a slot while waiting.
                         self.finish(db, active, result)
                         return

@@ -24,6 +24,7 @@ def upgrade():
         sa.Column("steps", sa.JSON(), nullable=False),
         sa.Column("proposal_id", sa.String(32)),
         sa.Column("approved_by", sa.String(120)),
+        sa.Column("dispatch_by", sa.String(120)),
         sa.Column("approved_at", sa.Double()),
         sa.Column("blocked_reason", sa.String(240)),
         sa.UniqueConstraint("project_id", "request_key", name="uq_plan_request"),

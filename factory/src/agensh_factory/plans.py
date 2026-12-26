@@ -167,3 +167,147 @@ def answer(db, plan, payload, user):
         dict(plan_id=plan.id, task_id=task.id, run_id=plan.run_id, previous_id=attempt.id),
         followup.id,
     )
+
+
+def proposal_matches(plan, proposal_id):
+    if plan.proposal_id != proposal_id:
+        raise Rejected("The proposed plan changed. Review the latest version")
+
+
+def approve(db, plan, payload, user):
+    from .agents import resolve_agent, routing_context
+    from .models import identifier
+
+    proposal_matches(plan, payload.proposal_id)
+    steps = [step.model_dump() for step in payload.steps]
+    if plan.approved_by:
+        if (plan.approved_by, plan.summary, plan.steps) == (user, payload.summary, steps):
+            return
+        raise Rejected("A different decision was already recorded")
+    if plan.state != "review":
+        raise Rejected("Plan is not awaiting approval")
+    run = scoped_run(db, plan.project_id, plan.run_id, lock=True)
+    if run.state not in ("running", "paused") or run.desired_state == "stopped":
+        raise Rejected("Start or resume an active run before approving a plan")
+    context = routing_context(db, plan.project_id)
+    tasks = []
+    for n, step in enumerate(payload.steps, 1):
+        selection = {"role": step.role} if step.role else None
+        # Reject impossible assignments, including the dependent steps, before writing anything.
+        resolve_agent(context, selection, run, run.runtime)
+        tasks.append(
+            Task(
+                id=identifier(),
+                project_id=plan.project_id,
+                plan_id=plan.id,
+                plan_step=n,
+                title=step.title,
+                description=step.description,
+                criteria=step.criteria,
+                agent=selection,
+                dependencies=[tasks[ref - 1].id for ref in step.depends_on],
+            )
+        )
+    plan.approved_by, plan.dispatch_by, plan.approved_at = user, user, time.time()
+    plan.state, plan.summary, plan.steps = "running", payload.summary, steps
+    db.add_all(tasks)
+    db.flush()
+    fields = {"plan_id": plan.id, "run_id": plan.run_id}
+    audit(db, plan.project_id, "plan.approved", user, {**fields, "count": len(tasks)}, plan.proposal_id)
+    for task in tasks:
+        audit(db, plan.project_id, "task.created", user, {**fields, "task_id": task.id, "title": task.title})
+        if not task.dependencies:
+            assign(db, run, task, user)
+
+
+def discard(db, plan, payload, user):
+    proposal_matches(plan, payload.proposal_id)
+    if plan.state == "discarded":
+        return
+    if plan.state != "review":
+        raise Rejected("Only a pending proposal may be discarded")
+    plan.state = "discarded"
+    audit(
+        db,
+        plan.project_id,
+        "plan.discarded",
+        user,
+        {"plan_id": plan.id, "run_id": plan.run_id},
+        plan.proposal_id,
+    )
+
+
+def context(db, task):
+    if not task.plan_step:
+        return None
+    plan = scoped_plan(db, task.project_id, task.plan_id)
+    planner = db.scalar(
+        select(Task).where(Task.plan_id == plan.id, Task.project_id == task.project_id, Task.plan_step == 0)
+    )
+    return dict(goal=plan.goal, summary=plan.summary, decisions=planner.plan_dialogue or [])
+
+
+def can_dispatch(db, settings, plan):
+    from .models import Membership
+
+    if plan.dispatch_by == settings.username:
+        return True
+    grant = db.get(Membership, (plan.project_id, plan.dispatch_by))
+    return bool(grant and grant.username == plan.dispatch_by and grant.role in ("operator", "owner"))
+
+
+def advance(db, settings):
+    """Runner holds the project locks. Never retry a failure or a cancelled task automatically."""
+    from sqlalchemy import and_
+
+    from .models import Run
+
+    pairs = db.execute(
+        select(WorkPlan, Run)
+        .join(Run, and_(Run.id == WorkPlan.run_id, Run.project_id == WorkPlan.project_id))
+        .where(WorkPlan.state == "running", Run.state.in_(("running", "paused")))
+        .order_by(WorkPlan.approved_at, WorkPlan.id)
+    ).all()
+    for plan, run in pairs:
+        rows = db.execute(
+            select(Task, Attempt.id)
+            .outerjoin(
+                Attempt,
+                and_(
+                    Attempt.id == Task.accepted_attempt_id,
+                    Attempt.task_id == Task.id,
+                    Attempt.project_id == plan.project_id,
+                    Attempt.run_id == run.id,
+                    Attempt.status == "accepted",
+                ),
+            )
+            .where(Task.plan_id == plan.id, Task.project_id == plan.project_id, Task.plan_step > 0)
+            .order_by(Task.plan_step)
+        ).all()
+        done = {task.id for task, proof in rows if task.status == "done" and proof}
+        fields = {"run_id": run.id, "plan_id": plan.id}
+        if len(done) == len(plan.steps):
+            plan.state, plan.blocked_reason = "completed", None
+            audit(db, plan.project_id, "plan.completed", "runner", fields)
+            continue
+        if run.state != "running" or run.desired_state != "running" or plan.blocked_reason:
+            continue
+        ready = [task for task, _ in rows if task.status == "backlog" and done.issuperset(task.dependencies)]
+        if not ready:
+            continue
+        try:
+            if not can_dispatch(db, settings, plan):
+                raise Rejected("The approving operator no longer has project access")
+            for task in ready:
+                assign(db, run, task, plan.dispatch_by)
+        except Rejected as error:
+            plan.blocked_reason = str(error)[:240]
+            audit(db, plan.project_id, "plan.blocked", "runner", fields)
+
+
+def resume(db, plan, user):
+    if plan.state != "running" or not plan.blocked_reason:
+        raise Rejected("No blocked plan to resume")
+    plan.dispatch_by = user
+    plan.blocked_reason = None
+    audit(db, plan.project_id, "plan.resumed", user, {"run_id": plan.run_id, "plan_id": plan.id})

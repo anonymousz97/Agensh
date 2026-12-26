@@ -50,6 +50,9 @@ PROJECT_READ = {
 PROJECT_OPERATE = {
     "create_plan",
     "answer_question",
+    "approve_plan",
+    "discard_plan",
+    "resume_plan",
     "add_task",
     "update_task",
     "dispatch",

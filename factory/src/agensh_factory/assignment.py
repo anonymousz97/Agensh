@@ -33,7 +33,7 @@ def validate(fields):
         raise ValueError("Invalid command identity")
 
 
-def instructions(settings, attempt, task, *, checkout=None, base=None):
+def instructions(settings, attempt, task, *, checkout=None, base=None, brief=None):
     fields = identity(attempt)
     validate(fields)
     policy = load_core(settings.agensh_root, "factory_assignment", "tasks/software_factory/assignment.py")
@@ -45,7 +45,7 @@ def instructions(settings, attempt, task, *, checkout=None, base=None):
 
             prompt += policy.render_hints(*hints(checkout, base, task))
     if getattr(task, "plan_id", None):
-        prompt += policy.render_plan_turn(task.plan_step, task.plan_dialogue or [])
+        prompt += policy.render_plan_turn(task.plan_step, task.plan_dialogue or [], brief)
     return prompt
 
 

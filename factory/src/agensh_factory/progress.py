@@ -11,7 +11,7 @@ from sqlalchemy import and_, case, func, or_, select
 from .attempt_pages import with_sync_run
 from .domain import get_project
 from .history import Cursor, Limit, _boundary
-from .models import Attempt, Delivery, Task
+from .models import Attempt, Delivery, Task, WorkPlan
 from .runs import scoped_run
 
 Status = Literal[
@@ -20,6 +20,7 @@ Status = Literal[
     "assigned",
     "running",
     "review",
+    "question",
     "accepting",
     "cancelled",
     "failed",
@@ -38,7 +39,12 @@ def _project_stage():
 
 def _scope(db, project_id, run_id, *, summary=False):
     get_project(db, project_id)
-    query = select().select_from(Task).where(Task.project_id == project_id)
+    # A planning conversation is not an implementation deliverable.
+    query = (
+        select()
+        .select_from(Task)
+        .where(Task.project_id == project_id, or_(Task.plan_step.is_(None), Task.plan_step > 0))
+    )
     state = _project_stage()
     if run_id:
         scoped_run(db, project_id, run_id)
@@ -55,9 +61,13 @@ def _scope(db, project_id, run_id, *, summary=False):
             .where(Attempt.project_id == project_id, Attempt.run_id == run_id)
             .subquery()
         )
-        query = query.join(ranked, and_(ranked.c.task_id == Task.id, ranked.c.position == 1))
+        planned = select(WorkPlan.id).where(WorkPlan.project_id == project_id, WorkPlan.run_id == run_id)
+        query = query.outerjoin(ranked, and_(ranked.c.task_id == Task.id, ranked.c.position == 1)).where(
+            or_(ranked.c.id.is_not(None), Task.plan_id.in_(planned))
+        )
         latest = ranked.c.id
         state = case(
+            (ranked.c.id.is_(None), _project_stage()),
             (
                 ranked.c.status == "accepted",
                 case(

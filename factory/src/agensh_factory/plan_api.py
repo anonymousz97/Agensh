@@ -5,12 +5,13 @@ from typing import Annotated
 from fastapi import APIRouter
 from pydantic import Field, field_validator
 from sqlalchemy import select
+from sqlalchemy.orm import defer
 
 from . import plans
 from .agents import Strict
 from .domain import get_project
 from .models import Attempt, Task, WorkPlan
-from .plan_protocol import Text, checked
+from .plan_protocol import Proposal, Text, checked
 from .runs import scoped_run
 
 Id = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
@@ -35,6 +36,14 @@ class Answer(Strict):
     @classmethod
     def safe(cls, value):
         return checked(value)
+
+
+class Approval(Proposal):
+    proposal_id: Id
+
+
+class Decision(Strict):
+    proposal_id: Id
 
 
 def overview(plan):
@@ -91,6 +100,7 @@ def detail(db, plan):
         "proposal_id": plan.proposal_id,
         "created_by": plan.created_by,
         "approved_by": plan.approved_by,
+        "dispatch_by": plan.dispatch_by,
     }
 
 
@@ -108,10 +118,41 @@ def register_plans(app, DB, USER):
         if run_id:
             scoped_run(db, project_id, run_id)
             query = query.where(WorkPlan.run_id == run_id)
-        return [
-            overview(plan)
-            for plan in db.scalars(query.order_by(WorkPlan.created_at.desc(), WorkPlan.id.desc()).limit(100))
-        ]
+        query = (
+            query.options(defer(WorkPlan.steps), defer(WorkPlan.summary))
+            .order_by(
+                WorkPlan.state.in_(("planning", "review", "running")).desc(),
+                WorkPlan.created_at.desc(),
+                WorkPlan.id.desc(),
+            )
+            .limit(100)
+        )
+        results = {
+            plan.id: {
+                **overview(plan),
+                "total": 0,
+                "done": 0,
+                "questions": 0,
+                "failed": 0,
+                "planner_status": None,
+            }
+            for plan in db.scalars(query)
+        }
+        if results:
+            for key, position, status, accepted in db.execute(
+                select(Task.plan_id, Task.plan_step, Task.status, Task.accepted_attempt_id).where(
+                    Task.project_id == project_id, Task.plan_id.in_(list(results))
+                )
+            ):
+                info = results[key]
+                if position:
+                    info["total"] += 1
+                    info["done"] += int(status == "done" and bool(accepted))
+                else:
+                    info["planner_status"] = status
+                info["questions"] += int(status == "question")
+                info["failed"] += int(status in ("failed", "blocked", "cancelled"))
+        return list(results.values())
 
     @router.get("/{plan_id}")
     def plan_detail(project_id: str, plan_id: Id, db=DB, user=USER):
@@ -121,6 +162,24 @@ def register_plans(app, DB, USER):
     def answer_question(project_id: str, plan_id: Id, payload: Answer, db=DB, user=USER):
         plan = plans.scoped_plan(db, project_id, plan_id, lock=True)
         plans.answer(db, plan, payload, user)
+        return detail(db, plan)
+
+    @router.post("/{plan_id}/approve")
+    def approve_plan(project_id: str, plan_id: Id, payload: Approval, db=DB, user=USER):
+        plan = plans.scoped_plan(db, project_id, plan_id, lock=True)
+        plans.approve(db, plan, payload, user)
+        return detail(db, plan)
+
+    @router.post("/{plan_id}/discard")
+    def discard_plan(project_id: str, plan_id: Id, payload: Decision, db=DB, user=USER):
+        plan = plans.scoped_plan(db, project_id, plan_id, lock=True)
+        plans.discard(db, plan, payload, user)
+        return detail(db, plan)
+
+    @router.post("/{plan_id}/resume")
+    def resume_plan(project_id: str, plan_id: Id, db=DB, user=USER):
+        plan = plans.scoped_plan(db, project_id, plan_id, lock=True)
+        plans.resume(db, plan, user)
         return detail(db, plan)
 
     app.include_router(router)

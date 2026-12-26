@@ -187,3 +187,170 @@ def test_strict_untrusted_model_responses():
         with pytest.raises(ValueError):
             parse_reply(text, planning=True)
     assert parse_reply("Done", planning=False) is None
+
+
+def proposed(client, project, **kwargs):
+    import json
+
+    run, path, plan = start_plan(client, project, **kwargs)
+    conclude(client, plan, json.dumps(proposal()))
+    ready = client.get(path).raise_for_status().json()
+    return run, path, {k: ready[k] for k in ("proposal_id", "summary", "steps")}
+
+
+def test_approval_is_atomic_and_concurrent_replays_do_not_duplicate(client, project):
+    from concurrent.futures import ThreadPoolExecutor
+    from copy import deepcopy
+
+    run, path, body = proposed(client, project, workers=2)
+    admin = project_path(project)
+    peer = member(client)
+    client.put(admin + "/members/alice", json={"role": "viewer"}).raise_for_status()
+    assert peer.get(path).json()["steps"] == []
+    assert peer.post(path + "/approve", json=body).status_code == 403
+    assert client.post(path + "/approve", json={**body, "proposal_id": "0" * 32}).status_code == 409
+    invalid = deepcopy(body)
+    invalid["steps"][0]["depends_on"] = [3]
+    assert client.post(path + "/approve", json=invalid).status_code == 422
+    assert len(client.get(admin + "/tasks").json()) == 1
+    body["steps"][2]["criteria"] = "Show a validated summary"
+    body["steps"][1]["role"] = "helper"
+    with ThreadPoolExecutor(2) as pool:
+        responses = list(pool.map(lambda _: client.post(path + "/approve", json=body), range(2)))
+    for result in responses:
+        assert result.status_code == 200, result.text
+    plan = responses[0].json()
+    assert plan == responses[1].json()
+    assert plan["state"] == "running" and plan["approved_by"] == "operator"
+    _, first, second, third = plan["items"]
+    assert [t["status"] for t in (first, second, third)] == ["assigned", "assigned", "backlog"]
+    assert third["dependencies"] == [first["id"], second["id"]]
+    tasks = {t["id"]: t for t in client.get(admin + "/tasks").json()}
+    assert len(tasks) == 4 and tasks[third["id"]]["criteria"] == "Show a validated summary"
+    assert dispatch_run(client, project, run, tasks[third["id"]]).status_code == 409
+    assert client.put(admin + "/tasks/" + third["id"], json=tasks[third["id"]]).status_code == 409
+    attempts = client.get(admin + "/attempts").json()
+    assert len(attempts) == 3 and all(a["run_id"] == run["id"] for a in attempts)
+    assert next(a for a in attempts if a["task_id"] == second["id"])["agent_role"] == "helper"
+    assert client.post(path + "/approve", json={**body, "summary": "Overwrite"}).status_code == 409
+    assert client.get(admin + "/progress").json()["total"] == 3
+    stats = client.get(admin + "/progress", params={"run_id": run["id"]}).json()
+    assert stats["total"] == 3 and stats["accepted"] == 0
+    listed = client.get(admin + "/plans", params={"run_id": run["id"]}).json()
+    assert len(listed) == 1 and listed[0]["total"] == 3 and listed[0]["done"] == 0
+
+
+def test_cannot_approve_closed_run_or_form_an_invalid_plan(client, project):
+    run, path, body = proposed(client, project)
+    with client.app.state.sessions.begin() as db:
+        row = db.get(Run, run["id"])
+        row.desired_state = "stopped"
+    assert client.post(path + "/approve", json=body).status_code == 409
+    assert len(client.get(path).json()["items"]) == 1
+    assert client.get(path).json()["state"] == "review"
+    assert (
+        client.post(path + "/discard", json={"proposal_id": body["proposal_id"]})
+        .raise_for_status()
+        .json()["state"]
+        == "discarded"
+    )
+    assert client.post(path + "/approve", json=body).status_code == 409
+
+
+def transition(db, item, accepted=True):
+    """Arrange a local review result with a specific acceptance link."""
+    from agensh_factory.models import Attempt, Task
+
+    row = db.get(Attempt, item["attempt_id"])
+    task = db.get(Task, item["id"])
+    row.status = "accepted" if accepted else "review"
+    row.head_sha = "b" * 40
+    task.status = "done" if accepted else "review"
+    task.accepted_attempt_id = row.id if accepted else None
+    task.version += 1
+
+
+def test_scheduler_only_unlocks_proven_dependencies_and_respects_pausing(client, project, settings):
+    from agensh_factory.models import Task
+    from agensh_factory.plans import advance
+
+    run, path, body = proposed(client, project, workers=2)
+    plan = client.post(path + "/approve", json=body).raise_for_status().json()
+    _, left, right, dependent = plan["items"]
+    with client.app.state.sessions.begin() as db:
+        transition(db, left)
+        transition(db, right, False)
+        advance(db, settings)
+        pending = db.get(Task, dependent["id"])
+        assert pending.status == "backlog"
+        # A pointer to an accepted attempt for a *different* task is not proof.
+        wrong = db.get(Task, right["id"])
+        wrong.status = "done"
+        wrong.accepted_attempt_id = left["attempt_id"]
+        advance(db, settings)
+        assert pending.status == "backlog"
+        transition(db, right)
+        db.get(Run, run["id"]).desired_state = "paused"
+        advance(db, settings)
+        assert pending.status == "backlog"
+    with client.app.state.sessions.begin() as db:
+        db.get(Run, run["id"]).desired_state = "running"
+        advance(db, settings)
+    with client.app.state.sessions.begin() as db:
+        advance(db, settings)
+    [_, _, _, last] = client.get(path).json()["items"]
+    assert last["status"] == "assigned" and last["attempt_id"]
+    assert len(client.get(project_path(project) + "/attempts").json()) == 4
+    with client.app.state.sessions.begin() as db:
+        transition(db, last)
+        advance(db, settings)
+    assert client.get(path).json()["state"] == "completed"
+
+
+def test_operator_revoked_while_dependency_pending(client, project, settings):
+    from agensh_factory.plans import advance
+
+    _, path, body = proposed(client, project)
+    grants = project_path(project) + "/members/alice"
+    peer = member(client)
+    client.put(grants, json={"role": "operator"}).raise_for_status()
+    approved = peer.post(path + "/approve", json=body).raise_for_status().json()
+    client.delete(grants).raise_for_status()
+    with client.app.state.sessions.begin() as db:
+        for item in approved["items"][1:3]:
+            transition(db, item)
+        advance(db, settings)
+    blocked = client.get(path).json()
+    assert blocked["items"][3]["status"] == "backlog" and blocked["blocked_reason"]
+    assert peer.post(path + "/resume", json={}).status_code == 403
+    client.post(path + "/resume", json={}).raise_for_status()
+    with client.app.state.sessions.begin() as db:
+        advance(db, settings)
+    resumed = client.get(path).json()
+    assert resumed["items"][3]["status"] == "assigned"
+    assert resumed["approved_by"] == "alice" and resumed["dispatch_by"] == "operator"
+
+
+def test_blocked_step_asks_independently_and_the_next_turn_receives_context(client, project, settings):
+    from agensh_factory.assignment import instructions
+    from agensh_factory.models import Attempt, Task
+    from agensh_factory.plans import context
+
+    _, path, body = proposed(client, project, workers=2)
+    approved = client.post(path + "/approve", json=body).raise_for_status().json()
+    conclude(client, approved, '{"question":"How should invalid rows be handled?"}', 1)
+    pending = client.get(path).json()
+    assert [i["status"] for i in pending["items"]] == ["planned", "question", "assigned", "backlog"]
+    first = pending["items"][1]
+    reply = {"attempt_id": first["attempt_id"], "answer": "Reject them before import."}
+    resumed = client.post(path + "/answers", json=reply).raise_for_status().json()
+    assert resumed["items"][1]["status"] == "assigned"
+    assert resumed["items"][2]["attempt_id"] == pending["items"][2]["attempt_id"]
+    with client.app.state.sessions() as db:
+        task = db.get(Task, first["id"])
+        attempt = db.get(Attempt, resumed["items"][1]["attempt_id"])
+        attempt.slot = 1
+        attempt.generation = "4" * 32
+        prompt = instructions(settings, attempt, task, brief=context(db, task))
+        assert "Reject them" in prompt and "Make importing transactions reliable" in prompt
+        assert "Implement only this approved step" in prompt

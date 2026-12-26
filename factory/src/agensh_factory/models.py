@@ -100,6 +100,7 @@ class WorkPlan(Base):
     steps: Mapped[list] = mapped_column(JSON, default=list)
     proposal_id: Mapped[str | None] = mapped_column(String(32))
     approved_by: Mapped[str | None] = mapped_column(String(120))
+    dispatch_by: Mapped[str | None] = mapped_column(String(120))
     approved_at: Mapped[float | None] = mapped_column(Double)
     blocked_reason: Mapped[str | None] = mapped_column(String(240))
 

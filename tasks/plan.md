@@ -306,7 +306,7 @@ Trong khi chờ, worker trả slot cho hàng đợi.
 
 - [x] F43–F44. Lưu mục tiêu và lượt đọc repo. Kiểm tra dữ liệu có cấu trúc
   và chỉ cho phép đề nghị công việc hoặc hỏi. Không nhận lệnh từ đề xuất.
-- [ ] F45–F46. Cho sửa và duyệt toàn bộ đề xuất một lần. Tạo task theo
+- [x] F45–F46. Cho sửa và duyệt toàn bộ đề xuất một lần. Tạo task theo
   giao dịch, xếp việc độc lập qua bộ điều phối hiện có và chờ nghiệm thu
   trước khi mở phụ thuộc. Task con cũng được hỏi và chờ riêng.
 - [ ] F47–F48. Nối giao diện với API, hướng dẫn sử dụng, chạy thử repo

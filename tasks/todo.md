@@ -1951,9 +1951,9 @@ hạn về runtime, hiệu năng, deployment và ngân sách có trong
 - [x] F44. Sau F43, cho Planner đọc repo, hỏi và nhận trả lời hoặc đề xuất.
   Chạy test worker cho đầu ra sai, câu hỏi, ngữ cảnh, trả slot và nhật ký.
   Kiểm tra không có task thi công trước khi duyệt.
-- [ ] F45. Sau F44, sửa và duyệt một lần. Kiểm tra đồ thị phụ thuộc, giao
+- [x] F45. Sau F44, sửa và duyệt một lần. Kiểm tra đồ thị phụ thuộc, giao
   dịch nguyên tử và duyệt lặp bằng hai client.
-- [ ] F46. Sau F45, dùng hàng đợi bền vững và cổng nghiệm thu. Thử song
+- [x] F46. Sau F45, dùng hàng đợi bền vững và cổng nghiệm thu. Thử song
   song, pause, khởi động lại, mất quyền, chờ trả lời và nghiệm thu theo SHA.
   Kiểm tra giữ nguyên luồng task thường.
 - [ ] F47. Sau F44–F46, hoàn thiện Giao việc, tiến độ, trạng thái chờ và
@@ -1965,3 +1965,8 @@ Ngày 26/12/2026, F43–F44 qua 57 kiểm tra có liên quan trên SQLite, 26
 trong bộ kiểm tra kế hoạch và sao lưu trên SQLite/MySQL 8.4. Codex qua
 Agensh ACP đã hỏi đơn vị tiền tệ, đọc được mã dịch vụ ngẫu nhiên từ
 README và đề xuất đúng hai việc theo câu trả lời. Repo thử không thay đổi.
+
+F45–F46 qua 27 kiểm tra về kế hoạch, tiến độ, điều phối và cấu hình
+trên SQLite. Bộ thử khóa, quyền, trạng thái và phụ thuộc trên SQLite cùng
+MySQL 8.4 qua 29 kiểm tra. Hai yêu cầu duyệt đồng thời chỉ tạo một bộ task.
+Quyền giao tiếp có thể chuyển cho operator mới, giữ nguyên người duyệt.
