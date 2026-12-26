@@ -3,7 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import isolated_ci
+from . import isolated_ci, preparation
 from .domain import audit
 from .gitops import export_branch, git, resolve, safe_check
 
@@ -30,6 +30,8 @@ def check(runner, run, row, project, path, branch, base):
         # so even ignored build output cannot affect the subsequent agent checkout.
         if not isolated and export_branch(path, branch, checkout, revision=base) != base:
             raise ValueError("Baseline checkout changed before verification")
+        if not isolated:
+            preparation.prepare(runner, run, row, project, checkout, baseline=True)
         for index, command in enumerate(checks):
             phase = f"baseline-{index}"
             safe_check(command)

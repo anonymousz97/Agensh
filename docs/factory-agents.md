@@ -116,12 +116,29 @@ uv run --locked --project factory python -m pytest -c factory/pyproject.toml \
    chi tiết attempt để so sánh model đã giao với model ghi nhận, nguồn
    cấu hình, quyền trên repo và phiên bản hồ sơ.
 
-Mỗi task được giao tạo một attempt có clone, session, kiểm tra và kết quả
-riêng. Main và Helper là hai vai trò do Factory theo dõi. Main không tự mở
-các agent con bên trong Codex. Nếu Helper cần xem kết quả của Main, khai báo
-phụ thuộc, nghiệm thu phần của Main rồi mới giao phần của Helper. Đặt vai
-trò Reviewer không cấp quyền duyệt hay merge. Dự án bắt buộc PR vẫn cần
-reviewer độc lập theo [quy định bàn giao](factory-delivery.md).
+Một task có thể có nhiều lượt. Mỗi lượt có clone và bằng chứng riêng.
+Factory cấp phiên riêng cho Main, Helper và Tester. Main không tự mở
+các agent con bên trong Codex. Nếu Helper cần kết quả của Main, khai báo
+phụ thuộc. Khi duyệt từng việc, Helper đợi nghiệm thu phần của Main.
+Trong [kế hoạch tích hợp](factory-plans.md), Helper có thể nhận commit
+đã qua kiểm thử và ghép tạm trước lần duyệt cuối.
+
+### Cấu hình Tester độc lập
+
+- Trong **Hồ sơ agent → Dự án**, chọn **Tester** và đặt model cho việc
+  kiểm tra. Với Codex, giữ model của run ở **Kế thừa** để các vai trò
+  có thể dùng model khác nhau. Model riêng của task chỉ áp dụng cho
+  agent thực hiện task. Chọn model ở run sẽ ghi đè model của Tester.
+- Khi giao Codex trực tiếp, bật **Thêm Tester · Dùng token**. Với run
+  có agent, chọn quy trình trong **Tạo run**. Kiểm tra độc lập luôn
+  dùng một phiên chỉ đọc, ngay cả khi hồ sơ Tester thông thường được
+  phép sửa. Mỗi phiên đều tính vào ngân sách và giới hạn số phiên.
+- Với Antigravity, phiên kiểm tra dùng model và profile của run. Tester
+  có thể xem tệp nhưng không chạy được lệnh shell. Runner chạy riêng bộ
+  kiểm tra tin cậy đã thiết lập cho dự án.
+- Chọn Reviewer hay Tester không cấp quyền duyệt hoặc merge.
+  Dự án bắt buộc PR vẫn cần chủ dự án độc lập theo
+  [quy định bàn giao](factory-delivery.md).
 
 ## Khi nhiều cấu hình Codex cùng áp dụng
 
@@ -142,7 +159,11 @@ reviewer độc lập theo [quy định bàn giao](factory-delivery.md).
   cho task kế thừa. Khi chưa xác định được ID và không có model nào bị
   tạm khóa, runtime tự chọn. Đổi cấu hình không sửa attempt đang chờ
   hoặc đang chạy. Gửi lại cùng lệnh trả về attempt
-  cũ. Retry có chủ đích tạo attempt mới theo cấu hình tại lúc retry.
+  cũ. Khi sửa theo phản hồi hoặc tiếp tục khắc phục kiểm thử trên cùng
+  commit, Factory giữ hồ sơ đã giao cho người viết code và kiểm tra lại
+  quyền cùng chính sách model. Khi tạo phiên Tester mới sau gián đoạn,
+  Factory xét cấu hình Tester hiện tại. Chọn làm lại từ nhánh gốc để
+  dùng cấu hình mới cho agent viết code.
 - Tab **Model Registry** hiển thị danh sách do worker đọc từ
   `model/list` sau khi xác nhận Codex. Tín hiệu worker phải mới dưới
   15 giây và kết quả dò dưới 90 giây. Danh sách chỉ là thông tin worker

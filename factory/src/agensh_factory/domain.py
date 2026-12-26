@@ -75,6 +75,8 @@ def enqueue(
     *,
     from_plan=False,
     repair=None,
+    flow=None,
+    independent_qa=False,
     pinned_agent=None,
 ):
     from .agents import requested_runtime, resolve_agent, routing_context
@@ -84,6 +86,8 @@ def enqueue(
     task = get_task(db, project_id, task_id)
     previous = db.scalar(select(Attempt).where(Attempt.task_id == task_id, Attempt.idempotency_key == key))
     if previous:
+        if run_id is None and bool(independent_qa) != previous.independent_qa:
+            raise Rejected("Idempotency key already used with a different verification mode")
         if requested_runtime(previous) != runtime or previous.run_id != run_id:
             raise Rejected("Idempotency key already used for a different runtime")
         if previous.request_version not in (None, version) or previous.requested_by not in (None, actor):
@@ -93,7 +97,7 @@ def enqueue(
         from .plans import ensure_assignment
 
         ensure_assignment(db, task, run_id, from_plan)
-    if not repair and runtime == "codex" and run_id is None and worker_harness(db)[1] is not True:
+    if not (repair or flow) and runtime == "codex" and run_id is None and worker_harness(db)[1] is not True:
         raise Rejected("Cannot confirm Codex on the worker. Check installation, login and runner heartbeat")
     if task.status in ("assigned", "running", "blocked", "review"):
         current = db.scalar(
@@ -145,14 +149,40 @@ def enqueue(
         raise Rejected("Agent assignment changed. Refresh the task before dispatch")
     if profile:
         runtime = profile["runtime"]
+    if run:
+        if independent_qa and run.workflow == "manual":
+            raise Rejected("Choose the verification mode when creating a run")
+        independent_qa = (
+            run.workflow != "manual" and runtime not in ("checks", "sync") and task.plan_step != 0
+        )
+    elif independent_qa and runtime != "codex":
+        raise Rejected("Direct verification requires Codex")
+    if independent_qa and (flow or {}).get("kind") != "qa":
+        # Fail before spending on an author if verification is already impossible.
+        resolve_agent(
+            routing_context(db, project_id),
+            {"role": "tester"},
+            run,
+            profile["requested_runtime"],
+            verifying=True,
+        )
     # A pinned continuation can wait in the normal queue during a budget hold.
     # Admission still reserves tokens and applies all runtime and capacity gates.
-    if not repair:
+    if not (repair or flow):
         Budgets(db).ensure_open(allocation(db, project_id), run, runtime)
     if not project.checks:
         raise Rejected("Configure acceptance commands before dispatch")
+    from . import staging
+
+    if staging.integrated(run, task):
+        if runtime in ("sync", "checks"):
+            raise Rejected("Plan integration needs an agent and independent verification")
+        if not (repair or flow) and (prior := staging.earlier(db, task, run)):
+            flow = dict(kind="stage", source_id=prior.id, base_sha=prior.base_sha, head_sha=prior.head_sha)
     for dependency in task.dependencies:
         required = get_task(db, project_id, dependency)
+        if staging.depends_on(required, task, run):
+            continue
         if required.status != "done" or not required.accepted_attempt_id:
             raise Rejected("Dependency is not accepted yet")
     changed = db.execute(
@@ -170,6 +200,8 @@ def enqueue(
         agent_role=role,
         agent_profile=profile,
         repair=repair,
+        flow=flow,
+        independent_qa=independent_qa,
         idempotency_key=key,
         requested_by=actor,
         request_version=version,

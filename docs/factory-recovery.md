@@ -1,5 +1,20 @@
 # Phục hồi sau khi mất kết nối hoặc dừng đột ngột
 
+## Khi chưa chạy xong Tester
+
+1. Mở lượt mới nhất của công việc. Một lượt Developer ở trạng thái
+   `tested` đã có bản sửa và bằng chứng kiểm thử. Task vẫn có thể
+   báo lỗi nếu Factory chưa giao được cho Tester. Xem lý do trong
+   **Kiểm thử**. Chỉ chủ dự án đọc được chẩn đoán riêng.
+2. Kiểm tra quyền người giao, model của Tester và trạng thái run.
+   Khi đã khắc phục, chọn **Chạy lại Tester** để kiểm tra commit đã lưu.
+   Nếu Tester đã xác nhận lỗi nhưng chưa giao được cho Developer, chọn
+   **Giao sửa theo Tester**. Xác nhận lượt này sẽ dùng thêm token.
+3. Nếu task, nhánh đích hoặc lệnh kiểm tra đã đổi, xem lại yêu cầu
+   trước khi chọn **Làm lại từ nhánh gốc**. Nếu run đã kết thúc, tạo
+   run mới cho phần việc còn lại. Với trạng thái `unknown`, đối soát
+   tiến trình theo hướng dẫn bên dưới trước khi giao tiếp.
+
 ## Khi lệnh chưa có kết quả rõ ràng
 
 1. Đọc trạng thái task, attempt và run ở đúng project. Kiểm tra lý do trong

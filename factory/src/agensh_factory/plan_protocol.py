@@ -66,6 +66,10 @@ def unique(fields):
     return result
 
 
+class InvalidReply(ValueError):
+    """A model formatting failure, separate from rejected operation or lost lease."""
+
+
 def parse_reply(text, *, planning):
     text = (text or "").strip()
     if wrapped := re.fullmatch(r"\x60{3}(?:json)?\s*(\{.*\})\s*\x60{3}", text, re.I | re.S):
@@ -83,6 +87,6 @@ def parse_reply(text, *, planning):
         raise ValueError
     except (ValueError, RecursionError):
         # Validation errors contain the model's original input, which may be sensitive.
-        raise ValueError(
+        raise InvalidReply(
             "Invalid plan response. Expected a question or an ordered, verifiable task list"
         ) from None

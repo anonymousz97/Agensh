@@ -9,7 +9,7 @@ from .budget import Budgets, allocation, forecast
 from .domain import audit, worker_harness
 from .leases import claim, free_slot
 from .models import Allocation, Attempt, Run, Task
-from .repairs import can_assign, model_block
+from .repairs import AGENTS, can_assign, model_block
 
 
 def candidates(db):
@@ -94,7 +94,12 @@ class Admission:
             or run.desired_state != "running"
         ):
             return "run_inactive"
-        if row.repair and row.runtime == "codex" and not run and worker_harness(self.db)[1] is not True:
+        if (
+            (row.repair or row.flow)
+            and row.runtime == "codex"
+            and not run
+            and worker_harness(self.db)[1] is not True
+        ):
             return "harness_unavailable"
         if run and self.runs[run.id] >= run.workers:
             return "run_capacity"
@@ -113,14 +118,16 @@ class Admission:
             if row.status != "queued":
                 continue
             run = self.db.get(Run, row.run_id) if row.run_id else None
-            if row.repair:
+            if row.runtime in AGENTS:
+                event = "repair" if row.repair else "attempt"
                 if self.settings and not can_assign(self.db, self.settings, row.project_id, row.requested_by):
                     row.cancel_requested = True
-                    audit(self.db, row.project_id, "repair.permission_revoked", "runner", attempt_id=row.id)
+                    row.error = "The assigning operator no longer has project access"
+                    audit(self.db, row.project_id, event + ".permission_revoked", "runner", attempt_id=row.id)
                     continue
                 if blocked := model_block(self.db, row, run):
                     row.cancel_requested, row.error = True, blocked
-                    audit(self.db, row.project_id, "repair.skipped", "runner", {"reason": blocked}, row.id)
+                    audit(self.db, row.project_id, event + ".skipped", "runner", {"reason": blocked}, row.id)
                     continue
             if self.reason(row):
                 continue

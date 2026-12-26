@@ -34,6 +34,7 @@ const stages: Record<string, string> = {
   unverified: "Thiếu bằng chứng",
   accepting: "Đang tích hợp",
   merged: "Đã merge",
+  included: "Đã tích hợp cùng kế hoạch",
 };
 
 function lead(value: number | null) {
@@ -116,7 +117,8 @@ export function ProgressView({
             count("review") +
             " chờ nghiệm thu · " +
             count("assigned") +
-            " đã giao"
+            " đã giao" +
+            (count("staged") ? " · " + count("staged") + " đã ghép tạm" : "")
           }
           action={
             <select

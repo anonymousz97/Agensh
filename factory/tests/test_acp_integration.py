@@ -190,3 +190,60 @@ def test_model_and_cache_follow_the_confirmed_session_and_turn(settings, monkeyp
         )
         for e in updates
     )
+
+
+@pytest.mark.parametrize("phase", ["final_answer", None])
+def test_only_completed_public_answer_reaches_the_planner(settings, phase):
+    from agensh_factory.plan_protocol import parse_reply
+
+    factory = adapter(settings.agensh_root, {"codex_binary": "codex"})
+    factory.session_id, factory.prompt_active = "native", True
+    sent = []
+    factory.send = sent.append
+
+    def emit(method, **values):
+        factory.on_event(method, {"threadId": "native", "turnId": "now", **values})
+
+    emit("turn/started", turn={"id": "now"})
+    final = json.dumps(
+        {
+            "summary": "Friday",
+            "steps": [{"title": "Export", "description": "Set Friday", "criteria": "Check schedule"}],
+        }
+    )
+    for text, kind in [("[DECISION] Friday", "commentary"), (final, phase)]:
+        emit("item/agentMessage/delta", delta=text)
+        emit("item/completed", item=dict(type="agentMessage", text=text, phase=kind))
+    for empty in ("", "  \n", None):
+        emit("item/completed", item=dict(type="agentMessage", text=empty, phase=phase))
+    for stale in [dict(threadId="wrong"), dict(turnId="old")]:
+        emit("item/completed", item=dict(type="agentMessage", text="stale", phase=phase), **stale)
+    emit("turn/completed", turn={"id": "now", "status": "completed"})
+    answer = "".join(
+        m["params"]["update"]["content"]["text"]
+        for m in sent
+        if m.get("method") == "session/update"
+        and m["params"]["update"]["sessionUpdate"] == "agent_message_chunk"
+    )
+    assert answer == final
+    assert parse_reply(answer, planning=True).steps[0].title == "Export"
+
+
+def test_commentary_or_unconfirmed_stream_cannot_become_a_question(settings):
+    factory = adapter(settings.agensh_root, {"codex_binary": "codex"})
+    factory.session_id, factory.prompt_active = "native", True
+    sent = []
+    factory.send = sent.append
+    factory.on_event("turn/started", {"threadId": "native", "turn": {"id": "test"}})
+    value = '{"question":"is this a preview?"}'
+    factory.on_event("item/agentMessage/delta", {"threadId": "native", "turnId": "test", "delta": value})
+    factory.on_event(
+        "item/completed",
+        {
+            "threadId": "native",
+            "turnId": "test",
+            "item": dict(type="agentMessage", phase="commentary", text=value),
+        },
+    )
+    factory.on_event("turn/completed", {"threadId": "native", "turn": {"id": "test", "status": "completed"}})
+    assert value not in str(sent)

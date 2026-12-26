@@ -146,7 +146,7 @@ def harness(settings, runtime):
 def probe(settings, project, run):
     if not run.checks:
         raise Rejected("Configure acceptance commands before starting a run")
-    for command in run.checks:
+    for command in [*(getattr(run, "setup", None) or []), *run.checks]:
         try:
             safe_check(command)
         except ValueError:

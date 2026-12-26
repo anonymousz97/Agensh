@@ -19,6 +19,7 @@ class Refresh(Strict):
     attempt_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     base_sha: Revision
     head_sha: Revision
+    verify: bool = Field(default=False, strict=True)
 
 
 def current(settings, project):
@@ -26,6 +27,13 @@ def current(settings, project):
 
 
 def request(db, settings, plan, payload, user):
+    from . import staging
+
+    run = scoped_run(db, plan.project_id, plan.run_id, lock=True)
+    if run.workflow == "integrated":
+        raise Rejected("An integrated plan must be analyzed on its current base")
+    if (run.workflow != "manual") != payload.verify:
+        raise Rejected("Confirm the independent tester for the updated base")
     previous = db.get(Attempt, payload.attempt_id)
     if (
         not previous
@@ -48,7 +56,6 @@ def request(db, settings, plan, payload, user):
             raise Rejected("The previous recheck used a different request")
         return prior
     project = get_project(db, plan.project_id)
-    run = scoped_run(db, plan.project_id, plan.run_id, lock=True)
     if (
         run.delivery != "local"
         or project.require_pr
@@ -63,6 +70,11 @@ def request(db, settings, plan, payload, user):
         or resolve(mirror_path(settings, project), previous.branch) != previous.head_sha
     ):
         raise Rejected("Refresh the plan. Only a stale delivery at the recorded revision may be rechecked")
+    if payload.verify:
+        if previous.independent_qa:
+            staging.verified(db, settings, mirror_path(settings, project), project, task, run, previous)
+        elif run.workflow != "adaptive" or not staging.low_risk(settings, project, task, previous):
+            raise Rejected("The original work does not have the required independent verification")
     previous.status = "rejected"
     previous.review = dict(
         actor=user,
@@ -75,13 +87,19 @@ def request(db, settings, plan, payload, user):
     db.flush()
     new = enqueue(db, project.id, task.id, task.version, "checks", key, user, run.id, from_plan=True)
     new.base_sha, new.source_sha = base, previous.head_sha
+    new.independent_qa = payload.verify
     audit(
         db,
         project.id,
         "plan.recheck",
         user,
         dict(
-            run_id=run.id, task_id=task.id, previous_id=previous.id, head_sha=previous.head_sha, base_sha=base
+            run_id=run.id,
+            task_id=task.id,
+            previous_id=previous.id,
+            verify=payload.verify,
+            head_sha=previous.head_sha,
+            base_sha=base,
         ),
         new.id,
     )

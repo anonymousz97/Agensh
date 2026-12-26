@@ -282,7 +282,11 @@ function Editor({ plan, busy, act }: Props) {
                 </label>
                 {i > 0 && (
                   <fieldset className="plan-deps">
-                    <legend>Chờ nghiệm thu các bước</legend>
+                    <legend>
+                      {plan.workflow === "integrated"
+                        ? "Phụ thuộc vào các bước"
+                        : "Chờ nghiệm thu các bước"}
+                    </legend>
                     {steps.slice(0, i).map((prev, j) => (
                       <label className="form-check" key={j}>
                         <input
@@ -343,9 +347,20 @@ function Editor({ plan, busy, act }: Props) {
         </p>
       )}
       <small>
-        {steps.filter((s) => !s.depends_on.length).length} việc có thể vào hàng
-        đợi ngay. Factory tự giao phần còn lại sau khi các bước phụ thuộc được
-        nghiệm thu. Mỗi lượt agent sẽ sử dụng token.
+        {plan.workflow === "integrated" ? (
+          "Factory tự giao theo thứ tự đã duyệt. Sau khi Tester xác nhận, bước tiếp theo nhận code đã ghép tạm. Bạn chỉ nghiệm thu bản cuối."
+        ) : (
+          <>
+            {steps.filter((s) => !s.depends_on.length).length} việc có thể vào
+            hàng đợi ngay. Factory tự giao phần còn lại sau khi các bước phụ
+            thuộc được nghiệm thu.
+          </>
+        )}{" "}
+        Mỗi lượt agent
+        {plan.workflow && plan.workflow !== "manual"
+          ? ", kể cả Tester,"
+          : ""}{" "}
+        sẽ sử dụng token.
       </small>
       {confirm ? (
         <div className="plan-actions">
@@ -453,6 +468,9 @@ export function PlanReview(props: Props) {
           <h3>
             Đã nghiệm thu {items.filter((t) => t.status === "done").length}/
             {items.length} công việc
+            {plan.workflow === "integrated" &&
+              plan.state !== "completed" &&
+              ` · ${items.filter((t) => t.status === "staged").length} đã ghép tạm`}
           </h3>
           <small>
             Người duyệt · {plan.approved_by}
@@ -472,6 +490,7 @@ export function PlanReview(props: Props) {
                 <li key={item.id}>
                   <div className="plan-actions">
                     <Badge status={item.status} />
+                    {item.phase === "qa" && <small>Tester độc lập</small>}
                     {item.repair && (
                       <small>
                         {repairLabel(
@@ -486,12 +505,21 @@ export function PlanReview(props: Props) {
                         className="text-button"
                         onClick={() => inspect(item.attempt_id!)}
                       >
-                        Xem lượt {short(item.attempt_id)}
+                        {plan.workflow === "integrated" &&
+                        item.status === "review"
+                          ? "Xem bản ghép cuối"
+                          : "Xem lượt"}{" "}
+                        {short(item.attempt_id)}
                       </button>
                     )}
                   </div>
                   <WorkStep n={item.position} step={plan.steps[i]} compact />
                   {item.status === "backlog" &&
+                    plan.workflow === "integrated" && (
+                      <small>Chờ xác nhận và ghép các bước trước.</small>
+                    )}
+                  {item.status === "backlog" &&
+                    plan.workflow !== "integrated" &&
                     item.dependencies.length > 0 && (
                       <small>
                         {items.some(
@@ -511,27 +539,41 @@ export function PlanReview(props: Props) {
                           : "Đã đủ phụ thuộc, chờ run giao việc."}
                       </small>
                     )}
-                  {stale && canAssign(plan) && (
-                    <div className="plan-actions">
-                      <small>
-                        Nhánh nền đã đổi. Ghép vào bản sao tại{" "}
-                        {short(plan.mirror_sha ?? null)} và chạy lại kiểm thử.
-                        Không dùng thêm model. Bạn sẽ duyệt commit mới.
-                      </small>
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          void act("recheck", {
-                            attempt_id: item.attempt_id,
-                            head_sha: item.head_sha,
-                            base_sha: plan.mirror_sha,
-                          })
-                        }
-                      >
-                        Kiểm tra lại trên nền mới
-                      </button>
-                    </div>
+                  {stale && plan.workflow === "integrated" && (
+                    <p role="alert">
+                      Nhánh nền đã đổi. Cần lập kế hoạch từ bản mới trước khi
+                      nghiệm thu.
+                    </p>
                   )}
+                  {stale &&
+                    plan.workflow !== "integrated" &&
+                    canAssign(plan) && (
+                      <div className="plan-actions">
+                        <small>
+                          Nhánh nền đã đổi. Ghép vào bản sao tại{" "}
+                          {short(plan.mirror_sha ?? null)} và chạy lại kiểm thử.{" "}
+                          {plan.workflow && plan.workflow !== "manual"
+                            ? "Nếu kiểm thử đạt, Factory sẽ giao lại cho Tester. Phiên này dùng thêm token."
+                            : "Không dùng thêm model."}{" "}
+                          Bạn sẽ duyệt commit mới.
+                        </small>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            void act("recheck", {
+                              attempt_id: item.attempt_id,
+                              head_sha: item.head_sha,
+                              base_sha: plan.mirror_sha,
+                              ...(plan.workflow && plan.workflow !== "manual"
+                                ? { verify: true }
+                                : {}),
+                            })
+                          }
+                        >
+                          Kiểm tra lại trên nền mới
+                        </button>
+                      </div>
+                    )}
                 </li>
               );
             })}

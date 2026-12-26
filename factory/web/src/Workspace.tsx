@@ -42,6 +42,8 @@ function Content({
     refresh,
     filter,
     filterBy,
+    search,
+    searchBy,
     pager,
     usageFilter,
     setUsageFilter,
@@ -96,11 +98,8 @@ function Content({
     inspect,
     edit: setForm,
     openPlan: setPlan,
-    filter,
-    filterBy,
   };
   const views: Record<string, React.ComponentType<ViewProps>> = {
-    tasks: TasksView,
     progress: ProgressView,
     git: GitView,
     conflicts: ConflictsView,
@@ -159,6 +158,16 @@ function Content({
           selection={usageFilter}
           select={setUsageFilter}
           error={readError}
+        />
+      ) : tab === "tasks" ? (
+        <TasksView
+          {...props}
+          filter={filter}
+          filterBy={filterBy}
+          search={search}
+          searchBy={searchBy}
+          loaded={loaded}
+          readError={readError}
         />
       ) : !loaded && readError ? (
         <p>Dữ liệu tạm thời không khả dụng.</p>

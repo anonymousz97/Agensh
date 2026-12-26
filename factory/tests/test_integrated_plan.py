@@ -1,0 +1,154 @@
+"""One approved local plan may stage work, but only one owner decision moves the mirror."""
+
+import pytest
+from sqlalchemy import select
+from test_plans import project_path, proposed
+from test_verification import implement, verify
+from test_verification import worker as worker
+
+from agensh_factory.gitops import git, mirror_path, resolve
+from agensh_factory.models import Attempt, Project, Run, Task, WorkPlan
+from agensh_factory.plans import advance
+
+
+def integrated(client, project, worker):
+    run, url, body = proposed(client, project, workflow="integrated", workers=2)
+    with worker.sessions.begin() as db:
+        mirror = mirror_path(worker.settings, db.get(Project, project["id"]))
+        db.get(Attempt, body["proposal_id"]).base_sha = resolve(mirror, "main")
+    result = client.post(url + "/approve", json=body).raise_for_status().json()
+    assert [x["status"] for x in result["items"][1:]] == ["assigned", "backlog", "backlog"]
+    assert result["workflow"] == "integrated"
+    return run, url
+
+
+def step(worker, number, before=None):
+    with worker.sessions.begin() as db:
+        dev = implement(db, worker, text=str(number), filename=f"step-{number}.txt")
+        if before:
+            assert dev.flow["kind"] == "stage" and dev.flow["source_id"] == before
+            assert dev.flow["head_sha"] == db.get(Attempt, before).head_sha
+        qa = verify(db, worker)
+        task = db.get(Task, qa.task_id)
+        assert task.plan_step == number
+        assert not task.accepted_attempt_id
+        assert task.status == qa.status == ("staged" if number < 3 else "review")
+        assert task.staged_attempt_id == (qa.id if number < 3 else None)
+        mirror = mirror_path(worker.settings, db.get(Project, qa.project_id))
+        assert resolve(mirror, "main") == dev.base_sha
+        for i in range(1, number + 1):
+            assert git(mirror, "show", f"{qa.head_sha}:step-{i}.txt") == str(i)
+        advance(db, worker.settings)
+        db.flush()
+        advance(db, worker.settings)
+        db.flush()
+        assert len(list(db.scalars(select(Attempt).where(Attempt.status == "queued")))) == int(number < 3)
+        return qa.id, qa.head_sha
+
+
+def test_stage_three_steps_and_accept_only_the_verified_tip(client, project, worker, repository):
+    run, url = integrated(client, project, worker)
+    dest = project_path(project) + "/attempts/"
+    one, first = step(worker, 1)
+    decision = dict(head_sha=first, reason="Ready for the entire change")
+    assert client.post(dest + one + "/accept", json=decision).status_code == 409
+    assert client.post(dest + one + "/reject", json={**decision, "revision": True}).status_code == 409
+    two, _ = step(worker, 2, one)
+    for params in ({"status": "staged"}, {"run_id": run["id"], "status": "staged"}):
+        listing = (
+            client.get(project_path(project) + "/progress/page", params=params).raise_for_status().json()
+        )
+        assert {entry["attempt_id"] for entry in listing["items"]} == {one, two}
+        assert all(not entry["reviewer"] for entry in listing["items"])
+    plan = client.get(url).json()
+    assert [i["status"] for i in plan["items"][1:]] == ["staged", "staged", "assigned"]
+    tasks = {
+        t["id"]: t
+        for t in client.get(project_path(project) + "/tasks/page?with_delivery=true").json()["items"]
+    }
+    assert tasks[plan["items"][-1]["id"]]["blocked_by"] == []
+    three, tip = step(worker, 3, two)
+    assert client.post(dest + three + "/accept", json=decision).status_code == 409
+    accepted = (
+        client.post(dest + three + "/accept", json={**decision, "head_sha": tip}).raise_for_status().json()
+    )
+    assert accepted["status"] == "accepted"
+    plan = client.get(url).json()
+    assert plan["state"] == "completed"
+    assert [i["status"] for i in plan["items"][1:]] == ["done"] * 3
+    with worker.sessions.begin() as db:
+        assert resolve(mirror_path(worker.settings, db.get(Project, project["id"])), "main") == tip
+        for key in (one, two, three):
+            a = db.get(Attempt, key)
+            assert a.status == "accepted" and db.get(Task, a.task_id).accepted_attempt_id == key
+            assert a.review["actor"] == "operator" and a.review["head_sha"] == a.head_sha
+            assert a.review["integration_id"] == three
+    assert not (repository / "step-1.txt").exists()
+
+
+@pytest.mark.parametrize("change", ["ref", "checks", "plan", "tester", "policy", "base"])
+def test_final_approval_revalidates_the_entire_chain(client, project, worker, change):
+    run, url = integrated(client, project, worker)
+    first, _ = step(worker, 1)
+    second, _ = step(worker, 2, first)
+    last, head = step(worker, 3, second)
+    with worker.sessions.begin() as db:
+        row = db.get(Attempt, first)
+        mirror = mirror_path(worker.settings, db.get(Project, project["id"]))
+        if change == "ref":
+            git(mirror, "update-ref", "refs/heads/" + row.branch, row.base_sha)
+        elif change == "base":
+            git(mirror, "update-ref", "refs/heads/main", row.head_sha)
+        elif change == "checks":
+            row.checks = []
+        elif change == "tester":
+            row.flow = {**row.flow, "verdict": "fail"}
+        elif change == "policy":
+            db.get(Run, run["id"]).checks = [["false"]]
+        elif change == "plan":
+            db.get(WorkPlan, db.get(Task, row.task_id).plan_id).state = "discarded"
+        before = resolve(mirror, "main")
+    status = client.post(
+        project_path(project) + "/attempts/" + last + "/accept",
+        json=dict(head_sha=head, reason="Check the whole plan"),
+    ).status_code
+    assert status == 409
+    assert resolve(mirror, "main") == before
+    with worker.sessions.begin() as db:
+        assert db.get(Attempt, first).status == "staged" and db.get(Attempt, last).status == "review"
+
+
+def test_verified_plan_still_allows_parallel_independent_steps(client, project, worker):
+    run, url, body = proposed(client, project, workflow="verified", workers=2)
+    plan = client.post(url + "/approve", json=body).raise_for_status().json()
+    assert [item["status"] for item in plan["items"][1:]] == ["assigned", "assigned", "backlog"]
+    with worker.sessions.begin() as db:
+        implement(db, worker)
+        assert len(list(db.scalars(select(Attempt).where(Attempt.status == "queued")))) == 2
+
+
+def test_stale_proposal_is_blocked_before_spending_on_implementation(client, project, worker):
+    run, url, body = proposed(client, project, workflow="integrated")
+    with worker.sessions.begin() as db:
+        db.get(Attempt, body["proposal_id"]).base_sha = "f" * 40
+    assert client.post(url + "/approve", json=body).status_code == 409
+    assert len(client.get(url).json()["items"]) == 1
+    with worker.sessions.begin() as db:
+        assert not db.scalar(select(Attempt.id).where(Attempt.status == "queued"))
+
+
+def test_stage_retry_idempotent(client, project, worker):
+    from agensh_factory.scheduler import Admission
+
+    integrated(client, project, worker)
+    first, _ = step(worker, 1)
+    with worker.sessions.begin() as db:
+        row = Admission(db, 2).next()
+        assert row.flow["source_id"] == first
+        worker.finish(db, row, "failed")
+        uri = project_path(project) + "/attempts/" + row.id
+    version = client.get(uri).json()["command"]["retry_version"]
+    request = dict(version=version, idempotency_key="stage-retry")
+    child = client.post(uri + "/retry", json=request).raise_for_status().json()
+    assert child["flow"]["kind"] == "stage"
+    assert client.post(uri + "/retry", json=request).raise_for_status().json()["id"] == child["id"]

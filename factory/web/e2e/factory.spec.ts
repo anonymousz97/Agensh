@@ -67,14 +67,20 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
     timeout: 15000,
   });
   await page.getByRole("button", { name: "Tạo công việc" }).click();
-  await page.getByLabel("Tiêu đề").fill("Verify browser baseline");
-  await page
+  const taskForm = page.getByRole("dialog", { name: "Tạo công việc" });
+  await taskForm
+    .getByLabel("Tiêu đề", { exact: true })
+    .fill("Verify browser baseline");
+  await taskForm
     .getByLabel("Tiêu chí nghiệm thu")
     .fill("Configured command returns exit code zero");
-  await page.getByRole("button", { name: "Lưu công việc" }).click();
+  await taskForm.getByRole("button", { name: "Lưu công việc" }).click();
   await expect(
     page.getByRole("button", { name: "Verify browser baseline", exact: true }),
   ).toBeVisible();
+  const taskSearch = page.getByRole("searchbox", { name: /Tìm công việc/ });
+  await taskSearch.fill("browser baseline");
+  await taskSearch.press("Enter");
   await page.getByRole("button", { name: "Kiểm tra baseline" }).click();
   await expect(
     page.getByRole("row").filter({ hasText: "Verify browser baseline" }),

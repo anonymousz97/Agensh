@@ -68,17 +68,21 @@ quyền truy cập. Cấu hình TLS và `FACTORY_SECURE_COOKIE=1` khi dùng HTTP
    hoặc [nguồn Git đã đăng ký](#nguồn-git-đã-đăng-ký). Chọn yêu cầu PR nếu
    tất cả thay đổi phải qua Gitea. Chính sách này cần Docker và owner thứ hai.
 2. Trong **Giao việc**, tạo task có tiêu chí kiểm chứng, độ ưu tiên và
-   dependencies. Tạo Project Run, chọn runtime, kiểu bàn giao, số worker,
-   ngân sách và thời hạn. Kiểm tra preflight rồi Start. Chờ worker xác nhận
-   running. Chọn run khi giao task. Việc phụ thuộc chỉ được giao khi kết quả
-   trước đã nghiệm thu. Cũng có thể giao Codex trực tiếp bên ngoài run cho
-   dự án local.
+   dependencies. Nhập một phần tiêu đề hoặc mã ngắn rồi nhấn Enter để tìm
+   trong dự án. Có thể kết hợp với bộ lọc trạng thái và dùng **Xóa tìm kiếm**
+   để trở về danh sách theo trạng thái đã chọn. Tạo Project Run, chọn runtime,
+   kiểu bàn giao, số worker, ngân sách và thời hạn. Kiểm tra preflight rồi
+   Start. Chờ worker xác nhận running. Chọn run khi giao task.
+   Task đơn cần các phụ thuộc đã nghiệm thu. Với dự án local, bạn cũng
+   có thể giao Codex trực tiếp ngoài run và chọn **Thêm Tester · Dùng token**.
 3. Trong **Sessions**, mở lượt thực thi để xem slot, generation, thread,
    turn và trạng thái lệnh. **Token burn** hiển thị dữ liệu đã đo, phần còn
    thiếu, tốc độ, ngân sách và tiền ước tính khi có đơn giá. Chọn đúng
    project và run trước khi so sánh.
 4. Mở **Tiến độ** để duyệt kết quả, đọc diff, kiểm tra từng lệnh và SHA.
-   Nếu cần sửa, từ chối có lý do rồi tạo attempt mới. Với PR, owner khác
+   Nếu cần sửa, nhập yêu cầu cụ thể và chọn **Yêu cầu sửa và giao lại**.
+   Factory tạo lượt mới từ đúng commit đã xem và gửi nhận xét cho agent.
+   Lượt mới có thể dùng token. Với PR, owner khác
    người giao việc xác nhận. Worker kiểm tra lại CI, quyền và revision
    trước khi merge. Task chỉ tính vào tiến độ hoàn tất khi đã nghiệm thu.
 5. Trong **Git tree**, mở lịch sử và checkout theo worker. Đồng bộ commit
@@ -98,6 +102,25 @@ head trong container Python 3.13 không có mạng, không khởi tạo submodul
 Xem [bàn giao](../docs/factory-delivery.md) trước khi chọn lệnh cần thư viện
 ngoài. Run giữ bản chụp cấu hình lúc tạo. Tạo run mới khi thay policy.
 
+### Chuẩn bị clone và đặt thời gian
+
+Chủ dự án cấu hình **Lệnh chuẩn bị (JSON argv)** trong **Cấu hình**.
+Xem gợi ý theo lockfile, chỉnh sửa và lưu. Chẳng hạn repo Node dùng
+`[["npm","ci","--ignore-scripts","--no-fund","--no-audit"]]` để chuẩn bị,
+`[["npm","test"]]` để nghiệm thu. Chỉ cấu hình lệnh tin cậy, có thể chạy
+lặp. Để `[]` nếu không cần. Chỉ tạo tệp Git bỏ qua, giữ nguyên commit,
+nhánh và các tệp được Git theo dõi. Lỗi chuẩn bị dừng lượt trước khi
+gọi model. Mỗi clone cục bộ, kể cả bản kiểm tra baseline, có môi trường
+riêng. Planner chỉ đọc mã nguồn. CI Gitea ngoại tuyến dùng image của run
+và bỏ qua lệnh chuẩn bị cục bộ.
+
+Trong **Tạo run**, để trống timeout và thời hạn để tự tính. Factory lấy
+thời gian dài nhất của tối đa 30 lượt có kết quả gần nhất trong dự án,
+nhân 1,5, cộng 120 giây và làm tròn lên phút. Mỗi tiến trình có từ 30
+phút đến 24 giờ khi tính tự động. Thời hạn run tự tính bằng 8 lần timeout,
+ít nhất 6 giờ và tối đa 7 ngày. Đặt thời hạn dài hơn nếu cần chờ duyệt.
+Giới hạn thấp hơn trong hồ sơ agent vẫn áp dụng cho tiến trình agent.
+
 ## Giao việc lớn
 
 Trong **Giao việc → Giao việc lớn**, nhập mục tiêu và chọn một run dùng
@@ -105,11 +128,23 @@ agent. Có thể **Tạo run mới** ngay tại đây. Chọn **Phân tích repo
 **Xếp hàng phân tích** và **Start run** nếu chưa chạy. Hãy đồng bộ commit
 nguồn vào mirror trước khi giao việc.
 
-Planner đọc repo trong bản sao riêng. Khi cần quyết định, agent gửi câu hỏi
-về mục **Việc lớn** và trả slot. Trả lời để mở lượt mới. Đọc, sửa hoặc bỏ
-đề xuất. Bấm **Duyệt và tự giao** một lần để Factory tạo các task và giao
-việc độc lập. Mỗi bước phụ thuộc chờ nghiệm thu các bước đi trước. Owner
-vẫn duyệt từng kết quả trên đúng commit.
+Planner đọc repo trong bản sao riêng và đề xuất 1–20 bước. Xem lại
+phạm vi, tiêu chí và phụ thuộc, rồi bấm **Duyệt và tự giao**. Nếu cần
+quyết định, Planner, agent hoặc Tester trả slot và gửi câu hỏi tới chuông.
+Cách trả lời này cũng áp dụng cho task đơn. **Trả lời và tiếp tục** mở
+một lượt mới. Mỗi lượt agent có thể phát sinh token.
+
+| Quy trình lúc tạo run | Điều kiện giao và nghiệm thu |
+| --- | --- |
+| `integrated` · Tester độc lập, một lần duyệt cuối | Mặc định cho run dùng agent mới trên UI. Mỗi kế hoạch chạy lần lượt. Bước đã kiểm tra chuyển sang **Đã ghép tạm**. Chủ dự án nghiệm thu bản ghép cuối một lần cho cả kế hoạch |
+| `verified` · Tester độc lập, duyệt từng việc | Các bước độc lập có thể chạy song song. Mỗi việc có Tester. Việc phụ thuộc chờ nghiệm thu |
+| `adaptive` · Tester theo rủi ro | Duyệt từng việc. Chỉ một số báo cáo chỉ đọc và thay đổi tài liệu nhỏ được miễn Tester |
+| `manual` · Không thêm Tester | Duyệt từng việc với bộ lệnh nghiệm thu. Dùng cho run chỉ chạy checks, run cũ và API khi bỏ qua `workflow` |
+
+Với task đơn, `integrated` cũng yêu cầu Tester và duyệt kết quả riêng.
+**Đã ghép tạm** chưa tăng tiến độ hoàn tất và chưa thay đổi nhánh đích.
+Với Gitea, một kế hoạch tích hợp đạt có một PR cuối cần chủ dự án độc lập
+duyệt. Các chế độ giữ nguyên chính sách kiểm soát đường dẫn và CI.
 
 Xem [hướng dẫn và ví dụ](../docs/factory-plans.md) để chọn model, xử lý
 câu hỏi khi đang làm, đối chiếu token và kiểm tra lại hai nhánh song song.
@@ -117,22 +152,32 @@ câu hỏi khi đang làm, đối chiếu token và kiểm tra lại hai nhánh 
 ## Tự sửa khi kiểm tra trượt
 
 Task lập trình trực tiếp và bước thực thi trong Việc lớn có tối đa hai lượt
-tự sửa sau khi agent hoàn tất và bộ kiểm tra trượt trên SHA đã xác minh.
+tự sửa sau khi bộ kiểm tra trượt hoặc Tester tìm thấy lỗi trên SHA đã
+xác minh. Hai nguồn lỗi dùng chung số lượt sửa.
 Mỗi lượt có clone riêng bắt đầu từ commit trượt, cùng hồ sơ agent và run,
 trích đoạn đã lọc theo từng lệnh, bằng chứng mới và chi phí token như lượt
 thường. Xem nhãn **Tự sửa 1/2**, **Tự sửa 2/2** và liên kết **Lượt trước**
 trong chi tiết lượt. Mỗi bản chạy lại toàn bộ bộ kiểm tra đã cấu hình.
-Với Gitea, base phải đạt và Factory đóng PR của bản trượt trước khi giao tiếp.
+Với Gitea, base phải đạt. Factory đóng PR của bản trượt đủ điều kiện
+tự sửa nếu đã tạo PR. Khi có Tester, bản gốc được kiểm tra trước phiên
+lập trình, và bản giao phải qua CI trên đúng commit trước khi tạo PR để duyệt.
 Khóa model ở cấp Factory chặn lượt dùng model đã ghim, kể cả lượt theo câu
 trả lời. Nếu khóa sau khi lượt sửa đã xếp hàng nhưng chưa gọi model, worker
 hủy lượt đó và giữ kết quả cùng bằng chứng của bản trước.
+
+Khi cấu hình Tester không hợp lệ, Factory chặn giao việc trước khi gọi
+Developer. Nếu quyền hoặc cấu hình thay đổi giữa chừng, Factory giữ commit
+và log kiểm tra. Sau khi khắc phục, mở **Xem attempt** của lượt mới nhất.
+Chọn **Chạy lại Tester** để kiểm tra cùng commit hoặc **Giao sửa theo Tester**
+để chuyển phát hiện cho Developer. Lượt mới dùng token. Nếu nhánh gốc đã
+đổi, chọn **Làm lại từ nhánh gốc** để tạo bản mới.
 
 Nếu vẫn trượt, task chờ trả lời và nhường slot. Mở chuông để đọc lỗi của
 bản cuối và chọn **Trả lời và tiếp tục**. Lựa chọn này cấp một lượt theo
 chỉ dẫn của bạn từ đúng SHA đã ghim, với các giới hạn run và ngân sách
 hiện hành. Nếu bản đó vẫn trượt, mở lịch sử để quyết định cách giao lại.
 Khi bản ghim, nền hoặc cấu hình kiểm tra đã đổi, đóng câu hỏi trước khi giao
-lại. Lượt đạt chờ nghiệm thu. Các task phụ thuộc vẫn chờ kết quả được duyệt.
+lại. Lượt đạt đi tiếp theo quy trình đã chọn. Chủ dự án vẫn duyệt bản cuối.
 
 Lỗi model, lỗi hạ tầng có mã thoát dành riêng, timeout, baseline, lệnh chỉ
 kiểm tra, đồng bộ, recheck, lập kế hoạch chỉ đọc, hủy và kết quả chưa xác
@@ -196,7 +241,7 @@ Không nhập mật khẩu hoặc token vào giao diện, câu lệnh, URL hoặ
 | `FACTORY_CI_DOCKER_HOST` | Chung daemon với Gitea | Socket Unix của daemon CI riêng, đã cấu hình trong Compose |
 | `FACTORY_REPOSITORY_ROOT` | Thư mục cha của cwd | Allowlist root cho local repositories; chạy CLI từ repo root |
 | `FACTORY_MAX_WORKERS` | `2` | Slot cap cho một runner process |
-| `FACTORY_TASK_TIMEOUT` | `300` giây mỗi process | Giới hạn thời gian agent hoặc từng acceptance command |
+| `FACTORY_TASK_TIMEOUT` | Tự tính theo dự án | Nếu đặt, dùng 1–86400 giây cho từng tiến trình ngoài run. Project Run dùng timeout của run |
 | `FACTORY_CODEX_BINARY` | `codex` | Executable trên worker host |
 | `FACTORY_AGY_BINARY` | `agy` | Antigravity CLI trên worker. Đặt chuỗi rỗng để tắt |
 | `FACTORY_MGY_BINARY` | `mgy` | Dò profile qua `mgy list`. Đặt chuỗi rỗng để dùng profile mặc định của agy |
@@ -360,6 +405,15 @@ MySQL dùng một lần. Cần Docker, image `docker.gitea.com/gitea:1.22.6` và
 Giữ test discovery trong `factory/tests`. Các clone dưới `out/` có thể
 chứa test riêng của dự án. Xem [smoke Codex](../docs/factory-smoke.md)
 và [kết quả hiệu năng](../docs/factory-performance.md).
+
+[Bài thử kế hoạch tích hợp](tests/test_live_integrated_plan.py) dùng
+Codex thật và Gitea tạm. Lệnh dưới đây phát sinh token. Nó kiểm tra
+một PR duy nhất cho nhiều bước, dừng sớm khi bản gốc trượt và giao sửa
+từ commit đã review. Chạy từ gốc repo với Docker và Codex đã đăng nhập.
+
+```bash
+FACTORY_LIVE_CODEX=1 FACTORY_TEST_GITEA=1 uv run --project factory --locked pytest -c factory/pyproject.toml factory/tests/test_live_integrated_plan.py -q
+```
 
 ### Smoke tự sửa trên Gitea
 

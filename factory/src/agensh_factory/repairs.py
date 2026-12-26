@@ -34,7 +34,7 @@ def model_block(db, row, run):
     disabled = policy(db, "global").disabled_models
     model = options(row, run)["model"]
     if model in disabled:
-        return "The pinned repair model is disabled in Factory"
+        return "The assigned model is disabled in Factory"
     if not model and disabled:
         return "Cannot verify the pinned worker default against Factory model restrictions"
     return None
@@ -129,6 +129,7 @@ def followup(db, settings, project, task, run, row, actor, repair):
         row.run_id,
         from_plan=bool(task.plan_id),
         repair={**repair, "previous_id": row.id},
+        independent_qa=row.independent_qa,
         pinned_agent=(row.agent_role, row.agent_profile),
     )
     audit(
@@ -145,7 +146,7 @@ def followup(db, settings, project, task, run, row, actor, repair):
 def after_checks(runner, db, row, project, run, *, repairable):
     """Called only after the complete suite and its Git publication are confirmed."""
     task = db.get(Task, row.task_id)
-    previous = row.repair or {}
+    previous = row.repair or row.flow or {}
     round_number = previous.get("round", 0)
     repairable = repairable and not previous.get("continued")
     if not repairable:

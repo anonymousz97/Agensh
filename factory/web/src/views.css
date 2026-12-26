@@ -134,6 +134,14 @@ tbody tr:focus-within {
 .pipeline {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+.pipeline.has-staged {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+@media (max-width: 1040px) {
+  .pipeline.has-staged {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .pipeline > div {
   background: var(--surface);
   display: flex;
@@ -154,6 +162,20 @@ tbody tr:focus-within {
   margin-left: auto;
   font-size: 19px;
   line-height: 1.2;
+}
+.panel-header:has(> .task-filters) {
+  padding-block: 8px;
+}
+.task-filters,
+.task-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.task-search input {
+  flex: 1 1 170px;
 }
 .task-table {
   min-width: 935px;

@@ -261,6 +261,44 @@ export function AttemptSummary({
             ? " · Đã nghiệm thu"
             : " · Chưa xác nhận nghiệm thu task")}
       </p>
+      {item.flow && (
+        <div className="plan-actions">
+          <strong>
+            {
+              {
+                revision: "Sửa theo nhận xét",
+                qa: "Kiểm thử độc lập",
+                qa_fix: "Sửa theo kết quả kiểm thử",
+                stage: "Tiếp nối kế hoạch",
+              }[item.flow.kind]
+            }
+            {item.flow.verdict === "pass" && " · Đạt"}
+            {item.flow.verdict === "fail" && " · Cần sửa"}
+            {item.flow.verdict === "inconclusive" && " · Chưa xác nhận"}
+            {item.flow.kind === "qa_fix" &&
+              item.flow.round != null &&
+              " · Lượt " + item.flow.round + "/2"}
+          </strong>
+          <button
+            className="text-button"
+            onClick={() => previous(item.flow!.source_id)}
+          >
+            Lượt gốc · {short(item.flow.source_id)}
+          </button>
+          {item.flow.tester_id && (
+            <button
+              className="text-button"
+              onClick={() => previous(item.flow!.tester_id!)}
+            >
+              Lượt Tester · {short(item.flow.tester_id)}
+            </button>
+          )}
+          <small>
+            Bản bắt đầu ·{" "}
+            <code title={item.flow.head_sha}>{short(item.flow.head_sha)}</code>
+          </small>
+        </div>
+      )}
       {item.repair && (
         <div className="plan-actions">
           <strong>
@@ -334,7 +372,7 @@ export function AttemptSummary({
         </p>
       ))}
       {command && <DispatchStatus command={command} />}
-      <AgentReport {...evidence} />
+      <AgentReport {...evidence} tester={item.flow?.kind === "qa"} />
       <details className="attempt-technical">
         <summary>Thông tin kỹ thuật</summary>
         <dl>

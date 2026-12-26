@@ -30,13 +30,21 @@ export function QuestionPlan({
     );
   return (
     <>
-      {question.kind === "repair" && !question.plan_id ? (
-        <Modal title="Kẹt sau hai lượt tự sửa" close={close}>
+      {question.kind && !question.plan_id ? (
+        <Modal
+          title={
+            question.kind === "clarify"
+              ? "Agent cần bạn trả lời"
+              : "Kẹt sau hai lượt tự sửa"
+          }
+          close={close}
+        >
           <div className="detail">
             <small>
               {project.name} · {question.run_name || "Chạy trực tiếp"}
             </small>
             <RepairQuestion
+              clarify={question.kind === "clarify"}
               project={project.id}
               id={question.attempt_id}
               observed={observed}

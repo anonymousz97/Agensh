@@ -21,6 +21,7 @@ def adapter(root, config, *, activity=None):
         def __init__(self):
             super().__init__()
             self.model = "unknown"
+            self.final_text = ""
             self.reroutes = {}
             self.totals = dict.fromkeys(
                 (
@@ -86,6 +87,29 @@ def adapter(root, config, *, activity=None):
             turn = parameters.get("turnId")
             if activity and current and self.prompt_active and turn and turn == self.turn_id:
                 activity.observe(self.session_id, method, parameters)
+            # The shared client concatenates all deltas since the last tool. Factory
+            # uses a structured last answer, so keep progress on the activity channel.
+            if method == "item/agentMessage/delta":
+                return
+            if current and self.prompt_active:
+                if method == "turn/started":
+                    self.final_text = ""
+                elif method == "item/completed" and turn and turn == self.turn_id:
+                    item = parameters.get("item") or {}
+                    if item.get("type") == "agentMessage" and item.get("phase") in (None, "final_answer"):
+                        text = item.get("text")
+                        if isinstance(text, str) and text.strip():
+                            self.final_text = text
+                elif method == "turn/completed":
+                    finished = parameters.get("turn") or {}
+                    if not self.turn_id or finished.get("id") != self.turn_id:
+                        return
+                    if finished.get("status") == "completed" and self.final_text:
+                        super().on_event(
+                            "item/agentMessage/delta",
+                            {"threadId": self.session_id, "delta": self.final_text},
+                        )
+                    self.final_text = ""
             if current and method == "model/rerouted" and turn and parameters.get("toModel"):
                 self.reroutes[turn] = parameters["toModel"]
             if current and method == "thread/tokenUsage/updated":

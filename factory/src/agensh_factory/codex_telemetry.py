@@ -23,16 +23,26 @@ def entries(data):
 
 
 def reconcile(db, row, data):
+    started = False
     completed = False
     summary = None
     for number, item in entries(data):
-        if item.get("type") == "thread.started" and item.get("thread_id") != row.native_session:
+        kind = item.get("type")
+        if kind == "thread.started" and item.get("thread_id") != row.native_session:
             break
-        if item.get("type") == "item.completed":
+        if kind == "turn.started":
+            started = True
+        if kind == "item.completed" and started and not completed:
             value = item.get("item")
-            if isinstance(value, dict) and value.get("type") == "agent_message":
-                summary = value.get("text")
-        if item.get("type") == "turn.completed":
+            if (
+                isinstance(value, dict)
+                and value.get("type") == "agent_message"
+                and value.get("phase") in (None, "final_answer")
+            ):
+                text = value.get("text")
+                if isinstance(text, str) and text.strip():
+                    summary = text
+        if kind == "turn.completed":
             if completed:
                 # One ephemeral prompt per generation. Repeated completion
                 # records cannot authorize another debit, even at a new offset.

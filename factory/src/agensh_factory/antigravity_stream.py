@@ -13,9 +13,8 @@ from .telemetry import count, record
 
 EDIT = {"edit_file", "write_file", "write_to_file", "multi_replace_file_content", "replace_file_content"}
 TERMINAL = {"run_command", "command", "execute_command"}
-TOOLS = (
-    EDIT | TERMINAL | {"read_file", "view_file", "list_dir", "find_by_name", "grep_search", "search_files"}
-)
+READ = {"read_file", "view_file", "list_dir", "find_by_name", "grep_search", "search_files"}
+TOOLS = EDIT | TERMINAL | READ
 
 
 def normalized(raw):

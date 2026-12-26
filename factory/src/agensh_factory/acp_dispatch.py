@@ -35,6 +35,7 @@ def command(settings, run, attempt, prompt):
         "codex_binary": binary,
         "prompt": prompt,
         "planning": bool((attempt.agent_profile or {}).get("planning")),
+        "verifying": (getattr(attempt, "flow", None) or {}).get("kind") == "qa",
     }
     path = directory / "assignment.json"
     raw = json.dumps(value).encode()

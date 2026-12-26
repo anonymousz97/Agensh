@@ -35,7 +35,7 @@ def excerpt(value, limit=4000):
 
 
 def agent_excerpt(value, planning=False):
-    # A plan needs structured output. Never parse a truncated suffix as an authorized proposal.
+    # Neither a proposal nor a tester verdict can be parsed from a truncated suffix.
     if planning:
         return excerpt(value, 16000) if len(value) <= 16000 else "[oversized proposal]"
     return excerpt(value)
@@ -62,7 +62,8 @@ def index(db, row, agent_text=None):
     def capture(kind, position, sha, value):
         if (kind, position) in records or not isinstance(value, str):
             return
-        text = agent_excerpt(value, kind == "agent" and (row.agent_profile or {}).get("planning"))
+        structured = (row.agent_profile or {}).get("planning") or (row.flow or {}).get("kind") == "qa"
+        text = agent_excerpt(value, kind == "agent" and structured)
         raw = text.encode()
         additions.append(
             Artifact(

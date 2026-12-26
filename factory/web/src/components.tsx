@@ -19,6 +19,8 @@ export const labels: Record<string, string> = {
   backlog: "Backlog",
   question: "Chờ trả lời",
   planned: "Đã lập kế hoạch",
+  tested: "Đã qua kiểm thử",
+  staged: "Đã ghép tạm",
   planning: "Đang phân tích",
   completed: "Đã hoàn tất",
   discarded: "Đã bỏ qua",

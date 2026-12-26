@@ -61,6 +61,7 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
 
   const { registry } = await read("/agents");
   const selected =
+    registry.models.find((m: { id: string }) => m.id === "gpt-6.2-sol") ??
     registry.models.find((m: { default: boolean }) => m.default) ??
     registry.models[0];
   expect(selected).toBeTruthy();
@@ -83,9 +84,12 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
   await expect(
     modal.getByRole("combobox", { name: "Bàn giao", exact: true }),
   ).toHaveValue("gitea");
+  await modal
+    .getByRole("combobox", { name: "Quy trình" })
+    .selectOption("verified");
   await modal.getByLabel(/Timeout mỗi process/).fill("160");
   await modal.getByLabel(/Thời hạn run/).fill("330");
-  await modal.getByLabel("Soft token cap").fill("200000");
+  await modal.getByLabel("Soft token cap").fill("0");
   await modal.getByRole("button", { name: "Tạo run", exact: true }).click();
   await page.getByRole("button", { name: "Start run" }).click();
   await expect(page.locator(".run-facts .badge")).toHaveText("Đang chạy", {
@@ -107,11 +111,22 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
   await row.getByRole("button", { name: /Giao vào run · Agensh ACP/ }).click();
   await expect(row).toContainText("Chờ nghiệm thu", { timeout: 210000 });
   const attempts = await read("/attempts");
-  expect(attempts).toHaveLength(1);
-  const [attempt] = attempts;
+  expect(attempts).toHaveLength(2);
+  const [attempt, author] = attempts;
   expect(attempt.native_session).toBeTruthy();
-  expect(attempt.agent_role).toBe("main");
-  expect(attempt.agent_profile).toMatchObject({
+  expect(author.native_session).toBeTruthy();
+  expect(attempt.native_session).not.toBe(author.native_session);
+  expect(attempt.agent_role).toBe("tester");
+  expect(attempt.agent_profile.permissions).toBe("read-only");
+  expect(attempt.flow).toMatchObject({
+    kind: "qa",
+    verdict: "pass",
+    source_id: author.id,
+  });
+  expect(attempt.head_sha).toBe(author.head_sha);
+  expect(author.status).toBe("tested");
+  expect(author.agent_role).toBe("main");
+  expect(author.agent_profile).toMatchObject({
     model: selected.id,
     effort: selected.default_effort,
     model_source: "project.main",
@@ -120,6 +135,17 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
   expect(attempt.head_sha).not.toBe(base);
   await row.getByRole("button", { name: "Xem attempt" }).click();
   await expect(modal).toContainText(attempt.native_session);
+  await modal
+    .locator("#attempt-summary")
+    .getByRole("button", { name: "Mở báo cáo Tester" })
+    .click();
+  await expect(
+    modal
+      .getByRole("region", { name: "Nhận xét của Tester" })
+      .getByRole("listitem")
+      .first(),
+  ).toBeVisible();
+  await expect(modal.getByText("Bản gốc của báo cáo")).toBeVisible();
   await expect(
     modal.getByRole("button", { name: "Duyệt và xếp hàng" }),
   ).toBeDisabled();
@@ -176,7 +202,7 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
   ).toBeTruthy();
   const capacity = await read("/capacity");
   expect(capacity.sessions).toEqual({
-    observed: 1,
+    observed: 2,
     open: 0,
     missing_identity: 0,
   });

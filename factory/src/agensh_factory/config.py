@@ -56,6 +56,7 @@ class Settings:
     secure_cookie: bool = False
     max_workers: int = 2
     timeout: int = 300
+    adaptive_timeout: bool = False
     codex_binary: str = "codex"
     agensh_root: Path = Path(__file__).resolve().parents[3]
     agy_binary: str = ""
@@ -89,6 +90,7 @@ class Settings:
             secure_cookie=os.environ.get("FACTORY_SECURE_COOKIE") == "1",
             max_workers=int(os.environ.get("FACTORY_MAX_WORKERS", "2")),
             timeout=int(os.environ.get("FACTORY_TASK_TIMEOUT", "300")),
+            adaptive_timeout="FACTORY_TASK_TIMEOUT" not in os.environ,
             codex_binary=os.environ.get("FACTORY_CODEX_BINARY", "codex"),
             agy_binary=os.environ.get("FACTORY_AGY_BINARY", "agy"),
             mgy_binary=os.environ.get("FACTORY_MGY_BINARY", "mgy"),

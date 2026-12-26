@@ -99,6 +99,24 @@ dialog:has(.attempt-nav) {
   width: 100%;
   white-space: pre-wrap;
 }
+.tester-report {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border-left: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.tester-report ul {
+  padding-left: 1.3em;
+  margin: 6px 0;
+}
+.tester-report li + li {
+  margin-top: 4px;
+}
+.tester-report summary {
+  color: var(--muted);
+  cursor: pointer;
+}
 .attempt-technical summary {
   padding-block: 8px;
 }

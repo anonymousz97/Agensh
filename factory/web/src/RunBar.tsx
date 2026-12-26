@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useObserved } from "./useObserved";
 import { api } from "./api";
+import { useWorkspaceAdvice } from "./Preparation";
 import { OverrideFields, modelChoice } from "./ModelFields";
 import { profileLabel, runtimeName, type AgentSettings } from "./agents";
 import { AntigravityFields } from "./Antigravity";
@@ -13,6 +14,13 @@ type Command = {
   action: string;
   state: string;
   error: string | null;
+};
+
+const workflows = {
+  integrated: "Tester độc lập · Một lần duyệt cuối",
+  verified: "Tester độc lập · Duyệt từng việc",
+  adaptive: "Tester theo rủi ro · Duyệt từng việc",
+  manual: "Duyệt từng việc · Không thêm Tester",
 };
 
 const runReasons: Record<string, string> = {
@@ -177,6 +185,9 @@ export function RunBar({
         <>
           <div className="run-facts">
             <Badge status={run.state} />
+            {run.runtime !== "checks" && (
+              <span>{workflows[run.workflow ?? "manual"]}</span>
+            )}
             <span>
               {runtimeName(run.runtime)}
               {run.mgy_profile && " · " + profileLabel(run.mgy_profile)} ·{" "}
@@ -263,6 +274,12 @@ export function RunForm({
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [runtime, setRuntime] = useState("auto");
+  const [delivery, setDelivery] = useState(
+    project.require_pr ? "gitea" : "local",
+  );
+  const [workflow, choose] = useState<keyof typeof workflows>("integrated");
+  const { data: advice } = useWorkspaceAdvice(project);
+  const agentRun = runtime !== "checks";
   const [binding, bind] = useState({ profile: "", model: "" });
   const antigravity = runtime === "antigravity";
   const accounts = useObserved<AgentSettings>(
@@ -287,8 +304,9 @@ export function RunForm({
         ...modelChoice(f),
         ...(antigravity ? { mgy_profile: f.get("mgy_profile") } : {}),
         workers: Number(f.get("workers")),
-        timeout: Number(f.get("timeout")),
-        duration: Number(f.get("duration")),
+        workflow: agentRun ? workflow : "manual",
+        timeout: Number(f.get("timeout")) || null,
+        duration: Number(f.get("duration")) || null,
         grace_seconds: Number(f.get("grace_seconds")),
         token_limit: Number(f.get("budget")),
         on_exhaustion: f.get("on_exhaustion"),
@@ -331,7 +349,8 @@ export function RunForm({
           Bàn giao
           <select
             name="delivery"
-            defaultValue={project.require_pr ? "gitea" : "local"}
+            value={delivery}
+            onChange={(e) => setDelivery(e.target.value)}
           >
             {!project.require_pr && (
               <option value="local">Mirror nội bộ · duyệt trực tiếp</option>
@@ -339,9 +358,51 @@ export function RunForm({
             <option value="gitea">PR Gitea · CI Docker và duyệt độc lập</option>
           </select>
         </label>
+        {delivery === "gitea" && (
+          <small className="muted">
+            Một chủ dự án khác phải duyệt PR Gitea. Khi chọn duyệt cuối, Factory
+            gộp các bước đã kiểm thử vào một PR. CI chạy ngoại tuyến trong
+            container Linux, không chạy lệnh chuẩn bị cục bộ.
+          </small>
+        )}
+        {agentRun && (
+          <>
+            <label>
+              Quy trình
+              <select
+                name="workflow"
+                value={workflow}
+                onChange={(e) =>
+                  choose(e.target.value as keyof typeof workflows)
+                }
+              >
+                {Object.entries(workflows).map(([key, label]) => (
+                  <option value={key} key={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <small className="muted">
+              {workflow === "integrated"
+                ? "Duyệt kế hoạch một lần. Factory làm lần lượt trên bản Git tạm. Bạn duyệt cuối cho toàn bộ thay đổi."
+                : "Các bước độc lập có thể chạy song song. Việc phụ thuộc chờ nghiệm thu từng bước."}
+              {workflow === "adaptive"
+                ? " Factory thêm Tester cho thay đổi mã, việc phức tạp hoặc ưu tiên cao. Có thể bỏ qua với tài liệu nhẹ hoặc báo cáo chỉ đọc. Phiên Tester dùng thêm token."
+                : workflow !== "manual" &&
+                  " Mỗi lần giao có thêm phiên Tester dùng token. Factory tự sửa tối đa hai lượt."}
+            </small>
+          </>
+        )}
         <small className="muted">
-          Với PR Gitea, CI chạy ngoại tuyến trong container Linux. Chế độ chỉ
-          kiểm tra dùng để đồng bộ nguồn qua Git tree.
+          {delivery === "local" && advice && (
+            <>{advice.setup_count} lệnh chuẩn bị · </>
+          )}
+          Để trống thời gian để tính tự động{" "}
+          {advice?.samples
+            ? `từ ${advice.samples} lượt gần nhất`
+            : "cho dự án mới"}
+          . Giá trị nhập tay được ưu tiên.
         </small>
         {antigravity ? (
           <AntigravityFields
@@ -373,8 +434,7 @@ export function RunForm({
               type="number"
               min={1}
               max={86400}
-              defaultValue={300}
-              required
+              placeholder={"Tự động · " + (advice?.timeout ?? 1800)}
             />
           </label>
           <label>
@@ -384,8 +444,7 @@ export function RunForm({
               type="number"
               min={1}
               max={604800}
-              defaultValue={3600}
-              required
+              placeholder={"Tự động · " + (advice?.duration ?? 21600)}
             />
           </label>
           <label>

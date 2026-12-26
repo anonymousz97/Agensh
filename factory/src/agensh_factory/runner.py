@@ -19,7 +19,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from . import baseline, maintenance, plans, repairs
+from . import baseline, maintenance, plans, preparation, repairs, verification
 from .activity import Recorder
 from .assignment import direct_command, identity, instructions, verify_read_only
 from .budget import interrupt_if_exhausted
@@ -200,7 +200,9 @@ class Runner:
     def authorize_agent(self, db, row, run):
         if row.cancel_requested or self.stopping.is_set():
             raise Cancelled("Cancellation requested before execution")
-        if row.repair and (blocked := repairs.model_block(db, row, run)):
+        if not repairs.can_assign(db, self.settings, row.project_id, row.requested_by):
+            raise Cancelled("The assigning operator no longer has project access")
+        if blocked := repairs.model_block(db, row, run):
             raise Cancelled(blocked)
 
     def process(
@@ -221,7 +223,8 @@ class Runner:
         logs.mkdir(parents=True, exist_ok=True)
         output = logs / f"{name}.log"
         started = time.monotonic()
-        check = name.startswith(("check-", "base-check-", "baseline-"))
+        check = name.startswith(("check-", "base-check-", "baseline-", "setup-"))
+        direct_timeout = None
         with ExitStack() as files:
             process = None
             snapshots = None
@@ -280,8 +283,7 @@ class Runner:
                                 from .acp_dispatch import grant
 
                                 interrupt_if_exhausted(db, row, run)
-                                if not row.cancel_requested and row.repair:
-                                    self.authorize_agent(db, row, run)
+                                self.authorize_agent(db, row, run)
                                 if grant(logs / "acp", row, process.stdin):
                                     process.stdin.close()
                                     audit(
@@ -300,7 +302,13 @@ class Runner:
                             from .codex_telemetry import ingest
 
                             ingest(db, row, output, watch=watch, activity=activity)
-                        timeout = run.timeout if run else self.settings.timeout
+                        if not run and direct_timeout is None:
+                            direct_timeout = (
+                                preparation.timings(db, row.project_id)["timeout"]
+                                if self.settings.adaptive_timeout
+                                else self.settings.timeout
+                            )
+                        timeout = run.timeout if run else direct_timeout
                         if name in ("agent", "agent-acp") and row.agent_profile:
                             timeout = min(timeout, row.agent_profile.get("timeout") or timeout)
                             if row.agent_profile.get("token_limit"):
@@ -357,8 +365,13 @@ class Runner:
                 brief = plans.context(db, task)
                 if row.cancel_requested:
                     raise Cancelled("Cancelled before assignment receipt")
-                if row.repair and not repairs.can_assign(db, self.settings, row.project_id, row.requested_by):
-                    raise Cancelled("The assigning operator no longer has project access")
+                from . import continuations
+
+                if row.flow:
+                    continuations.source_for(db, self.settings, project, task, run, row.flow)
+                review_context = continuations.requirements(db, row)
+                if row.runtime in repairs.AGENTS:
+                    self.authorize_agent(db, row, run)
                 repair_context = (
                     repairs.prompt_context(db, self.settings, project, task, run, row) if row.repair else ""
                 )
@@ -400,6 +413,10 @@ class Runner:
                 active.checkout = observation
                 if row.runtime != "sync" and not refreshing:
                     active.base_sha = base
+                if run and run.workflow == "integrated" and task.plan_step:
+                    from .staging import active_plan, proposal_base
+
+                    proposal_base(db, active_plan(db, task, run), base)
             if row.runtime == "sync" or refreshing:
                 if refreshing:
                     from .plan_recheck import apply
@@ -425,6 +442,9 @@ class Runner:
                             row.id,
                         )
                     raise ValueError("Source merge failed. Inspect the conflict queue")
+            phase = "setup"
+            base_checks = None
+            preparation.prepare(self, run, row, project, path)
             if row.runtime in ("agensh", "codex", "antigravity"):
                 phase = "instructions"
                 prompt = instructions(
@@ -432,23 +452,28 @@ class Runner:
                     row,
                     task,
                     checkout=path,
-                    base=row.repair["head_sha"] if row.repair else base,
+                    base=(row.repair or row.flow or {}).get("head_sha", base),
                     brief=brief,
+                    review_context=review_context,
                 )
                 prompt += repair_context
-                if row.repair and run and run.delivery == "gitea":
-                    from . import forge_policy, stack
+                if run and run.delivery == "gitea" and (row.independent_qa or row.repair or row.flow):
+                    from .delivery import before_agent
 
-                    with stack.connect(self.settings, run) as repo:
-                        if repo.head(project.base_branch) != base:
-                            raise Rejected("Gitea base changed before repair")
-                        forge_policy.verify_protection(repo, project.base_branch)
-            if row.runtime in ("agensh", "codex", "antigravity") and (row.agent_profile or {}).get(
-                "baseline_checks"
+                    phase = "forge"
+                    before_agent(self, run, row, project, base)
+            precheck = bool(run and run.delivery == "gitea" and row.independent_qa)
+            if precheck or (
+                row.runtime in repairs.AGENTS and (row.agent_profile or {}).get("baseline_checks")
             ):
                 phase = "baseline"
                 self.checkpoint(attempt_id, generation)
-                baseline.check(self, run, row, project, path, branch, base)
+                if precheck:
+                    from .delivery import check_base
+
+                    base_checks = check_base(self, run, row, path, base)
+                else:
+                    baseline.check(self, run, row, project, path, branch, base)
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
                     baseline.observed(db, active, "passed")
@@ -523,16 +548,25 @@ class Runner:
             self.checkpoint(attempt_id, generation)
             read_only = (row.agent_profile or {}).get("permissions") == "read-only"
             if read_only:
-                verify_read_only(path, base)
-            if task.plan_id and not refreshing:
-                phase = "plan"
+                verify_read_only(path, (row.flow or {}).get("head_sha", base))
+            if row.runtime in repairs.AGENTS and not refreshing:
+                phase = "plan" if task.plan_id else "clarification"
+                unchanged = not git(path, "status", "--porcelain") and (
+                    git(path, "rev-parse", "HEAD^{tree}")
+                    == git(
+                        path,
+                        "rev-parse",
+                        (row.flow or {}).get("head_sha", base) + "^{tree}",
+                    )
+                )
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
                     if active.cancel_requested:
                         raise Cancelled("Cancelled before recording a plan response")
-                    if result := plans.receive(db, active):
-                        # A proposal or clarification never publishes code or consumes a slot while waiting.
-                        self.finish(db, active, result)
+                    if verification.is_tester(active):
+                        if verification.consume(self, db, active):
+                            return
+                    elif plans.consume(self, db, active, unchanged=unchanged):
                         return
                 phase = "commit"
             if not read_only:
@@ -552,7 +586,7 @@ class Runner:
                 from .delivery import stage
 
                 phase = "delivery"
-                stage(self, run, row, project, task, path, base, head, branch)
+                stage(self, run, row, project, task, path, base, head, branch, base_checks=base_checks)
                 return
             checks = []
             for index, check in enumerate(run.checks if run else project.checks):
@@ -581,8 +615,8 @@ class Runner:
                 active, current_run = self.assignment(db, attempt_id, generation)
                 if active.cancel_requested:
                     raise Cancelled("Cancelled before delivery")
-                if active.repair:
-                    repairs.verify_pin(self.settings, project, active.repair)
+                if pinned := active.repair or active.flow:
+                    repairs.verify_pin(self.settings, project, pinned)
                 git(
                     path,
                     "push",
@@ -594,7 +628,11 @@ class Runner:
                 if not checks or any(check["exit_code"] != 0 for check in checks):
                     active.error = "Acceptance checks failed or missing"
                 if checks and all(c["exit_code"] == 0 for c in checks):
-                    self.finish(db, active, "review")
+                    verification.publish(self, db, active, project, current_run)
+                elif verification.is_tester(active):
+                    verification.suite_failed(
+                        self, db, active, task, current_run.checks if current_run else project.checks
+                    )
                 else:
                     commands = current_run.checks if current_run else project.checks
                     repairable = repairs.eligible(active, task, checks, commands, base, head)

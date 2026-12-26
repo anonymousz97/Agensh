@@ -13,6 +13,24 @@ Runner yêu cầu một approval độc lập, tắt push trực tiếp lên nh�
 chỉ gửi lệnh fast-forward với `head_commit_id` đã duyệt. Workflow và review
 của các pack benchmark vẫn có hành vi mặc định cũ.
 
+## Phiên Tester và sửa theo nhận xét
+
+Khi chọn quy trình có Tester, worker xác minh nhánh đích và chạy CI của
+bản gốc trong container ngoại tuyến trước khi giao agent lập trình. Khi
+cần Tester, worker giữ commit của Developer trong mirror ở trạng thái
+`tested`. Tester đọc đúng SHA trong phiên riêng. Bản duyệt vẫn cần đủ
+kết quả CI của base và head, đúng image, generation và lệnh của run.
+
+Với kế hoạch `integrated`, các bước giữa nằm trên nhánh riêng. Chủ dự án
+độc lập duyệt một PR tổng hợp cuối cùng, bao gồm việc xác nhận thay đổi
+đường dẫn bảo vệ. Các bước trước chỉ được ghi nhận đã nghiệm thu sau khi
+xác minh Gitea đã merge đúng SHA và mirror cập nhật thành công.
+
+**Yêu cầu sửa và giao lại** đóng PR bị từ chối trên Gitea riêng sau khi
+kiểm tra tác giả PR, nhánh và SHA. Worker tiếp tục trên commit đã review.
+Nếu quyền, revision hoặc bằng chứng thay đổi, lệnh dừng để đối soát.
+Không có lệnh tự đẩy thay đổi về nguồn bên ngoài.
+
 ## Kiểm chứng với Gitea 1.22.6
 
 Ngày 2026-12-23, trên một repository dùng một lần, sau khi approve commit A

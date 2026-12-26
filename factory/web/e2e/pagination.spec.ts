@@ -83,3 +83,98 @@ test("data by tab, pages past 100 and links dependencies from older pages", asyn
     page.getByRole("heading", { name: "Tiến độ", exact: true }),
   ).toBeVisible();
 });
+
+test("task search spans the project and combines with status from the keyboard", async ({
+  page,
+  browserName,
+}) => {
+  const headers = { "x-factory-request": "1" };
+  await page.request.post("/api/login", {
+    headers,
+    data: { username: "operator", password: "browser-tests-only-123" },
+  });
+  const seed = async () => {
+    const response = await page.request.post("/__test__/paged-project", {
+      headers,
+    });
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const { project, old_task } = await seed();
+  const other = await seed();
+  await page.goto("/?task-search#/tasks");
+  const projects = page.getByRole("combobox", { name: "Chọn dự án" });
+  await projects.selectOption(project);
+  const search = page.getByRole("searchbox", { name: /Tìm công việc/ });
+  const rows = page
+    .getByRole("region", { name: "Bảng công việc" })
+    .locator("tbody tr");
+  const oldest = rows.filter({ hasText: "Task number 0" });
+  const status = page.getByLabel("Lọc trạng thái task");
+  await expect(rows).toHaveCount(50);
+  await expect(oldest).toHaveCount(0);
+  await page.getByRole("button", { name: "Trang tiếp" }).click();
+  await expect(rows.first()).toContainText("Task number 61");
+
+  await search.fill("  NUMBER 0  ");
+  await search.press("Enter");
+  await expect(oldest).toContainText(old_task.slice(0, 8));
+  await expect(oldest).toContainText("Test out-of-page dependencies");
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Trang trước" })).toHaveCount(
+    0,
+  );
+  await expect(search).toBeFocused();
+
+  await status.selectOption("done");
+  await expect(oldest).toContainText("Đã nghiệm thu");
+
+  const shortCode = old_task.slice(0, 8);
+  const codeResults = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === `/api/projects/${project}/tasks/page` &&
+      url.searchParams.get("search") === shortCode &&
+      url.searchParams.get("status") === "done" &&
+      response.ok()
+    );
+  });
+  await search.fill(shortCode);
+  await search.press("Enter");
+  await codeResults;
+  await expect(oldest).toContainText(shortCode);
+  await status.selectOption("backlog");
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Không tìm thấy công việc phù hợp" }),
+  ).toBeVisible();
+  const tab =
+    browserName === "webkit" && process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab";
+  await search.press(tab);
+  await page.keyboard.press(tab);
+  const clear = page.getByRole("button", { name: "Xóa tìm kiếm" });
+  await expect(clear).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+  await expect(status).toHaveValue("backlog");
+  await expect(rows).toHaveCount(50);
+  await expect(oldest).toHaveCount(0);
+
+  await projects.selectOption(other.project);
+  await expect(status).toHaveValue("all");
+  await search.fill(old_task.slice(0, 8));
+  await search.press("Enter");
+  await expect(
+    page.getByText("Không tìm thấy công việc phù hợp"),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await clear.scrollIntoViewIfNeeded();
+  await expect(clear).toBeInViewport();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(320);
+});

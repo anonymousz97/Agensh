@@ -46,7 +46,7 @@ def history_fixtures(app, settings, repo):
                 row
                 and row.status == "queued"
                 and task
-                and task.plan_id
+                and (task.plan_id or "question" in reply)
                 and run
                 and run.state in ("draft", "paused")
             ):
@@ -55,6 +55,7 @@ def history_fixtures(app, settings, repo):
             # deterministic reply through the production persistence path.
             run.state = run.desired_state = "paused"
             row.status = task.status = "running"
+            task.version += 1
             index(db, row, agent_text=json.dumps(reply))
             state = receive(db, row)
             Runner.finish(None, db, row, state)

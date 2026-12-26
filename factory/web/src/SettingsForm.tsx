@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "./api";
+import { Preparation } from "./Preparation";
 import { Modal } from "./components";
 import type { Project, System } from "./types";
 
@@ -26,8 +27,13 @@ export function SettingsForm({
     try {
       // Validate JSON before either mutation; API independently enforces the policy boundary.
       const checks = project ? JSON.parse(String(f.get("checks"))) : null;
-      if (project && JSON.stringify(checks) !== JSON.stringify(project.checks))
-        await api(`/projects/${project.id}/checks`, { checks }, "PUT");
+      const setup = project ? JSON.parse(String(f.get("setup"))) : null;
+      if (
+        project &&
+        (JSON.stringify(checks) !== JSON.stringify(project.checks) ||
+          JSON.stringify(setup) !== JSON.stringify(project.setup ?? []))
+      )
+        await api(`/projects/${project.id}/checks`, { checks, setup }, "PUT");
       if (admin && Number(f.get("limit")) !== system.token_limit)
         await api(
           "/system",
@@ -78,6 +84,7 @@ export function SettingsForm({
             </small>
           </label>
         )}
+        {project && <Preparation key={project.id} project={project} />}
         {error && (
           <p role="alert" className="error">
             {error}

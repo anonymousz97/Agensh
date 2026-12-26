@@ -41,7 +41,8 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
 ## Từ task đến attempt
 
 1. Task có tiêu chí nghiệm thu, độ ưu tiên và dependencies trong cùng
-   project. Cấm chu trình. Mọi dependency phải có `accepted_attempt_id`.
+   project. Cấm chu trình. Phụ thuộc cần `accepted_attempt_id`, trừ bước
+   cùng kế hoạch tích hợp đã có `staged_attempt_id` qua kiểm chứng.
 2. Dispatch kiểm tra version, quyền, runtime, run và budget. Giao dịch
    chuyển task sang `assigned` và lưu attempt `queued`. Attempt là lệnh
    chờ xử lý bền vững. Một idempotency key gắn với task và bộ tham số
@@ -65,6 +66,32 @@ khi đọc. MySQL 8.4 dùng READ COMMITTED và khóa hàng. Supervisor khóa pro
 trước run. Giao dịch kết thúc prepare cũng cần khóa project trước, vì
 ghi sự kiện checkpoint phải kiểm tra khóa ngoại tới project.
 
+## Cấu hình quy trình và phản hồi
+
+Các đường dẫn sau dùng tiền tố `/api/projects/{project_id}`. Alembic
+`0026` bổ sung tùy chọn chuẩn bị, trạng thái ghép tạm và liên kết giữa
+các lượt. Run cũ giữ `manual`. Downgrade từ chối nếu làm mất dữ liệu mới.
+
+| Yêu cầu | Hành vi |
+| --- | --- |
+| `GET /workspace` | Trả `timeout`, `duration`, `samples` của dự án và gợi ý từ lockfile cho owner. Không chạy lệnh |
+| `PUT /checks` | Owner gửi `checks` và tùy chọn `setup` dạng mảng argv. Bỏ trường `setup` để giữ nguyên, gửi `[]` để xóa. Run local chụp cả hai khi tạo |
+| `POST /runs` | Chọn `workflow` lúc tạo. API mặc định `manual`. Có thể bỏ hoặc gửi null cho `timeout` và `duration` để tự tính. Run chỉ chạy checks dùng `manual` |
+| `POST /tasks/{id}/dispatch` | Ngoài run, Codex hỗ trợ `independent_qa: true`. Mặc định API là false. Trong run dùng quy trình cố định |
+| `GET /attempts/{id}/question` | Operator hoặc owner đọc câu hỏi của task đơn khi còn hiệu lực. Chuông chung `GET /api/pending-plan-questions` ghi `kind=clarify` cho các task này |
+| `POST /attempts/{id}/question` | Gửi `attempt_id` cùng `answer`. Lặp cùng người và nội dung trả thành công, không tạo thêm lượt. Đóng bằng `POST /attempts/{id}/cancel` |
+| `POST /attempts/{id}/reject` | Owner gửi `head_sha` và `reason` từ 5 đến 2000 ký tự. Khi `can_revise` cho phép, thêm `revision: true` để tạo lượt nối tiếp trong cùng giao dịch và trả về lượt đó |
+| `POST /attempts/{id}/retry` | Gửi `version` từ `command.retry_version` cùng `idempotency_key`. Với agent vừa bị từ chối, mặc định giữ commit và phản hồi. Nếu đã chỉnh sửa task sau khi từ chối thì phải dùng `fresh: true`. Khi `retry_stage` là `qa` hoặc `qa_fix`, thao tác mặc định chạy Tester hoặc sửa theo phản hồi Tester trên đúng commit đã lưu. Chọn `fresh: true` để bắt đầu lại |
+
+Lệnh cấp lượt kiểm tra lại quyền operator, model bị khóa, giới hạn và
+biên nhận. `attempts.flow.kind` mang giá trị `revision`, `qa`, `qa_fix`
+hoặc `stage`. API công khai liên kết lượt gốc và SHA, loại bỏ phản hồi
+nội bộ. `tested` là kết quả đã qua lệnh kiểm tra và chờ xác minh độc lập.
+Tester chỉ đọc trong phiên khác, phải có hoạt động kiểm tra và trả đối tượng
+gồm `verdict` (`pass` hoặc `fail`), `summary` và 1–6 dòng `evidence`, hoặc
+một `question`. Lỗi định dạng báo cáo hoặc đề xuất được thử lại một lần.
+Kết luận đạt vẫn cần CI đúng SHA và quyền duyệt.
+
 ## Kế hoạch trong một Project Run
 
 Các đường dẫn dưới đây có tiền tố `/api/projects/{project_id}/plans`.
@@ -76,10 +103,10 @@ Xem [thao tác trên UI](factory-plans.md) và
 | `POST` tại tiền tố | Operator hoặc owner gửi `run_id`, `goal` và `idempotency_key`. Lặp cùng người, khóa và nội dung trả cùng kế hoạch. Chỉ tạo bước 0 với quyền đọc |
 | `GET` tại tiền tố hoặc `GET /{id}` | Danh sách tối đa 100 kế hoạch, có thể lọc bằng `run_id`. Chi tiết có trạng thái run, các bước, ID attempt mới nhất và số liệu token của toàn bộ lượt thuộc kế hoạch. Viewer không thấy hội thoại hoặc các bước chưa duyệt |
 | `POST /{id}/answers` | Operator hoặc owner gửi `attempt_id` đang hỏi và `answer`. Chấp nhận một câu trả lời, xếp một lượt mới trên cùng run. Lặp cùng lời đáp và người gửi không tạo thêm lượt |
-| `POST /{id}/approve` | Gửi `proposal_id`, `summary`, `steps` đã xem lại. Chỉ nhận đúng đề xuất đang chờ, kiểm tra tất cả vai trò và phụ thuộc, tạo task và giao bước độc lập trong một giao dịch. Duyệt lặp cùng nội dung và người duyệt trả cùng kết quả |
+| `POST /{id}/approve` | Gửi `proposal_id`, `summary`, `steps` đã xem lại. Chỉ nhận đúng đề xuất đang chờ, kiểm tra tất cả vai trò và phụ thuộc, tạo task và giao bước đủ điều kiện trong một giao dịch. Duyệt lặp cùng nội dung và người duyệt trả cùng kết quả |
 | `POST /{id}/discard` | Gửi `proposal_id` của đề xuất chưa duyệt. Không tạo task con |
 | `POST /{id}/resume` | Người có quyền giao việc tiếp quản kế hoạch bị chặn. Giữ nguyên người duyệt ban đầu |
-| `POST /{id}/recheck` | Owner gửi `attempt_id`, `base_sha`, `head_sha` của lần bàn giao local đã cũ. Ghi nhận lượt cũ bị thay thế, ghép trên bản sao và chạy checks. Cần nghiệm thu SHA mới |
+| `POST /{id}/recheck` | Owner gửi `attempt_id`, `base_sha`, `head_sha` của lần bàn giao local đã cũ. Thêm `verify: true` để xác nhận Tester ở `verified` hoặc `adaptive`. Ghép trên bản sao, chạy lại checks và duyệt SHA mới. Không dùng với `integrated` |
 
 `work_plans` đi qua `planning → review → running → completed` hoặc
 `review → discarded`. `tasks.plan_step` bắt đầu từ 0, duy nhất trong
@@ -89,8 +116,18 @@ của agent. Chỉ chấp nhận một câu hỏi hoặc 1–20 bước có tiê
 tên riêng và `depends_on` gồm số thứ tự bắt đầu từ 1 của bước trước.
 Cấu hình model, quyền, lệnh chạy và phê duyệt không thuộc giao thức này.
 
-Worker tự giao các bước backlog sau khi kiểm tra quyền và từng liên kết
-nghiệm thu đúng task, project và run. Lượt triển khai trượt kiểm thử có
+Với `integrated`, mỗi bước được cấp theo thứ tự. Sau CI và Tester,
+bước trung gian giữ trạng thái `staged`, nhánh riêng và liên kết
+`staged_attempt_id`. Worker dùng đúng commit của bước trước. Khi duyệt
+bước cuối, Factory kiểm tra lại đề xuất, phụ thuộc, SHA, quan hệ tổ tiên,
+bằng chứng, người duyệt và nhánh gốc. Sau khi tích hợp mới chuyển tất cả
+các bước sang `done` với `integration_id` chung. Với Gitea, chỉ PR cuối
+qua cổng duyệt độc lập. Các lượt đã ghép vào PR có biên nhận `included`.
+
+Với `verified`, `adaptive` hoặc `manual`, worker tự giao các bước backlog
+sau khi kiểm tra quyền và từng liên kết nghiệm thu đúng task, project và
+run. Hai chế độ đầu thêm Tester cho từng bản giao. `adaptive` có ngoại lệ
+hẹp theo [loại việc và nội dung thay đổi](factory-plans.md). Lượt triển khai trượt kiểm thử có
 thể vào luồng tự sửa bên dưới. Từ chối, hủy và câu hỏi cần người dùng xử
 lý. Với recheck thất bại, lệnh retry phải có `use_agent: true` để xác nhận gọi lại model.
 Downgrade từ `0024` bị từ chối khi còn kế hoạch trong DB.
@@ -100,7 +137,8 @@ Downgrade từ `0024` bị từ chối khi còn kế hoạch trong DB.
 - Giao dịch kết thúc lưu kiểm thử theo SHA, nhả slot và cấp tối đa một
   lượt kế tiếp qua hàng đợi. Attempt tiếp theo giữ `repair.previous_id`,
   `repair.source_id`, base, head, số lượt và dấu tiếp tục theo chỉ dẫn.
-  Chỉ đường kết thúc đã xác minh bộ kiểm tra mới tạo chuỗi sửa.
+  Tester báo lỗi tạo lượt `qa_fix` trên bản đã qua kiểm tra. Hai loại
+  cùng dùng tối đa hai lượt tự sửa. Khi cần, agent hỏi qua kênh hiện có.
 - Luồng `GET /api/pending-plan-questions` thêm `kind=repair` cho câu
   hỏi của Factory. Operator và owner đọc chi tiết qua `GET
   /api/projects/{project_id}/attempts/{attempt_id}/repair-question`. Dùng

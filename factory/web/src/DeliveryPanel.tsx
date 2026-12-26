@@ -3,6 +3,9 @@ import type { Attempt, Delivery } from "./types";
 
 const states: Record<string, string> = {
   checking: "Đang kiểm tra",
+  tested: "CI đã đạt · Xem kết quả ở lượt Tester",
+  staged: "Đã kiểm thử · Chờ các bước tiếp theo",
+  included: "Đã tích hợp trong PR của kế hoạch",
   publishing: "Đang tạo PR",
   review: "Chờ duyệt độc lập",
   blocked: "Kiểm tra chưa đạt",
@@ -29,7 +32,12 @@ export function DeliveryPanel({
   return (
     <section className="pr-evidence" aria-label="Bàn giao PR">
       <h3>
-        Gitea · {d.pull ? "PR #" + d.pull : "Chưa tạo PR"}
+        Gitea ·{" "}
+        {d.pull
+          ? "PR #" + d.pull
+          : d.receipt?.pull
+            ? "Thuộc PR #" + d.receipt.pull
+            : "Chưa tạo PR"}
         {d.issue ? " · Issue #" + d.issue : ""}
       </h3>
       <p role="status" className="stage">

@@ -98,3 +98,55 @@ def test_recheck_only_on_stale_review_no_automatic_merge(
         assert git(mirror, "show", row["head_sha"] + f":step{i}.txt") == f"branch {i}"
     assert accept(client, project, {"attempt_id": row["id"], "head_sha": row["head_sha"]}).status_code == 200
     assert resolve(mirror, "main") == row["head_sha"] and resolve(repository, "main") == base
+
+
+@pytest.mark.parametrize("workflow", ["verified", "adaptive"])
+def test_parallel_recheck_keeps_both_changes_and_requires_new_tester(client, project, worker, workflow):
+    from test_verification import implement, verify
+
+    run, path, body = proposed(client, project, workers=2, workflow=workflow)
+    client.post(path + "/approve", json=body).raise_for_status()
+    with worker.sessions.begin() as db:
+        implement(db, worker, text="first", filename="first.txt")
+        implement(db, worker, text="second", filename="second.txt")
+        one, two = verify(db, worker), verify(db, worker)
+        mirror = mirror_path(worker.settings, db.get(Project, project["id"]))
+        assert one.base_sha == two.base_sha == resolve(mirror, "main")
+
+    def revision(a):
+        return {"attempt_id": a.id, "head_sha": a.head_sha}
+
+    accept(client, project, revision(one)).raise_for_status()
+    assert accept(client, project, revision(two)).status_code == 409
+    body = {**revision(two), "base_sha": one.head_sha}
+    assert client.post(path + "/recheck", json=body).status_code == 409
+    body["verify"] = True
+    queued = client.post(path + "/recheck", json=body).raise_for_status().json()
+    assert queued["runtime"] == "checks" and queued["independent_qa"]
+    assert client.post(path + "/recheck", json=body).json()["id"] == queued["id"]
+    merged = finish(worker, client, project_path(project), queued)
+    assert merged["status"] == "tested", merged["error"]
+    assert resolve(mirror, "main") == one.head_sha
+    assert (
+        accept(client, project, dict(attempt_id=merged["id"], head_sha=merged["head_sha"])).status_code == 409
+    )
+    with worker.sessions.begin() as db:
+        review = verify(db, worker)
+        assert review.flow["source_id"] == merged["id"]
+        assert review.head_sha == merged["head_sha"]
+        assert git(mirror, "show", review.head_sha + ":first.txt") == "first"
+        assert git(mirror, "show", review.head_sha + ":second.txt") == "second"
+    if workflow == "verified":
+        url = project_path(project) + "/attempts/" + review.id + "/reject"
+        revised = (
+            client.post(
+                url, json=dict(head_sha=review.head_sha, reason="Also test import errors", revision=True)
+            )
+            .raise_for_status()
+            .json()
+        )
+        assert revised["runtime"] == "codex" and revised["agent_role"] == "main"
+        assert revised["flow"]["head_sha"] == review.head_sha
+    else:
+        accept(client, project, revision(review)).raise_for_status()
+        assert resolve(mirror, "main") == review.head_sha

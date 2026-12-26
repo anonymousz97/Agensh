@@ -54,7 +54,7 @@ type Activity = ActivityScope & {
   items: Update[];
   truncated: boolean;
   check: {
-    kind: "check" | "base-check" | "baseline";
+    kind: "check" | "base-check" | "baseline" | "setup" | "baseline-setup";
     position: number;
     started_at: number;
     output: string | null;
@@ -123,6 +123,8 @@ function RunningCheck({ check }: { check: NonNullable<Activity["check"]> }) {
     check: "Kiểm thử",
     "base-check": "Kiểm thử bản gốc",
     baseline: "Kiểm tra baseline",
+    setup: "Chuẩn bị môi trường",
+    "baseline-setup": "Chuẩn bị môi trường kiểm tra bản gốc",
   }[check.kind];
   return (
     <div className="activity-check">

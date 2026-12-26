@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
+import { Preparation } from "./Preparation";
 import { OverrideFields, modelChoice } from "./ModelFields";
 import { Modal } from "./components";
 import type { Project, Task, RunRecord } from "./types";
@@ -42,6 +43,7 @@ export function ProjectForm({
         base_branch: form.get("base"),
         require_pr: form.has("require_pr"),
         checks: JSON.parse(String(form.get("checks"))),
+        setup: JSON.parse(String(form.get("setup"))),
       });
       saved(created);
       close();
@@ -105,6 +107,7 @@ export function ProjectForm({
             tin cậy.
           </small>
         </label>
+        <Preparation />
         <label className="form-check">
           <input type="checkbox" name="require_pr" />
           <span>

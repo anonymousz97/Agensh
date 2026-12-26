@@ -23,6 +23,10 @@ function rowSummary(plan: PlanRow) {
   if (plan.blocked_reason) return "Tạm ngừng giao";
   if (plan.state === "review") return "Chờ duyệt kế hoạch";
   if (plan.failed) return plan.failed + " việc cần xử lý";
+  if (plan.ready_for_review)
+    return plan.workflow === "integrated"
+      ? "Chờ duyệt cuối"
+      : plan.ready_for_review + " việc chờ duyệt";
   if (plan.run_state !== "running") return "Run · " + labels[plan.run_state];
   if (plan.state === "planning" && plan.planner_status === "assigned")
     return "Đã giao Planner";
@@ -42,7 +46,7 @@ export function PlanList({
       ? 3
       : p.questions
         ? 0
-        : p.state === "review" || p.blocked_reason
+        : p.state === "review" || p.blocked_reason || p.ready_for_review
           ? 1
           : p.state === "completed" || p.state === "discarded"
             ? 3
@@ -73,6 +77,7 @@ export function PlanList({
           {row.total > 0 && (
             <small>
               {row.done}/{row.total} đã nghiệm thu
+              {!!row.staged && ` · ${row.staged} đã ghép tạm`}
             </small>
           )}
           <strong

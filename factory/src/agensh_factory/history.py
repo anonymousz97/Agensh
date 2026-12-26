@@ -50,10 +50,8 @@ def _run_totals(db, project_id, items):
         item["used_tokens"] = totals.get(item["id"], 0)
 
 
-def _deliveries(db, project_id, items):
-    # A task's latest attempt and dependencies can be much older than the first
-    # page. Use one index lookup per task in SQL without issuing N HTTP/DB calls.
-    latest = (
+def _latest_attempt_id(project_id):
+    return (
         select(Attempt.id)
         .where(
             Attempt.task_id == Task.id,
@@ -64,6 +62,11 @@ def _deliveries(db, project_id, items):
         .correlate(Task)
         .scalar_subquery()
     )
+
+
+def _deliveries(db, project_id, items):
+    # Use one index lookup per task in SQL without issuing N HTTP/DB calls.
+    latest = _latest_attempt_id(project_id)
     ids = [
         key
         for key in db.scalars(
@@ -80,23 +83,25 @@ def _deliveries(db, project_id, items):
             row.task_id: attempt_summary(db, row, name) for row, name in db.execute(with_sync_run(query))
         }
     dependencies = {key for item in items for key in item["dependencies"]}
-    complete = (
-        set(
-            db.scalars(
-                select(Task.id).where(
-                    Task.project_id == project_id,
-                    Task.status == "done",
-                    Task.accepted_attempt_id.is_not(None),
-                    Task.id.in_(dependencies),
-                )
-            )
-        )
-        if dependencies
-        else set()
-    )
+    complete = set()
+    staged = {}
+    if dependencies:
+        for dependency, plan_id, state, accepted, pending in db.execute(
+            select(
+                Task.id, Task.plan_id, Task.status, Task.accepted_attempt_id, Task.staged_attempt_id
+            ).where(Task.project_id == project_id, Task.id.in_(dependencies))
+        ):
+            if state == "done" and accepted:
+                complete.add(dependency)
+            elif state == "staged" and pending and plan_id:
+                staged[dependency] = plan_id
     for item in items:
         item["delivery"] = deliveries.get(item["id"])
-        item["blocked_by"] = [key for key in item["dependencies"] if key not in complete]
+        item["blocked_by"] = [
+            key
+            for key in item["dependencies"]
+            if key not in complete and not (item.get("plan_id") and staged.get(key) == item["plan_id"])
+        ]
 
 
 def register_history_routes(app, DB, USER, settings):
@@ -122,9 +127,14 @@ def register_history_routes(app, DB, USER, settings):
         if status is not None:
             query = query.where(Task.status == status)
         if search:
+            # Match the run name from the same latest delivery used by the task list.
+            query = with_sync_run(query.outerjoin(Attempt, Attempt.id == _latest_attempt_id(project_id)))
+            query = query.with_only_columns(Task)
             query = query.where(
                 or_(
-                    Task.title.icontains(search, autoescape=True), Task.id.startswith(search, autoescape=True)
+                    Task.title.icontains(search, autoescape=True),
+                    Task.id.startswith(search, autoescape=True),
+                    Run.name.icontains(search, autoescape=True),
                 )
             )
         if run_id is not None:

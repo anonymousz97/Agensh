@@ -438,3 +438,58 @@ test("viewer, revoked operator and another account cannot see or answer a privat
     await context.close();
   }
 });
+
+test("a direct question reaches the bell and the next attempt exactly once", async ({
+  page,
+}) => {
+  await login(page);
+  const { root, run } = await fixture(page, "Công việc trực tiếp");
+  const item = await (
+    await page.request.post(root + "/tasks", {
+      headers,
+      data: { title: "Báo cáo tuần", criteria: "Chờ ngày xác nhận" },
+    })
+  ).json();
+  const { id } = await (
+    await page.request.post(root + "/tasks/" + item.id + "/dispatch", {
+      headers,
+      data: {
+        version: item.version,
+        run_id: run.id,
+        runtime: "codex",
+        idempotency_key: "direct-question-ui",
+      },
+    })
+  ).json();
+  await reply(page, id, { question: "Bạn chọn ngày nào?" });
+  await page.goto("/#/help");
+  await expect(bell(page)).toHaveAccessibleName("Câu hỏi chờ trả lời · 1");
+  await bell(page).click();
+  await inbox(page)
+    .getByRole("button", { name: /Agent · Báo cáo tuần/ })
+    .click();
+  const dlg = page.getByRole("dialog", { name: "Agent cần bạn trả lời" });
+  await expect(dlg).toContainText("Bạn chọn ngày nào?");
+  const answer = dlg.getByRole("textbox", { name: "Câu trả lời" });
+  await expect(answer).toBeFocused();
+  await answer.fill("Thứ Sáu");
+  await dlg.getByRole("button", { name: "Trả lời và tiếp tục" }).click();
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get(feed)).json()).questions.length,
+    )
+    .toBe(0);
+  const attempts = (
+    await (await page.request.get(root + "/attempts")).json()
+  ).filter((a: { task_id: string }) => a.task_id === item.id);
+  expect(attempts.map((a: { status: string }) => a.status)).toEqual([
+    "queued",
+    "question",
+  ]);
+  expect(
+    await page.request
+      .get(root + "/attempts/" + id + "/question")
+      .then((r) => r.status()),
+  ).toBe(409);
+});

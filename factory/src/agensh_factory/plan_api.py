@@ -9,6 +9,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import defer
 
 from . import plan_recheck, plans, repairs
+from . import questions as clarifications
 from .agents import Strict
 from .domain import Rejected, get_project, get_task
 from .models import Attempt, Control, Membership, Run, Task, WorkPlan, present
@@ -57,6 +58,7 @@ def overview(plan, run):
         project_id=plan.project_id,
         run_id=plan.run_id,
         run_state=state,
+        workflow=run.workflow,
         goal=plan.goal,
         state=plan.state,
         created_at=plan.created_at,
@@ -134,8 +136,11 @@ def pending_questions(db, user, admin):
         latest = history[-1] if history else {}
         if latest.get("attempt_id") == attempt and "answer" not in latest:
             repair = latest.get("kind") == "repair"
-            if (not plan and not repair) or (
-                repair and (requested is None or version != requested + repairs.FINISHED_VERSION_DELTA)
+            direct = not plan and latest.get("kind") == "clarify"
+            if (
+                (not plan and not (direct or repair))
+                or requested is None
+                or version != requested + repairs.FINISHED_VERSION_DELTA
             ):
                 continue
             questions.append(
@@ -147,7 +152,7 @@ def pending_questions(db, user, admin):
                     attempt_id=attempt,
                     run_name=run_name,
                     asked_at=latest["asked_at"],
-                    **(dict(kind="repair", task_id=task_id) if repair else {}),
+                    **(dict(kind=latest["kind"], task_id=task_id) if (repair or direct) else {}),
                 )
             )
     return sorted(questions, key=lambda row: (row["asked_at"], row["attempt_id"]), reverse=True)
@@ -175,6 +180,7 @@ def detail(db, plan):
                 dependencies=task.dependencies,
                 dialogue=(task.plan_dialogue or []) if can_operate else [],
                 repair=attempt.repair if attempt else None,
+                phase=(attempt.flow or {}).get("kind") if attempt else None,
             )
         )
     visible = can_operate or bool(plan.approved_by)
@@ -197,6 +203,35 @@ def register_plans(app, DB, USER, settings):
     @app.get("/api/pending-plan-questions", tags=["plans"])
     def pending_plan_questions(db=DB, user=USER):
         return {"username": user, "questions": pending_questions(db, user, db.info["admin"])}
+
+    task_url = "/api/projects/{project_id}/attempts/{attempt_id}/question"
+
+    @app.get(task_url, tags=["tasks"])
+    def task_question(project_id: str, attempt_id: Id, db=DB, user=USER):
+        row, task, message = clarifications.record(db, project_id, attempt_id)
+        clarifications.pending(db, row, task, message)
+        blocked = None
+        try:
+            clarifications.available(db, settings, row)
+        except Rejected as exc:
+            blocked = str(exc)
+        return dict(
+            task_id=task.id,
+            title=task.title,
+            question=message["question"],
+            blocked=blocked,
+            head_sha=None,
+            failures=[],
+        )
+
+    @app.post(task_url, status_code=202, tags=["tasks"])
+    def answer_task_question(project_id: str, attempt_id: Id, payload: Answer, db=DB, user=USER):
+        if payload.attempt_id != attempt_id:
+            raise Rejected("Refresh the latest task question")
+        db.get(Control, 1, with_for_update=True)
+        plans.project_lock(db, project_id)
+        clarifications.resume(db, settings, *clarifications.record(db, project_id, attempt_id), payload, user)
+        return {"status": "answered"}
 
     def repair_attempt(db, project_id, attempt_id):
         row = db.get(Attempt, attempt_id)
@@ -249,7 +284,7 @@ def register_plans(app, DB, USER, settings):
     def list_plans(project_id: str, run_id: Id | None = None, db=DB, user=USER):
         get_project(db, project_id)
         query = (
-            select(WorkPlan, Run.state, Run.desired_state)
+            select(WorkPlan, Run.state, Run.desired_state, Run.workflow)
             .join(Run, Run.id == WorkPlan.run_id)
             .where(WorkPlan.project_id == project_id, Run.project_id == project_id)
         )
@@ -272,6 +307,8 @@ def register_plans(app, DB, USER, settings):
                 **overview(row.WorkPlan, row),
                 "total": 0,
                 "done": 0,
+                "staged": 0,
+                "ready_for_review": 0,
                 "questions": 0,
                 "failed": 0,
                 "planner_status": None,
@@ -288,6 +325,8 @@ def register_plans(app, DB, USER, settings):
                 if position:
                     info["total"] += 1
                     info["done"] += int(status == "done" and bool(accepted))
+                    info["staged"] += int(status == "staged")
+                    info["ready_for_review"] += int(status == "review")
                 else:
                     info["planner_status"] = status
                 info["questions"] += int(status == "question")
@@ -319,7 +358,7 @@ def register_plans(app, DB, USER, settings):
     @router.post("/{plan_id}/approve")
     def approve_plan(project_id: str, plan_id: Id, payload: Approval, db=DB, user=USER):
         plan = plans.scoped_plan(db, project_id, plan_id, lock=True)
-        plans.approve(db, plan, payload, user)
+        plans.approve(db, settings, plan, payload, user)
         return detail(db, plan)
 
     @router.post("/{plan_id}/discard")

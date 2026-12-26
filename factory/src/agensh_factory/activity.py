@@ -17,7 +17,7 @@ from .execution import private_json
 _FILENAME = "activity.json"
 _KEYS = ("project_id", "task_id", "attempt_id", "run_id", "generation")
 _LIMIT = 64
-_CHECK = re.compile(r"(check|base-check|baseline)-([0-9]{1,4})")
+_CHECK = re.compile(r"(check|base-check|baseline|setup|baseline-setup)-([0-9]{1,4})")
 _RESTRICTED = re.compile(
     r"(?i)(?:\b(?:authorization|set-cookie|x-api-key|cookie|password|passphrase|token|secret)\b[\"']?\s*[:=]"
     r"|\b(?:sk-[\w-]{10,}|github_pat_|gh[pousr]_|xox[baprs]-)\S*|://[^/\s]+@|-----BEGIN .{0,40}PRIVATE KEY)"

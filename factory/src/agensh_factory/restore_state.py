@@ -10,7 +10,7 @@ from .gitops import GitError, mirror_path, resolve
 from .models import Attempt, Conflict, Control, Delivery, Event, Project, Run, RunCommand, Task
 
 NOTE = "Archived during restore. Reconcile on the operator host"
-OUTSTANDING = ("queued", "running", "unknown", "review", "accepting")
+OUTSTANDING = ("queued", "running", "unknown", "review", "accepting", "staged")
 
 
 def hold(db, settings, manifest):
@@ -70,18 +70,26 @@ def hold(db, settings, manifest):
     recorded_tasks = set()
     from .repairs import FINISHED_VERSION_DELTA, retire
 
-    for row in db.scalars(
-        select(Attempt).where(
-            Attempt.status == "question", Attempt.head_sha.is_not(None), Attempt.repair.is_not(None)
-        )
-    ):
+    for row in db.scalars(select(Attempt).where(Attempt.status == "question")):
         task = db.get(Task, row.task_id)
         if (
             task
             and task.status == "question"
             and (task.version == (row.request_version or 0) + FINISHED_VERSION_DELTA)
         ):
-            retire(db, task, row, actor, "restore")
+            message = (task.plan_dialogue or [{}])[-1]
+            if (
+                row.project_id != task.project_id
+                or message.get("attempt_id") != row.id
+                or "answer" in message
+            ):
+                raise Rejected("Archived question has an inconsistent task")
+            if message.get("kind") == "repair":
+                retire(db, task, row, actor, "restore")
+            else:
+                from .questions import close
+
+                close(db, row, task, actor, "restore")
     # All open reviews refer to a former host. Keep the exact evidence and
     # original state, but do not re-run a check, publish a branch or send a merge.
     for row in db.scalars(select(Attempt).where(Attempt.status.in_(OUTSTANDING))):
@@ -120,6 +128,7 @@ def hold(db, settings, manifest):
         row.slot = row.lease_until = None
         row.status, row.error = "unknown", NOTE
         task.status, task.updated_at, task.version = "blocked", now, task.version + 1
+        task.staged_attempt_id = None
         recorded_tasks.add(row.task_id)
     db.flush()
     if db.scalar(

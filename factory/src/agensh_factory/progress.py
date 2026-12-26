@@ -19,6 +19,7 @@ Status = Literal[
     "ready",
     "assigned",
     "running",
+    "staged",
     "review",
     "question",
     "accepting",
@@ -75,7 +76,8 @@ def _scope(db, project_id, run_id, *, summary=False):
                     else_="unverified",
                 ),
             ),
-            (ranked.c.status == "rejected", "failed"),
+            # A tested author is only the latest attempt if the handoff failed.
+            (ranked.c.status.in_(("rejected", "tested")), "failed"),
             (ranked.c.status == "queued", "assigned"),
             else_=ranked.c.status,
         )
@@ -160,8 +162,14 @@ def _rows(db, project_id, run_id, rows):
                 {"id": key, "title": dependencies[key].title if key in dependencies else None}
                 for key in task.dependencies
                 if key not in dependencies
-                or dependencies[key].status != "done"
-                or not dependencies[key].accepted_attempt_id
+                or not (
+                    dependencies[key].status == "done"
+                    and dependencies[key].accepted_attempt_id
+                    or task.plan_id
+                    and task.plan_id == dependencies[key].plan_id
+                    and dependencies[key].status == "staged"
+                    and dependencies[key].staged_attempt_id
+                )
             ],
         }
 

@@ -4,9 +4,11 @@ import time
 
 from sqlalchemy import select
 
+from . import questions, repairs
+from .agents import requested_runtime
 from .domain import Rejected, audit, enqueue
 from .models import Artifact, Attempt, Project, Task, WorkPlan
-from .plan_protocol import Question, parse_reply
+from .plan_protocol import InvalidReply, Question, parse_reply
 from .runs import scoped_run
 
 
@@ -95,12 +97,71 @@ def create(db, project_id, payload, user):
     return plan
 
 
-def receive(db, row):
+def consume(runner, db, row, *, unchanged):
+    """Finish a non-delivery turn without committing, running checks or publishing a PR."""
+    try:
+        state = receive(db, row, unchanged=unchanged)
+    except InvalidReply:
+        task = db.get(Task, row.task_id)
+        if task.plan_step != 0:
+            state = questions.store(
+                db, task, row, "Agent cần làm rõ yêu cầu. Bạn có thể xác nhận phạm vi công việc?"
+            )
+        elif row.idempotency_key.startswith("format:"):
+            state = questions.store(
+                db,
+                task,
+                row,
+                "Planner đã thử lại nhưng đề xuất chưa đúng định dạng. Bạn muốn điều chỉnh mục tiêu thế nào trước khi phân tích tiếp?",
+            )
+        else:
+            row.error = "Invalid plan response"
+            runner.finish(db, row, "failed")
+            run = scoped_run(db, row.project_id, row.run_id, lock=True)
+            if (
+                runner.stopping.is_set()
+                or not repairs.run_open(run)
+                or not repairs.can_assign(db, runner.settings, row.project_id, row.requested_by)
+            ):
+                return True
+            try:
+                with db.begin_nested():
+                    child = enqueue(
+                        db,
+                        row.project_id,
+                        task.id,
+                        task.version,
+                        requested_runtime(row),
+                        "format:" + row.id,
+                        row.requested_by,
+                        row.run_id,
+                        from_plan=True,
+                        pinned_agent=(row.agent_role, row.agent_profile),
+                    )
+                    audit(
+                        db,
+                        row.project_id,
+                        "plan.format_retry",
+                        "runner",
+                        dict(previous_id=row.id, plan_id=task.plan_id),
+                        child.id,
+                    )
+            except Rejected as exc:
+                audit(db, row.project_id, "plan.format_blocked", "runner", dict(reason=str(exc)), row.id)
+            return True
+    if not state:
+        return False
+    runner.finish(db, row, state)
+    return True
+
+
+def receive(db, row, *, unchanged=False):
     """Under the assignment lease, before staging files, checks, or any publication."""
     task = db.get(Task, row.task_id)
-    if not task.plan_id or task.project_id != row.project_id or task.status != "running":
+    if not task or task.project_id != row.project_id or task.status != "running":
         raise Rejected("Expected a running plan task")
-    ensure_assignment(db, task, row.run_id, True)
+    if task.plan_id:
+        ensure_assignment(db, task, row.run_id, True)
     planning = task.plan_step == 0
     if planning and (row.agent_profile or {}).get("permissions") != "read-only":
         raise Rejected("Planner must be read-only")
@@ -110,16 +171,13 @@ def receive(db, row):
         )
     )
     reply = parse_reply(final, planning=planning)
+    if not reply and unchanged:
+        reply = questions.no_change(task, row, final)
     if not reply:
         return None
     fields = dict(plan_id=task.plan_id, task_id=task.id, run_id=row.run_id, base_sha=row.base_sha)
     if isinstance(reply, Question):
-        task.plan_dialogue = [
-            *(task.plan_dialogue or []),
-            dict(attempt_id=row.id, question=reply.question, asked_at=time.time()),
-        ]
-        audit(db, row.project_id, "plan.question", "runner", fields, row.id)
-        return "question"
+        return questions.store(db, task, row, reply.question)
     plan = scoped_plan(db, row.project_id, task.plan_id)
     plan.summary = reply.summary
     plan.steps = [step.model_dump() for step in reply.steps]
@@ -130,8 +188,6 @@ def receive(db, row):
 
 
 def answer(db, settings, plan, payload, user):
-    from . import repairs
-
     attempt = db.get(Attempt, payload.attempt_id)
     if (
         not attempt
@@ -153,8 +209,7 @@ def answer(db, settings, plan, payload, user):
         if pending["answer"] == payload.answer and pending["answered_by"] == user:
             return
         raise Rejected("Another response was already recorded")
-    if task.status != "question":
-        raise Rejected("This task is no longer waiting for an answer")
+    questions.pending(db, attempt, task, pending)
     run = scoped_run(db, plan.project_id, plan.run_id, lock=True)
     task.plan_dialogue = [
         *history[:-1],
@@ -162,10 +217,9 @@ def answer(db, settings, plan, payload, user):
     ]
     task.status = "ready"
     db.flush()
-    if attempt.repair:
-        followup = repairs.followup(
-            db, settings, db.get(Project, plan.project_id), task, run, attempt, user, attempt.repair
-        )
+    if attempt.repair or attempt.flow:
+        questions.available(db, settings, attempt)
+        followup = questions.followup(db, settings, attempt, task, run, user)
     else:
         followup = assign(db, run, task, user)
     audit(
@@ -183,7 +237,7 @@ def proposal_matches(plan, proposal_id):
         raise Rejected("The proposed plan changed. Review the latest version")
 
 
-def approve(db, plan, payload, user):
+def approve(db, settings, plan, payload, user):
     from .agents import resolve_agent, routing_context
     from .models import identifier
 
@@ -198,6 +252,10 @@ def approve(db, plan, payload, user):
     run = scoped_run(db, plan.project_id, plan.run_id, lock=True)
     if run.state not in ("running", "paused") or run.desired_state == "stopped":
         raise Rejected("Start or resume an active run before approving a plan")
+    if run.workflow == "integrated":
+        from .staging import current_proposal
+
+        current_proposal(db, settings, plan)
     context = routing_context(db, plan.project_id)
     tasks = []
     for n, step in enumerate(payload.steps, 1):
@@ -225,7 +283,7 @@ def approve(db, plan, payload, user):
     audit(db, plan.project_id, "plan.approved", user, {**fields, "count": len(tasks)}, plan.proposal_id)
     for task in tasks:
         audit(db, plan.project_id, "task.created", user, {**fields, "task_id": task.id, "title": task.title})
-        if not task.dependencies:
+        if not task.dependencies and (run.workflow != "integrated" or task.plan_step == 1):
             assign(db, run, task, user)
 
 
@@ -301,12 +359,23 @@ def advance(db, settings):
             continue
         if run.state != "running" or run.desired_state != "running" or plan.blocked_reason:
             continue
-        ready = [task for task, _ in rows if task.status == "backlog" and done.issuperset(task.dependencies)]
+        if run.workflow == "integrated":
+            # Within one plan serialize commits. Unrelated plans remain schedulable in parallel.
+            next_step = next((t for t, _ in rows if t.status != "staged"), None)
+            ready = [next_step] if next_step and next_step.status == "backlog" else []
+        else:
+            ready = [
+                task for task, _ in rows if task.status == "backlog" and done.issuperset(task.dependencies)
+            ]
         if not ready:
             continue
         try:
             if not can_dispatch(db, settings, plan):
                 raise Rejected("The approving operator no longer has project access")
+            if run.workflow == "integrated":
+                from .staging import current_proposal
+
+                current_proposal(db, settings, plan)
             for task in ready:
                 assign(db, run, task, plan.dispatch_by)
         except Rejected as error:

@@ -140,11 +140,11 @@ def workspace(settings, project, attempt):
     repository = mirror_path(settings, project)
     base = resolve(repository, project.base_branch)
     start = base
-    if attempt.repair:
+    if pinned := attempt.repair or getattr(attempt, "flow", None):
         from .repairs import verify_pin
 
-        verify_pin(settings, project, attempt.repair)
-        start = attempt.repair["head_sha"]
+        verify_pin(settings, project, pinned)
+        start = pinned["head_sha"]
     path = settings.data / "attempts" / attempt.id / "work"
     path.parent.mkdir(parents=True, exist_ok=True)
     git(path.parent, "clone", "--no-local", "--no-hardlinks", "--", str(repository), str(path), timeout=120)

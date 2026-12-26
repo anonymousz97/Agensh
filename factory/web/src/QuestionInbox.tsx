@@ -88,13 +88,15 @@ export function QuestionInbox({
               <li key={q.attempt_id}>
                 <button disabled={opening} onClick={() => open(q)}>
                   <strong>
-                    {q.kind === "repair"
-                      ? q.step
-                        ? `Bước ${q.step} · Kẹt kiểm thử · `
-                        : "Kẹt kiểm thử · "
-                      : q.step
-                        ? `Bước ${q.step} · `
-                        : "Planner · "}
+                    {q.kind === "clarify"
+                      ? "Agent · "
+                      : q.kind === "repair"
+                        ? q.step
+                          ? `Bước ${q.step} · Kẹt kiểm thử · `
+                          : "Kẹt kiểm thử · "
+                        : q.step
+                          ? `Bước ${q.step} · `
+                          : "Planner · "}
                     {q.title}
                   </strong>
                   <small>

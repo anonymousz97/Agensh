@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
-from . import antigravity
+from . import antigravity, preparation
 from .agents import Effort, ModelId, Runtime, policy
 from .budget import Action, Mode, allocation, forecast, validate
 from .domain import Rejected, audit, get_project
@@ -22,10 +22,11 @@ class RunInput(BaseModel):
     harness: Literal["codex", "antigravity"] | None = None
     mgy_profile: str | None = Field(default=None, max_length=64)
     delivery: Literal["local", "gitea"] = "local"
+    workflow: Literal["manual", "verified", "integrated", "adaptive"] = "manual"
     grace_seconds: int = Field(default=60, ge=0, le=3600)
     workers: int = Field(default=1, ge=1, le=32)
-    timeout: int = Field(default=300, ge=1, le=86400)
-    duration: int = Field(default=3600, ge=1, le=604800)
+    timeout: int | None = Field(default=None, ge=1, le=86400)
+    duration: int | None = Field(default=None, ge=1, le=604800)
     token_limit: int = Field(default=0, ge=0, le=2_000_000_000)
     budget_mode: Mode = "soft"
     reservation_tokens: int = Field(default=0, ge=0, le=2_000_000_000)
@@ -63,6 +64,8 @@ def register_run_routes(app, DB, USER, settings):
     @router.post("", status_code=201)
     def create_run(project_id: str, payload: RunInput, db=DB, user=USER):
         project = get_project(db, project_id)
+        if payload.workflow != "manual" and payload.runtime == "checks":
+            raise Rejected("Independent verification requires a run with an agent")
         if payload.runtime == "checks" and (payload.model or payload.effort):
             raise Rejected("Checks-only runs do not use models")
         if project.require_pr and payload.delivery != "gitea":
@@ -86,11 +89,15 @@ def register_run_routes(app, DB, USER, settings):
             validate_choices(db, payload)
         amount = forecast(allocation(db, project_id), payload, payload.runtime)
         validate(payload.budget_mode, payload.token_limit, max(amount, payload.reservation_tokens))
+        timeout = payload.timeout or preparation.timings(db, project_id)["timeout"]
         row = Run(
             project_id=project_id,
+            setup=project.setup if payload.delivery == "local" else None,
+            timeout=timeout,
+            duration=payload.duration or preparation.duration(timeout),
             checks=list(project.checks),
             harness=provider,
-            **payload.model_dump(exclude={"budget_mode", "harness"}),
+            **payload.model_dump(exclude={"budget_mode", "harness", "timeout", "duration"}),
         )
         db.add(row)
         db.flush()

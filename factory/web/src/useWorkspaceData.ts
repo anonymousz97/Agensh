@@ -15,7 +15,13 @@ import type {
 export type Page<T> = { items: T[]; next_cursor: string | null };
 export type UsageFilter = { minutes: number; attempt: string };
 const defaultUsage: UsageFilter = { minutes: 0, attempt: "" };
-type Snapshot = { scope: string; data: Data; at: number; next: string | null };
+type Snapshot = {
+  context: string;
+  scope: string;
+  data: Data;
+  at: number;
+  next: string | null;
+};
 const blank: Data = {
   tasks: [],
   attempts: [],
@@ -33,6 +39,7 @@ async function load(
   tab: string,
   cursor: string,
   filter: string,
+  search: string,
   usage: UsageFilter,
 ) {
   const root = "/projects/" + project + "/";
@@ -48,6 +55,7 @@ async function load(
       params.set("with_agent", "true");
       if (run) params.set("agent_run_id", run);
       if (filter !== "all") params.set("status", filter);
+      if (search) params.set("search", search);
       const [page, progress, plans] = await Promise.all([
         api<Page<Task>>(root + "tasks/page?" + params),
         api<Progress>(root + "progress"),
@@ -99,16 +107,18 @@ export function useWorkspaceData(
   const [selection, setSelection] = useState({
     tab,
     filter: "all",
+    search: "",
     trail: [] as string[],
   });
-  const { trail, filter } =
+  const { trail, filter, search } =
     selection.tab === tab
       ? selection
-      : { filter: "all", trail: [] as string[] };
+      : { filter: "all", search: "", trail: [] as string[] };
   const cursor = trail.at(-1) ?? "";
   const [usageFilter, setUsageFilter] = useState(defaultUsage);
   const usage = tab === "usage" ? usageFilter : defaultUsage;
-  const scope = JSON.stringify([project, run, tab, cursor, filter, usage]);
+  const context = JSON.stringify([project, run, tab]);
+  const scope = JSON.stringify([context, cursor, filter, search, usage]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [failure, setFailure] = useState({ scope: "", message: "" });
   const request = useRef(async () => {});
@@ -127,9 +137,17 @@ export function useWorkspaceData(
       busy = true;
       setPending(true);
       try {
-        const result = await load(project, run, tab, cursor, filter, usage);
+        const result = await load(
+          project,
+          run,
+          tab,
+          cursor,
+          filter,
+          search,
+          usage,
+        );
         if (active) {
-          setSnapshot({ ...result, scope, at: Date.now() / 1000 });
+          setSnapshot({ ...result, context, scope, at: Date.now() / 1000 });
           setFailure({ scope, message: "" });
         }
       } catch (error) {
@@ -153,29 +171,38 @@ export function useWorkspaceData(
       active = false;
       clearInterval(timer);
     };
-  }, [project, run, tab, cursor, filter, scope, usage]);
+  }, [project, run, tab, cursor, filter, search, context, scope, usage]);
   const refresh = useCallback(() => request.current(), []);
   const next = current?.next;
+  // Keep the project overview in place while loading a different task page.
+  const taskOverview =
+    tab === "tasks" && snapshot?.context === context
+      ? { plans: snapshot.data.plans, progress: snapshot.data.progress }
+      : {};
   return {
-    data: current?.data ?? blank,
+    data: current?.data ?? { ...blank, ...taskOverview },
     at: current?.at,
     loaded: !!current,
     error: failure.scope === scope ? failure.message : "",
     refresh,
     filter,
+    search,
     usageFilter,
     setUsageFilter,
-    filterBy: (filter: string) => setSelection({ tab, filter, trail: [] }),
+    filterBy: (filter: string) =>
+      setSelection({ tab, filter, search, trail: [] }),
+    searchBy: (search: string) =>
+      setSelection({ tab, filter, search, trail: [] }),
     pager: {
       page: trail.length + 1,
       pending,
       next: next
-        ? () => setSelection({ tab, filter, trail: [...trail, next] })
+        ? () => setSelection({ tab, filter, search, trail: [...trail, next] })
         : undefined,
       previous: trail.length
-        ? () => setSelection({ tab, filter, trail: trail.slice(0, -1) })
+        ? () => setSelection({ tab, filter, search, trail: trail.slice(0, -1) })
         : undefined,
-      first: () => setSelection({ tab, filter, trail: [] }),
+      first: () => setSelection({ tab, filter, search, trail: [] }),
     },
   };
 }

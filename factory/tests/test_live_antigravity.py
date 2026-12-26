@@ -93,3 +93,75 @@ def test_parallel_native_profiles(settings, client, project, repository):
         worker.stopping.set()
         worker.pool.shutdown()
         worker.engine.dispose()
+
+
+@pytest.mark.skipif(
+    os.getenv("FACTORY_LIVE_ANTIGRAVITY") != "1", reason="billable Antigravity author and tester"
+)
+def test_native_independent_file_review(settings, client, project, repository):
+    from test_live_factory import wait_for
+
+    if not settings.database_url.startswith("sqlite:"):
+        pytest.skip("only use disposable local SQLite")
+    profile = os.environ["FACTORY_LIVE_MGY_PROFILES"].split(",")[0]
+    model = os.environ["FACTORY_LIVE_AGY_MODEL"]
+    root = "/api/projects/" + project["id"]
+    worker = Runner(
+        replace(
+            settings,
+            agy_binary=os.getenv("FACTORY_AGY_BINARY", "agy"),
+            mgy_binary=os.getenv("FACTORY_MGY_BINARY", "mgy"),
+        )
+    )
+    try:
+        worker.observe_antigravity()
+        worker.tick()
+        check = "from pathlib import Path; assert Path('result.txt').read_text().strip()=='verified'"
+        client.put(root + "/checks", json={"checks": [["python3", "-c", check]]}).raise_for_status()
+        run = create_run(
+            client,
+            project,
+            runtime="antigravity",
+            mgy_profile=profile,
+            model=model,
+            timeout=180,
+            duration=960,
+            workflow="verified",
+        )
+        action(client, project, run, "start").raise_for_status()
+        worker.tick()
+        assert latest(client, project, run)["state"] == "running"
+        item = task(
+            client,
+            project,
+            title="Add a verification marker in result.txt",
+            criteria="Only add result.txt containing verified. Use the file tool. No shell, network or commits. Reviewer must confirm by reading result.txt and README.md.",
+            agent={"role": "developer", "kind": "feature"},
+        )
+        author = dispatch_run(client, project, run, item).raise_for_status().json()
+
+        def history():
+            return client.get(root + "/attempts", params=dict(run_id=run["id"])).raise_for_status().json()
+
+        def ready():
+            current = history()[0]
+            assert current["status"] not in ("failed", "cancelled", "question", "blocked", "unknown"), (
+                current["error"]
+            )
+            return current["status"] == "review"
+
+        wait_for(worker, ready, time.monotonic() + 860)
+        last, *_, first = history()
+        assert first["id"] == author["id"] and first["status"] == "tested"
+        assert last["agent_role"] == "tester" and last["agent_profile"]["permissions"] == "read-only"
+        assert last["native_session"] and first["native_session"] != last["native_session"]
+        assert last["flow"]["verdict"] == "pass" and last["checks"][0]["exit_code"] == 0
+        assert last["head_sha"] == last["flow"]["head_sha"]
+        assert not (repository / "result.txt").exists()
+        usage = client.get(root + "/usage", params={"run_id": run["id"]}).raise_for_status().json()
+        assert usage["budget_tokens"] > 0 and usage["missing_usage"] == 0
+        print("Antigravity independent review", len(history()), usage["budget_tokens"], last["head_sha"])
+    finally:
+        worker.stopping.set()
+        worker.pool.shutdown()
+        worker.engine.dispose()

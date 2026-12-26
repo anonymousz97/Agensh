@@ -5,6 +5,7 @@ import time
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
+from . import continuations, verification
 from .agents import requested_runtime
 from .capacity import fresh, session_observed
 from .domain import Rejected, audit, enqueue
@@ -73,9 +74,10 @@ class Retry(BaseModel):
     version: int = Field(ge=1)
     idempotency_key: str = Field(min_length=8, max_length=60)
     use_agent: bool = Field(default=False, strict=True)
+    fresh: bool = Field(default=False, strict=True)
 
 
-def register_sessions(app, DB, USER):
+def register_sessions(app, DB, USER, settings):
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/retry", status_code=202)
     def retry_attempt(project_id: str, attempt_id: str, payload: Retry, db=DB, user=USER):
         db.scalar(select(Project).where(Project.id == project_id).with_for_update())
@@ -84,7 +86,7 @@ def register_sessions(app, DB, USER):
             raise Rejected("Unknown attempt")
         key = f"retry:{row.id}:{payload.idempotency_key}"
         previous = db.scalar(
-            select(Attempt.id).where(Attempt.task_id == row.task_id, Attempt.idempotency_key == key)
+            select(Attempt).where(Attempt.task_id == row.task_id, Attempt.idempotency_key == key)
         )
         if not previous and retry_version(db, row) != payload.version:
             raise Rejected("Retry requires the latest failed or cancelled work on an active run")
@@ -92,16 +94,44 @@ def register_sessions(app, DB, USER):
         if rework != payload.use_agent:
             raise Rejected("Retrying a failed plan recheck requires an explicit new agent assignment")
         runtime = scoped_run(db, project_id, row.run_id).runtime if rework else requested_runtime(row)
-        created = enqueue(db, project_id, row.task_id, payload.version, runtime, key, user, row.run_id)
-        if not previous:
-            audit(
+        stage = None if payload.fresh else verification.retry_stage(row, payload.version)
+        if not payload.fresh and continuations.can_revise(row):
+            stage = "revision"
+        if previous:
+            prior = (previous.flow or {}).get("kind")
+            if (
+                (None if prior == "stage" else prior) != stage
+                or previous.requested_by != user
+                or previous.request_version != payload.version
+            ):
+                raise Rejected("This retry key was already used with a different actor or starting revision")
+            return present(db, previous)
+        if stage == "qa":
+            created = verification.review(db, settings, row, user, key)
+        elif stage == "qa_fix":
+            created = verification.fix(db, settings, row, user, key=key)
+        elif stage == "revision":
+            created = continuations.revision(db, settings, row, user, payload.version, key)
+        else:
+            created = enqueue(
                 db,
                 project_id,
-                "attempt.retried",
+                row.task_id,
+                payload.version,
+                runtime,
+                key,
                 user,
-                {"previous_id": row.id, "task_id": row.task_id, "run_id": row.run_id},
-                created.id,
+                row.run_id,
+                independent_qa=row.independent_qa,
             )
+        audit(
+            db,
+            project_id,
+            "attempt.retried",
+            user,
+            {"previous_id": row.id, "task_id": row.task_id, "run_id": row.run_id},
+            created.id,
+        )
         return present(db, created)
 
     @app.get("/api/projects/{project_id}/attempts/{attempt_id}/session")

@@ -4,12 +4,12 @@ import subprocess
 from fnmatch import fnmatchcase
 
 from . import forge_policy as policy
-from . import isolated_ci, repairs, stack
+from . import isolated_ci, repairs, stack, staging, verification
 from .db import write
 from .domain import Rejected, audit
 from .execution import Unconfirmed
 from .gitops import GitError, git, mirror_path, redact, resolve
-from .models import Delivery
+from .models import Delivery, Task
 
 PROTECTED = ("CODEOWNERS", ".github/**", ".gitea/**", "AGENTS.md", "**/AGENTS.md", ".gitmodules")
 
@@ -67,12 +67,78 @@ def matches(delivery, row, run):
 
 def gates(settings, delivery, run, checks):
     rules = policy.rules(settings)
-    base = rules.check_result(run.checks, delivery.base_checks, delivery.base_sha)
-    head = rules.check_result(run.checks, checks, delivery.head_sha)
+
+    def result(items, sha):
+        if run.workflow != "manual":
+            image = ((run.preflight or {}).get("docker") or {}).get("ci_image_id")
+            if not image or any(
+                not isinstance(item, dict) or item.get("source") != "docker" or item.get("image_id") != image
+                for item in items or []
+            ):
+                return "pending"
+        return rules.check_result(run.checks, items, sha)
+
+    base = result(delivery.base_checks, delivery.base_sha)
+    head = result(checks, delivery.head_sha)
     return {policy.BASE: base, policy.HEAD: head}
 
 
-def stage(runner, run, row, project, task, path, base, head, branch):
+def before_agent(runner, run, row, project, base):
+    """Check the private forge and close only the rejected PR being explicitly revised."""
+    prior = None
+    if (row.flow or {}).get("kind") == "revision":
+        from .continuations import source_for
+
+        with write(runner.sessions) as db:
+            active, run = runner.assignment(db, row.id, row.generation)
+            if active.cancel_requested:
+                raise Rejected("Revision cancelled before checking the previous pull")
+            source = source_for(db, runner.settings, project, db.get(Task, row.task_id), run, active.flow)
+            prior = db.get(Delivery, source.id)
+            if not prior or not prior.pull or prior.decision or prior.receipt or prior.locked_project:
+                raise Rejected("Previous pull request is not safe to supersede")
+    with stack.connect(runner.settings, run) as repo:
+        if repo.head(project.base_branch) != base:
+            raise Rejected("Gitea base changed before assignment")
+        policy.verify_protection(repo, project.base_branch)
+        if prior:
+            old = repo.get(f"/pulls/{prior.pull}")
+            if (
+                old.get("merged") is not False
+                or old.get("state") not in ("open", "closed")
+                or old["user"]["login"] != repo.owner["username"]
+                or old["head"]["ref"] != "factory/" + prior.attempt_id
+                or old["base"]["ref"] != project.base_branch
+                or old["head"]["sha"] != prior.head_sha
+                or old["base"]["sha"] != base
+            ):
+                raise Rejected("Refusing to close a changed pull request")
+            runner.checkpoint(row.id, row.generation)
+            try:
+                policy.close_unmerged(repo, prior.pull, prior.head_sha, base, project.base_branch, old)
+            except Exception as exc:
+                raise Unconfirmed("Cannot confirm closure of the rejected pull request") from exc
+            with write(runner.sessions) as db:
+                runner.assignment(db, row.id, row.generation)
+                audit(
+                    db,
+                    project.id,
+                    "delivery.superseded",
+                    "runner",
+                    dict(previous_id=prior.attempt_id, pull=prior.pull, head_sha=prior.head_sha),
+                    row.id,
+                )
+
+
+def check_base(runner, run, row, path, base):
+    """An ineligible base must stop the metered assignment before it starts."""
+    checks = isolated_ci.run_suite(runner, run, row, path, base, base=True)
+    if policy.rules(runner.settings).check_result(run.checks, checks, base) != "success":
+        raise ValueError("Gitea base checks failed. Inspect the filtered base-check logs before retrying")
+    return checks
+
+
+def stage(runner, run, row, project, task, path, base, head, branch, *, base_checks=None):
     settings = runner.settings
     if base == head or git(path, "merge-base", base, head) != base:
         raise Rejected("The PR requires a change descending from its checked base")
@@ -92,27 +158,52 @@ def stage(runner, run, row, project, task, path, base, head, branch):
         active, _ = runner.assignment(db, row.id, row.generation)
         if active.cancel_requested or active.base_sha != base or active.branch != branch:
             raise Rejected("Revision or command changed before delivery")
-        if active.repair:
-            repairs.verify_pin(settings, project, active.repair)
+        if pinned := active.repair or active.flow:
+            repairs.verify_pin(settings, project, pinned)
         try:
             git(path, "push", str(mirror), f"{head}:refs/heads/{branch}", timeout=60)
         except (GitError, OSError, subprocess.SubprocessError) as error:
             raise Unconfirmed("Cannot confirm private attempt branch after push") from error
         active.head_sha = head
         db.add(delivery)
-    base_checks = isolated_ci.run_suite(runner, run, row, path, base, base=True)
+    if base_checks is None:
+        base_checks = isolated_ci.run_suite(runner, run, row, path, base, base=True)
     with write(runner.sessions) as db:
         runner.assignment(db, row.id, row.generation)
         db.get(Delivery, row.id).base_checks = base_checks
     checks = isolated_ci.run_suite(runner, run, row, path, head)
     runner.checkpoint(row.id, row.generation)
     with write(runner.sessions) as db:
-        active, _ = runner.assignment(db, row.id, row.generation)
+        active, run = runner.assignment(db, row.id, row.generation)
         active.checks = checks
         delivery = db.get(Delivery, row.id)
+        if not matches(delivery, active, run) or active.cancel_requested:
+            raise Rejected("Delivery no longer matches its assignment")
+        results = gates(settings, delivery, run, checks)
+        if active.independent_qa:
+            # Do not ask for a PR review of an unverified change or partial plan.
+            # Both the author branch and the tested branch have their own isolated CI.
+            current_task = db.get(Task, active.task_id)
+            if all(state == "success" for state in results.values()):
+                verification.assess(db, settings, active, project, current_task, run)
+                tester = verification.is_tester(active)
+                partial = staging.integrated(run, current_task) and current_task.plan_step < len(
+                    staging.active_plan(db, current_task, run).steps
+                )
+                if active.independent_qa and (not tester or partial):
+                    delivery.state = "staged" if tester else "tested"
+                    verification.publish(runner, db, active, project, run)
+                    return
+            elif verification.is_tester(active) and results == {
+                policy.BASE: "success",
+                policy.HEAD: "failure",
+            }:
+                delivery.state = "blocked"
+                active.error = delivery.error = "Isolated acceptance checks failed during verification"
+                verification.suite_failed(runner, db, active, current_task, run.checks)
+                return
         delivery.state = "publishing"
-    results = gates(settings, delivery, run, checks)
-    repairable = results[policy.BASE] == "success" and repairs.eligible(
+    repairable = results == {policy.BASE: "success", policy.HEAD: "failure"} and repairs.eligible(
         row, task, checks, run.checks, base, head
     )
     if resolve(mirror, project.base_branch) != base or resolve(mirror, branch) != head:
@@ -181,6 +272,6 @@ def stage(runner, run, row, project, task, path, base, head, branch):
             row.id,
         )
         if ok:
-            runner.finish(db, active, "review")
+            verification.publish(runner, db, active, project, run)
         else:
             repairs.after_checks(runner, db, active, project, run, repairable=repairable)

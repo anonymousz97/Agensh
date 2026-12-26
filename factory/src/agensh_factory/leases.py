@@ -20,7 +20,7 @@ def retry_version(db, row):
     if (
         db.info.get("role") not in ("owner", "operator")
         or row.runtime == "sync"
-        or row.status not in ("failed", "cancelled", "rejected")
+        or row.status not in ("failed", "cancelled", "rejected", "tested")
     ):
         return None
     task = db.get(Task, row.task_id)
@@ -45,6 +45,8 @@ def command_status(db, row):
         "queued": "pending",
         "running": "running" if row.received_at else "accepted",
         "planned": "succeeded",
+        "tested": "succeeded",
+        "staged": "succeeded",
         "question": "succeeded",
         "review": "succeeded",
         "accepting": "succeeded",

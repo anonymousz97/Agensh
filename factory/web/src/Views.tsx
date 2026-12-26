@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DiffText, gitLink, readPatch } from "./PinnedDiff";
 import { EvidencePanel, useEvidence } from "./EvidencePanel";
 import { TaskLogs } from "./TaskLogs";
@@ -31,8 +31,6 @@ export type ViewProps = {
   inspect: (item: Attempt | string) => void;
   edit: (item: Task) => void;
   openPlan: (id: string) => void;
-  filter: string;
-  filterBy: (value: string) => void;
 };
 
 const priorities: Record<string, string> = {
@@ -75,8 +73,24 @@ export function TasksView({
   run,
   filter,
   filterBy,
-}: ViewProps) {
+  search,
+  searchBy,
+  loaded,
+  readError,
+}: ViewProps & {
+  filter: string;
+  filterBy: (value: string) => void;
+  search: string;
+  searchBy: (value: string) => void;
+  loaded: boolean;
+  readError: string;
+}) {
   const [logs, openLogs] = useState<Attempt | null>(null);
+  const [searchText, setSearchText] = useState(search);
+  const [verification, chooseVerification] = useState<Record<string, boolean>>(
+    {},
+  );
+  const searchInput = useRef<HTMLInputElement>(null);
   const tasks = data.tasks;
   const codex =
     system?.codex_available == null
@@ -85,10 +99,12 @@ export function TasksView({
         ? `Codex sẵn sàng · ${system.codex_version}`
         : "Codex chưa sẵn sàng · Kiểm tra cài đặt và đăng nhập trên worker";
   const groups = ["backlog", "assigned", "running", "review", "done"];
+  const pipeline = [...groups];
+  if (data.progress?.counts.staged) pipeline.splice(3, 0, "staged");
   return (
     <>
-      <div className="pipeline">
-        {groups.map((status, i) => (
+      <div className={pipeline.length > 5 ? "pipeline has-staged" : "pipeline"}>
+        {pipeline.map((status, i) => (
           <div key={status}>
             <span className="step-index">0{i + 1}</span>
             <Badge status={status} />
@@ -103,23 +119,78 @@ export function TasksView({
         title="Danh sách công việc"
         note={run ? "Mỗi lần giao gắn với một phiên bản công việc" : codex}
         action={
-          <select
-            aria-label="Lọc trạng thái task"
-            value={filter}
-            onChange={(e) => filterBy(e.target.value)}
+          <form
+            className="task-filters"
+            role="search"
+            aria-label="Danh sách công việc"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const query = searchText.trim();
+              setSearchText(query);
+              searchBy(query);
+            }}
           >
-            <option value="all">Tất cả trạng thái</option>
-            {[...groups, "question", "failed", "cancelled", "blocked"].map(
-              (s) => (
+            <div className="task-search">
+              <input
+                ref={searchInput}
+                type="search"
+                aria-label="Tìm công việc theo tiêu đề hoặc mã ngắn"
+                placeholder="Tiêu đề hoặc mã ngắn"
+                value={searchText}
+                maxLength={200}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  if (!e.target.value && search) searchBy("");
+                }}
+              />
+              <button type="submit">Tìm</button>
+              <button
+                type="button"
+                disabled={!searchText && !search}
+                onClick={() => {
+                  setSearchText("");
+                  searchBy("");
+                  searchInput.current?.focus();
+                }}
+              >
+                Xóa tìm kiếm
+              </button>
+            </div>
+            <select
+              aria-label="Lọc trạng thái task"
+              value={filter}
+              onChange={(e) => filterBy(e.target.value)}
+            >
+              <option value="all">Tất cả trạng thái</option>
+              {[
+                ...groups,
+                "staged",
+                "question",
+                "failed",
+                "cancelled",
+                "blocked",
+              ].map((s) => (
                 <option key={s} value={s}>
                   {labels[s] ?? s}
                 </option>
-              ),
-            )}
-          </select>
+              ))}
+            </select>
+          </form>
         }
       >
-        {!tasks.length ? (
+        {!loaded ? (
+          readError ? (
+            <p>Dữ liệu tạm thời không khả dụng.</p>
+          ) : (
+            <p role="status">Đang tải danh sách công việc…</p>
+          )
+        ) : !tasks.length && search ? (
+          <div role="status">
+            <Empty title="Không tìm thấy công việc phù hợp">
+              Thử từ khóa khác, đổi trạng thái hoặc xóa tìm kiếm.
+            </Empty>
+          </div>
+        ) : !tasks.length ? (
           <Empty title="Chưa có công việc trong mục này">
             Tạo task với tiêu chí nghiệm thu để bắt đầu dây chuyền.
           </Empty>
@@ -217,6 +288,12 @@ export function TasksView({
                       </td>
                       <td>
                         <Badge status={task.status} />
+                        {attempt?.flow?.kind === "qa" && (
+                          <small>Tester độc lập</small>
+                        )}
+                        {attempt?.flow?.kind === "qa_fix" && (
+                          <small>Tự sửa {attempt.flow.round}/2</small>
+                        )}
                         {attempt?.repair && (
                           <small>
                             {repairLabel(
@@ -232,7 +309,7 @@ export function TasksView({
                           {task.plan_id && !attempt && (
                             <small>
                               {task.blocked_by?.length
-                                ? "Chờ nghiệm thu bước trước"
+                                ? "Chờ bước trước"
                                 : "Chờ tự giao"}
                             </small>
                           )}
@@ -275,6 +352,21 @@ export function TasksView({
                               >
                                 Kiểm tra baseline
                               </button>
+                              {!run && !project.require_pr && (
+                                <label className="form-check">
+                                  <input
+                                    type="checkbox"
+                                    checked={verification[task.id] ?? true}
+                                    onChange={(e) =>
+                                      chooseVerification({
+                                        ...verification,
+                                        [task.id]: e.target.checked,
+                                      })
+                                    }
+                                  />
+                                  <span>Thêm Tester · Dùng token</span>
+                                </label>
+                              )}
                               <button
                                 className="dispatch"
                                 disabled={
@@ -296,6 +388,10 @@ export function TasksView({
                                       {
                                         version: task.version,
                                         runtime: run?.runtime ?? "codex",
+                                        independent_qa:
+                                          !run &&
+                                          !project.require_pr &&
+                                          (verification[task.id] ?? true),
                                         agent_revision:
                                           task.assignment?.agent_profile
                                             ?.revision,
@@ -387,6 +483,7 @@ export function AttemptDetail({
   const [confirmed, setConfirmed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [retryKey] = useState(() => crypto.randomUUID());
+  const [fresh, setFresh] = useState(false);
   const [patch, setPatch] = useState<Awaited<
     ReturnType<typeof readPatch>
   > | null>(null);
@@ -419,6 +516,8 @@ export function AttemptDetail({
               "cancelled",
               "rejected",
               "planned",
+              "tested",
+              "staged",
               "question",
             ].includes(next.status)
           )
@@ -488,20 +587,22 @@ export function AttemptDetail({
             })
           }
         />
-        {live?.repair_waiting && project.role !== "viewer" && (
-          <RepairQuestion
-            project={project.id}
-            id={item.id}
-            observed={observed}
-            onResolved={() =>
-              action(async () => {
-                setLive(
-                  await api(`/projects/${project.id}/attempts/${item.id}`),
-                );
-              })
-            }
-          />
-        )}
+        {(live?.repair_waiting || live?.question_waiting) &&
+          project.role !== "viewer" && (
+            <RepairQuestion
+              clarify={live.question_waiting}
+              project={project.id}
+              id={item.id}
+              observed={observed}
+              onResolved={() =>
+                action(async () => {
+                  setLive(
+                    await api(`/projects/${project.id}/attempts/${item.id}`),
+                  );
+                })
+              }
+            />
+          )}
         {live?.plan_id && (
           <div className="plan-actions">
             {live.status === "question" && !live.repair_waiting && (
@@ -535,6 +636,19 @@ export function AttemptDetail({
         )}
         {project.role !== "viewer" && live && (
           <div className="row-actions">
+            {live.command.retry_version != null &&
+              (live.can_revise || live.retry_stage) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={fresh}
+                    onChange={(e) => setFresh(e.target.checked)}
+                  />
+                  {live.retry_stage
+                    ? "Làm lại từ nhánh gốc, bỏ kết quả đã lưu"
+                    : "Làm lại từ nhánh gốc, bỏ bản đã từ chối"}
+                </label>
+              )}
             {live.command.retry_version != null && (
               <button
                 className="primary"
@@ -550,6 +664,9 @@ export function AttemptDetail({
                       {
                         version: live.command.retry_version,
                         idempotency_key: retryKey,
+                        ...(live.can_revise || live.retry_stage
+                          ? { fresh }
+                          : {}),
                         ...(live.runtime === "checks" && live.source_sha
                           ? { use_agent: true }
                           : {}),
@@ -559,9 +676,15 @@ export function AttemptDetail({
                   })
                 }
               >
-                {live.runtime === "checks" && live.source_sha
-                  ? "Giao lại cho agent · Dùng token"
-                  : "Thử lại trong lượt mới"}
+                {live.retry_stage && !fresh
+                  ? (live.retry_stage === "qa"
+                      ? "Chạy lại Tester"
+                      : "Giao sửa theo Tester") + " · Dùng token"
+                  : live.runtime === "checks" && live.source_sha
+                    ? "Giao lại cho agent · Dùng token"
+                    : live.can_revise && !fresh
+                      ? "Sửa tiếp từ " + short(live.head_sha) + " · Dùng token"
+                      : "Thử lại trong lượt mới"}
               </button>
             )}
             {["queued", "running"].includes(item.status) && (
@@ -690,6 +813,18 @@ export function AttemptDetail({
               });
             }}
           >
+            {live?.integrated_review && (
+              <p className="muted">
+                Đây là bản ghép toàn bộ kế hoạch. Duyệt sẽ cập nhật nhánh đích
+                trong mirror và nghiệm thu tất cả các bước.
+              </p>
+            )}
+            {live?.delivery && live.can_revise && (
+              <small>
+                Khi giao sửa, Factory sẽ đóng PR bị từ chối trước khi mở lượt
+                mới trên commit này.
+              </small>
+            )}
             <label>
               Lý do nghiệm thu
               <textarea
@@ -697,13 +832,20 @@ export function AttemptDetail({
                 minLength={5}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
+                maxLength={2000}
                 placeholder="Tôi đã kiểm tra diff và bằng chứng acceptance…"
               />
             </label>
-            <p className="muted">
-              Chấp nhận sẽ cập nhật base branch của mirror riêng. Không push về
-              repository nguồn.
-            </p>
+            <small>
+              Nhập ít nhất 5 ký tự. Khi yêu cầu sửa, nội dung này được gửi cho
+              agent.
+            </small>
+            {!live?.integrated_review && (
+              <p className="muted">
+                Chấp nhận sẽ cập nhật base branch của mirror riêng. Không push
+                về repository nguồn.
+              </p>
+            )}
             {!!live?.delivery?.protected_paths.length && (
               <label className="form-check">
                 <input
@@ -722,6 +864,7 @@ export function AttemptDetail({
                 busy ||
                 !live ||
                 submitted ||
+                reason.trim().length < 5 ||
                 !!detailError ||
                 (!!live.delivery &&
                   (!live.delivery.can_approve ||
@@ -730,8 +873,27 @@ export function AttemptDetail({
             >
               {live?.delivery
                 ? "Duyệt và xếp hàng"
-                : "Nghiệm thu revision " + short(item.head_sha)}
+                : live?.integrated_review
+                  ? "Nghiệm thu toàn bộ kế hoạch · " + short(item.head_sha)
+                  : "Nghiệm thu revision " + short(item.head_sha)}
             </button>
+            {live?.can_revise && (
+              <button
+                type="button"
+                disabled={busy || !!detailError || reason.trim().length < 5}
+                onClick={() =>
+                  action(async () => {
+                    const next = await api<Attempt>(
+                      `/projects/${project.id}/attempts/${item.id}/reject`,
+                      { head_sha: item.head_sha, reason, revision: true },
+                    );
+                    inspect(next);
+                  })
+                }
+              >
+                Yêu cầu sửa và giao lại · Dùng token
+              </button>
+            )}
             <button
               type="button"
               disabled={
@@ -747,7 +909,7 @@ export function AttemptDetail({
                 })
               }
             >
-              Yêu cầu sửa · tạo lượt thử mới sau review
+              Từ chối và dừng
             </button>
           </form>
         )}

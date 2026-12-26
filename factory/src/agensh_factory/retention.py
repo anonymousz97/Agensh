@@ -15,9 +15,11 @@ from .maintenance import writable
 from .models import Artifact, Attempt, Delivery, Run, SessionTrace, Task, identifier
 from .repairs import FINISHED_VERSION_DELTA
 
-LOG = re.compile(r"agent(?:-acp)?\.log|activity\.json|(?:base-)?check-[0-9]+\.log")
+LOG = re.compile(
+    r"agent(?:-acp)?\.log|activity\.json|(?:base-)?check-[0-9]+\.log|(?:baseline-)?setup-[0-9]+\.log"
+)
 ACP = {"activity", "assignment.json", "events.jsonl", "transcript.jsonl", "adapter.log"}
-FINAL = ("accepted", "failed", "cancelled", "rejected", "question", "planned")
+FINAL = ("accepted", "failed", "cancelled", "rejected", "question", "planned", "tested")
 
 
 def eligible(project, cutoff):
@@ -38,8 +40,6 @@ def eligible(project, cutoff):
             ~busy,
             ~and_(
                 Attempt.status == "question",
-                Attempt.repair.is_not(None),
-                Attempt.head_sha.is_not(None),
                 select(Task.id)
                 .where(
                     Task.id == Attempt.task_id,
@@ -58,7 +58,7 @@ def eligible(project, cutoff):
                 and_(
                     Delivery.project_id == project,
                     Delivery.run_id == Attempt.run_id,
-                    Delivery.state.in_(("blocked", "rejected", "merged")),
+                    Delivery.state.in_(("blocked", "rejected", "merged", "tested", "included")),
                     Delivery.locked_project.is_(None),
                     Delivery.lease_id.is_(None),
                 ),

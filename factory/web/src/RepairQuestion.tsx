@@ -15,7 +15,7 @@ export function repairLabel(repair: Repair, status?: string, waiting = false) {
 type Details = {
   title: string;
   question: string;
-  head_sha: string;
+  head_sha: string | null;
   blocked: string | null;
   failures: { position: number; exit_code: number; excerpt: string }[];
 };
@@ -25,6 +25,7 @@ export function RepairQuestion({
   id,
   observed = 0,
   focus = false,
+  clarify = false,
   inspect,
   onResolved,
 }: {
@@ -32,14 +33,13 @@ export function RepairQuestion({
   id: string;
   observed?: number;
   focus?: boolean;
+  clarify?: boolean;
   inspect?: (id: string) => void;
   onResolved: (id: string) => void;
 }) {
   const path = `/projects/${project}/attempts/${id}`;
-  const { data, error, reload } = useObserved<Details>(
-    path + "/repair-question",
-    observed,
-  );
+  const endpoint = path + (clarify ? "/question" : "/repair-question");
+  const { data, error, reload } = useObserved<Details>(endpoint, observed);
   const [answer, write] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState("");
@@ -59,7 +59,7 @@ export function RepairQuestion({
     try {
       if (close) await api(path + "/cancel", {});
       else
-        await api(path + "/repair-question", {
+        await api(endpoint, {
           attempt_id: id,
           answer: answer.trim(),
         });
@@ -86,7 +86,7 @@ export function RepairQuestion({
         <button onClick={() => reload()}>Tải lại</button>
       </p>
     );
-  if (!data) return <p role="status">Đang tải câu hỏi kiểm thử…</p>;
+  if (!data) return <p role="status">Đang tải câu hỏi…</p>;
   return (
     <form
       className="form plan-question"
@@ -98,21 +98,25 @@ export function RepairQuestion({
       <h3>{data.title}</h3>
       <p>{data.question}</p>
       <div className="plan-actions">
-        <span>
-          Bản đã kiểm tra ·{" "}
-          <code title={data.head_sha}>{short(data.head_sha)}</code>
-        </span>
+        {data.head_sha && (
+          <span>
+            Bản đã kiểm tra ·{" "}
+            <code title={data.head_sha}>{short(data.head_sha)}</code>
+          </span>
+        )}
         {inspect && (
           <button
             type="button"
             className="text-button"
             onClick={() => inspect(id)}
           >
-            Xem lượt kiểm thử
+            {clarify ? "Xem lượt agent" : "Xem lượt kiểm thử"}
           </button>
         )}
       </div>
-      <small>Trích đoạn đã lọc từ dữ liệu kiểm thử không tin cậy.</small>
+      {!clarify && (
+        <small>Trích đoạn đã lọc từ dữ liệu kiểm thử không tin cậy.</small>
+      )}
       {data.failures.map((check) => (
         <details key={check.position} className="plan-conversation">
           <summary>
@@ -125,7 +129,8 @@ export function RepairQuestion({
       ))}
       {data.blocked ? (
         <p className="banner warning" role="status">
-          Chưa thể tiếp tục lượt sửa. {data.blocked}{" "}
+          {clarify ? "Chưa thể tiếp tục." : "Chưa thể tiếp tục lượt sửa."}{" "}
+          {data.blocked}{" "}
           <button type="button" onClick={() => reload()}>
             Kiểm tra lại điều kiện
           </button>
@@ -144,7 +149,9 @@ export function RepairQuestion({
             />
           </label>
           <small>
-            Lượt tiếp theo dùng bản đã ghim và tính token như một lượt agent.
+            {clarify
+              ? "Factory sẽ mở lượt mới kèm câu trả lời. Các thay đổi dở dang chưa lưu sẽ không được chuyển tiếp. Lượt mới sử dụng token."
+              : "Lượt tiếp theo dùng bản đã ghim và tính token như một lượt agent."}
           </small>
         </>
       )}

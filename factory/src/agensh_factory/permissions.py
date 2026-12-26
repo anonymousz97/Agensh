@@ -16,6 +16,7 @@ PROJECT_READ = {
     "list_plans",
     "plan_detail",
     "project_detail",
+    "workspace_advice",
     "project_agents",
     "preview_agent",
     "tasks",
@@ -51,6 +52,7 @@ PROJECT_OPERATE = {
     "create_plan",
     "answer_question",
     "answer_repair_question",
+    "answer_task_question",
     "approve_plan",
     "discard_plan",
     "resume_plan",
@@ -84,7 +86,7 @@ def authorize(db, request, settings, username):
                 role = "owner"
             elif grant.role in ("operator", "viewer") and (
                 (read and action in PROJECT_READ)
-                or (read and grant.role == "operator" and action == "repair_question")
+                or (read and grant.role == "operator" and action in ("repair_question", "task_question"))
                 or (not read and grant.role == "operator" and action in PROJECT_OPERATE)
             ):
                 role = grant.role
@@ -100,6 +102,7 @@ def project_view(row, role):
     if role != "owner":
         result.pop("repository")
         result.pop("checks")
+        result.pop("setup")
     return result
 
 

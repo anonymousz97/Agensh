@@ -8,13 +8,48 @@ import { date, short } from "./components";
 import type { Attempt, Project } from "./types";
 import { unavailable, type Artifact, type Manifest } from "./evidence";
 
+function TesterReport({ text }: { text: string }) {
+  // The server decision and trusted checks remain separate from this public statement.
+  const raw = text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
+  try {
+    const value = JSON.parse(raw);
+    if (
+      (value?.verdict === "pass" || value?.verdict === "fail") &&
+      typeof value.summary === "string" &&
+      Array.isArray(value.evidence) &&
+      value.evidence.length > 0 &&
+      value.evidence.every((entry: unknown) => typeof entry === "string")
+    ) {
+      return (
+        <section className="tester-report" aria-label="Nhận xét của Tester">
+          <strong>{value.summary}</strong>
+          <ul>
+            {value.evidence.map((entry: string, i: number) => (
+              <li key={i}>{entry}</li>
+            ))}
+          </ul>
+          <details>
+            <summary>Bản gốc của báo cáo</summary>
+            <pre tabIndex={0}>{text}</pre>
+          </details>
+        </section>
+      );
+    }
+  } catch {
+    // Legacy and incomplete reports are still readable as filtered plain text.
+  }
+  return <pre tabIndex={0}>{text}</pre>;
+}
+
 function Excerpt({
   base,
   item,
   canRead,
   deny,
   label,
+  tester,
 }: {
+  tester?: boolean;
   base: string;
   item: Artifact;
   canRead: boolean;
@@ -70,7 +105,12 @@ function Excerpt({
           {error}
         </p>
       )}
-      {log !== null && <pre tabIndex={0}>{log || "(không có output)"}</pre>}
+      {log !== null &&
+        (tester ? (
+          <TesterReport text={log} />
+        ) : (
+          <pre tabIndex={0}>{log || "(không có output)"}</pre>
+        ))}
     </>
   );
 }
@@ -118,19 +158,30 @@ export function useEvidence(
 
 export type Evidence = ReturnType<typeof useEvidence>;
 
-export function AgentReport({ manifest, allowed, path, deny }: Evidence) {
+export function AgentReport({
+  manifest,
+  allowed,
+  path,
+  deny,
+  tester,
+}: Evidence & { tester: boolean }) {
   const report = manifest?.agent;
   if (!allowed || report?.state !== "available") return null;
   return (
     <div className="agent-report">
-      <small>Agent tự báo cáo · Chưa xác minh</small>
+      <small>
+        {tester
+          ? "Nhận xét của Tester · Đối chiếu với kết quả CI"
+          : "Agent tự báo cáo · Chưa xác minh"}
+      </small>
       <Excerpt
         key={report.id + ":" + report.digest}
         item={report}
         canRead={allowed}
         deny={deny}
         base={path}
-        label="báo cáo agent"
+        tester={tester}
+        label={tester ? "báo cáo Tester" : "báo cáo agent"}
       />
     </div>
   );
@@ -281,7 +332,10 @@ export function EvidencePanel({
               canRead={allowed}
               deny={deny}
               base={path}
-              label="báo cáo agent"
+              tester={item.flow?.kind === "qa"}
+              label={
+                item.flow?.kind === "qa" ? "báo cáo Tester" : "báo cáo agent"
+              }
             />
           </div>
         )}

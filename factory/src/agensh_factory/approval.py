@@ -6,7 +6,7 @@ from sqlalchemy import select, update
 
 from .delivery import gates, matches
 from .domain import Rejected, audit
-from .models import Attempt, Delivery, Membership, Run, Task, identifier, present
+from .models import Attempt, Delivery, Membership, Project, Run, Task, identifier, present
 
 
 def owner(db, settings, project_id, user):
@@ -14,6 +14,42 @@ def owner(db, settings, project_id, user):
         return True
     membership = db.get(Membership, (project_id, user), populate_existing=True)
     return bool(membership and membership.username == user and membership.role == "owner")
+
+
+def independent(db, row, user):
+    if not row.requested_by or row.requested_by == user:
+        return False
+    if not row.independent_qa:
+        return True
+    # A responder can differ from the person who commissioned the change.
+    # Neither may self-approve this step or an earlier step included in its PR.
+    from .staging import integrated
+
+    task, run = db.get(Task, row.task_id), db.get(Run, row.run_id)
+    if not task or not run or not (row.flow or {}).get("source_id"):
+        return False
+    targets = [row]
+    if integrated(run, task):
+        targets.extend(
+            db.scalars(
+                select(Attempt)
+                .join(Task, Task.staged_attempt_id == Attempt.id)
+                .where(
+                    Task.project_id == row.project_id, Task.plan_id == task.plan_id, Task.status == "staged"
+                )
+            )
+        )
+    for candidate in targets:
+        source_id = (candidate.flow or {}).get("source_id")
+        author = db.get(Attempt, source_id) if source_id else None
+        if (
+            not author
+            or not author.requested_by
+            or not candidate.requested_by
+            or user in (candidate.requested_by, author.requested_by)
+        ):
+            return False
+    return True
 
 
 def view(db, row, user):
@@ -35,8 +71,8 @@ def view(db, row, user):
         base_checks=checks,
         error=data.error if privileged else ("Integration blocked" if data.error else None),
         can_approve=privileged
-        and row.requested_by != user
         and row.status == data.state == "review"
+        and independent(db, row, user)
         and db.get(Run, row.run_id).state in ("running", "paused"),
         decision=data.decision if privileged else None,
         receipt=data.receipt,
@@ -59,12 +95,15 @@ def validate(db, settings, row, data, run, task, actor, confirmed):
         or run.desired_state == "stopped"
     ):
         raise Rejected("Assignment, task, revision or run changed before integration")
-    if not row.requested_by or actor == row.requested_by or not owner(db, settings, row.project_id, actor):
+    if not independent(db, row, actor) or not owner(db, settings, row.project_id, actor):
         raise Rejected("Independent project owner authority required")
     if data.protected_paths and not confirmed:
         raise Rejected("Acknowledge protected path changes before approving")
     if any(v != "success" for v in gates(settings, data, run, row.checks).values()):
         raise Rejected("All declared checks must pass on the current base and head")
+    from .staging import review
+
+    review(db, settings, db.get(Project, row.project_id), run, task, row)
 
 
 def request(db, settings, row, payload, actor):

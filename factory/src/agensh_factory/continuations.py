@@ -1,0 +1,242 @@
+"""Create and validate assignments that start from a previous delivery."""
+
+from sqlalchemy import select
+
+from . import repairs
+from .agents import requested_runtime
+from .domain import Rejected, audit, enqueue, get_project, get_task
+from .evidence import excerpt
+from .models import Artifact, Attempt, Run
+
+
+def green(row, commands):
+    return bool(
+        row.head_sha
+        and row.checks
+        and [c.get("command") for c in row.checks] == commands
+        and all(
+            type(c.get("exit_code")) is int and c["exit_code"] == 0 and c.get("head_sha") == row.head_sha
+            for c in row.checks
+        )
+    )
+
+
+def delivery_checks(db, settings, row, run):
+    """Check both CI receipts on any Gitea pin, even when no PR was opened for that step."""
+    if not run or run.delivery != "gitea":
+        return
+    from .delivery import gates, matches
+    from .models import Delivery
+
+    ticket = db.get(Delivery, row.id)
+    if (
+        not matches(ticket, row, run)
+        or row.status in ("staged", "tested", "rejected")
+        and ticket.state != row.status
+        or not all(result == "success" for result in gates(settings, ticket, run, row.checks).values())
+    ):
+        raise Rejected("Isolated CI evidence does not match the pinned delivery")
+
+
+def can_revise(row):
+    return (
+        row.status in ("review", "rejected")
+        and row.runtime in repairs.AGENTS
+        and (
+            (row.agent_profile or {}).get("permissions") == "workspace-write"
+            or (row.flow or {}).get("kind") == "qa"
+            and row.flow.get("verdict") == "pass"
+        )
+    )
+
+
+def source_for(db, settings, project, task, run, flow):
+    """Never accept a client-supplied ref, cross-task ID or stale check policy."""
+    if flow["kind"] == "stage":
+        from .staging import earlier
+
+        staged = earlier(db, task, run)
+        if not staged or any(flow.get(k) != v for k, v in repairs.pin(staged).items()):
+            raise Rejected("Only the preceding staged step can be used")
+        repairs.verify_pin(settings, project, flow)
+        delivery_checks(db, settings, staged, run)
+        return staged
+    source = db.get(Attempt, flow["source_id"])
+    if (
+        not source
+        or source.project_id != project.id
+        or source.task_id != task.id
+        or source.run_id != (run.id if run else None)
+        or source.branch != "factory/" + source.id
+        or any(flow.get(k) != v for k, v in repairs.pin(source).items())
+        or not green(source, run.checks if run else project.checks)
+    ):
+        raise Rejected("The previous delivery or check policy changed. Request a fresh assignment")
+    delivery_checks(db, settings, source, run)
+    if flow["kind"] == "revision":
+        decision = source.review or {}
+        if (
+            source.status != "rejected"
+            or not can_revise(source)
+            or decision.get("head_sha") != source.head_sha
+            or not decision.get("reason")
+            or flow.get("feedback") != excerpt(decision["reason"], 2000)
+        ):
+            raise Rejected("Only a reviewed agent change can be revised")
+    elif flow["kind"] in ("qa", "qa_fix"):
+        if source.status != "tested" or not source.independent_qa or (source.flow or {}).get("kind") == "qa":
+            raise Rejected("Verification requires an independently tested change")
+        if flow["kind"] == "qa_fix":
+            tester = db.get(Attempt, flow["tester_id"])
+            if (
+                not tester
+                or tester.status not in ("failed", "question")
+                or tester.project_id != project.id
+                or tester.task_id != task.id
+                or tester.run_id != source.run_id
+                or not tester.flow
+                or tester.flow.get("kind") != "qa"
+                or tester.flow.get("verdict") != "fail"
+                or tester.flow.get("source_id") != source.id
+                or tester.flow.get("feedback") != flow.get("feedback")
+            ):
+                raise Rejected("The independent test report does not match this delivery")
+    else:
+        raise Rejected("Unknown continuation")
+    repairs.verify_pin(settings, project, flow)
+    return source
+
+
+def implementation(db, row):
+    """Recover the developer from a checks-only merge of already reviewed branches."""
+    seen = set()
+    while row.runtime == "checks":
+        key = row.idempotency_key
+        if row.id in seen or not key.startswith("plan-recheck:") or not row.source_sha:
+            raise Rejected("Missing plan recheck provenance")
+        seen.add(row.id)
+        prior = db.get(Attempt, key.removeprefix("plan-recheck:"))
+        if (
+            not prior
+            or prior.task_id != row.task_id
+            or prior.project_id != row.project_id
+            or prior.run_id != row.run_id
+            or prior.status != "rejected"
+            or prior.head_sha != row.source_sha
+        ):
+            raise Rejected("The plan recheck no longer matches its source")
+        if (prior.flow or {}).get("kind") == "qa":
+            original = db.get(Attempt, prior.flow["source_id"])
+            if (
+                not original
+                or original.status != "tested"
+                or original.task_id != row.task_id
+                or original.run_id != row.run_id
+                or original.project_id != row.project_id
+                or original.head_sha != row.source_sha
+                or prior.flow.get("verdict") != "pass"
+            ):
+                raise Rejected("Missing verified author of the original change")
+            row = original
+        else:
+            row = prior
+    if row.runtime not in repairs.AGENTS or not row.agent_profile:
+        raise Rejected("No developer assignment for this revision")
+    return row
+
+
+def requirements(db, row):
+    """Keep the latest owner request across tester and check-fix handoffs in the same task."""
+    current = row
+    context = []
+    # A revision starts a new review cycle. Stop there, at a step boundary,
+    # or if the durable link no longer matches the assigned revision.
+    for _ in range(10):
+        link = current.repair or current.flow or {}
+        if link.get("kind") == "revision":
+            if current != row:
+                context.append(link["feedback"])
+            break
+        if link.get("kind") == "stage" or not link.get("source_id"):
+            break
+        source = db.get(Attempt, link["source_id"])
+        if (
+            not source
+            or source.project_id != row.project_id
+            or source.task_id != row.task_id
+            or source.run_id != row.run_id
+            or any(link.get(k) != v for k, v in repairs.pin(source).items())
+        ):
+            raise Rejected("The review history no longer matches the assigned revision")
+        if (
+            current == row
+            and link.get("kind") == "qa"
+            and (source.agent_profile or {}).get("permissions") == "read-only"
+        ):
+            # The report is the deliverable for a read-only analysis.
+            report = db.scalar(
+                select(Artifact.text).where(
+                    Artifact.attempt_id == source.id, Artifact.kind == "agent", Artifact.position == 0
+                )
+            )
+            if report:
+                context.append("Submitted report to evaluate:\n" + excerpt(report))
+        current = source
+    return "\n".join(context)
+
+
+def revision(db, settings, row, user, version, key):
+    project = get_project(db, row.project_id)
+    task = get_task(db, row.project_id, row.task_id)
+    run = db.get(Run, row.run_id) if row.run_id else None
+    # The rejection advances the finished task once. Any later edit may have
+    # changed the required work, assigned model, permissions or dependencies.
+    if row.request_version is None or version != row.request_version + repairs.FINISHED_VERSION_DELTA + 1:
+        raise Rejected("Công việc đã thay đổi sau khi từ chối. Chọn Làm lại từ nhánh gốc để dùng yêu cầu mới")
+    if not repairs.run_open(run) or not repairs.can_assign(db, settings, project.id, user):
+        raise Rejected("Cannot request changes without an active assignment and project access")
+    flow = dict(
+        kind="revision", **repairs.pin(row), feedback=excerpt((row.review or {}).get("reason", ""), 2000)
+    )
+    source_for(db, settings, project, task, run, flow)
+    author = (
+        source_for(db, settings, project, task, run, row.flow)
+        if (row.flow or {}).get("kind") == "qa"
+        else row
+    )
+    author = implementation(db, author)
+    if blocked := repairs.model_block(db, author, run):
+        raise Rejected(blocked)
+    child = enqueue(
+        db,
+        project.id,
+        task.id,
+        version,
+        requested_runtime(author),
+        key,
+        user,
+        row.run_id,
+        pinned_agent=(author.agent_role, author.agent_profile),
+        flow=flow,
+        independent_qa=row.independent_qa,
+    )
+    audit(db, project.id, "review.reassigned", user, repairs.pin(row), child.id)
+    return child
+
+
+def replay(db, row, user, payload):
+    if (
+        row.status == "rejected"
+        and row.review
+        and row.review["actor"] == user
+        and row.review["reason"] == payload.reason
+        and row.head_sha == payload.head_sha
+    ):
+        return db.scalar(
+            select(Attempt).where(
+                Attempt.project_id == row.project_id,
+                Attempt.task_id == row.task_id,
+                Attempt.idempotency_key == "revise:" + row.id,
+                Attempt.requested_by == user,
+            )
+        )

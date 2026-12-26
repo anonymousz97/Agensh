@@ -47,6 +47,7 @@ from .schemas import (
     Login,
     ProjectChecks,
     ProjectInput,
+    Rejection,
     Review,
     TaskEdit,
     TaskInput,
@@ -123,6 +124,7 @@ def create_app(settings: Settings | None = None):
         return user
 
     USER = Depends(authenticated)
+    from . import continuations, staging, verification
     from .agent_api import register_agents
     from .budget_api import register_budget_routes
     from .capacity import register_capacity
@@ -140,7 +142,7 @@ def create_app(settings: Settings | None = None):
     register_agents(app, DB, USER, settings)
     register_budget_routes(app, DB, USER, settings)
     register_capacity(app, DB, USER, settings)
-    register_sessions(app, DB, USER)
+    register_sessions(app, DB, USER, settings)
     register_history_routes(app, DB, USER, settings)
     register_git(app, DB, USER, settings)
     register_evidence(app, DB, USER)
@@ -255,6 +257,17 @@ def create_app(settings: Settings | None = None):
             )
         ]
 
+    @app.get("/api/projects/{project_id}/workspace")
+    def workspace_advice(project_id: str, db=DB, user=USER):
+        from . import preparation
+
+        project = get_project(db, project_id)
+        info = preparation.timings(db, project_id)
+        info["setup_count"] = len(project.setup or [])
+        if db.info["role"] == "owner":
+            info["suggestions"] = preparation.suggestions(settings, project)
+        return info
+
     @app.put("/api/projects/{project_id}/checks")
     def project_checks(project_id: str, payload: ProjectChecks, db=DB, user=USER):
         project = db.execute(
@@ -272,6 +285,9 @@ def create_app(settings: Settings | None = None):
         ):
             raise Rejected("Finish or resolve active attempts before changing acceptance policy")
         project.checks = payload.checks
+        if "setup" in payload.model_fields_set:
+            project.setup = payload.setup or None
+            audit(db, project_id, "project.setup_updated", user, {"count": len(project.setup or [])})
         audit(db, project_id, "project.checks_updated", user, {"count": len(payload.checks)})
         return project_view(project, db.info["role"])
 
@@ -311,6 +327,7 @@ def create_app(settings: Settings | None = None):
                 user,
                 payload.run_id,
                 payload.agent_revision,
+                independent_qa=payload.independent_qa,
             )
         except ClaimCollision as error:
             return claims.reject(db, error.attempt, payload, user)
@@ -368,6 +385,7 @@ def create_app(settings: Settings | None = None):
                 Run.name,
                 Task.plan_id,
                 Task.version,
+                Run.workflow,
             )
             .outerjoin_from(
                 Attempt, Task, (Task.id == Attempt.task_id) & (Task.project_id == Attempt.project_id)
@@ -377,12 +395,21 @@ def create_app(settings: Settings | None = None):
         ).one_or_none()
         if result is None or result[0].project_id != project_id:
             raise Rejected("Attempt not found in project")
-        row, task_title, task_status, accepted_id, run_name, plan_id, version = result
+        row, task_title, task_status, accepted_id, run_name, plan_id, version, workflow = result
         return {
             **present(db, row),
             "task_title": task_title,
             "plan_id": plan_id,
             "run_name": run_name,
+            "can_revise": continuations.can_revise(row),
+            "retry_stage": verification.retry_stage(row, version),
+            "integrated_review": bool(plan_id and workflow == "integrated" and row.status == "review"),
+            "question_waiting": bool(
+                not plan_id
+                and not (row.head_sha and row.repair)
+                and row.status == task_status == "question"
+                and version == (row.request_version or 0) + FINISHED_VERSION_DELTA
+            ),
             "repair_waiting": bool(
                 row.repair
                 and row.head_sha
@@ -408,6 +435,11 @@ def create_app(settings: Settings | None = None):
             raise Rejected("Attempt not found in project")
         if row.cancel_requested or row.status == "cancelled":
             return {"status": "cancelled" if row.status == "cancelled" else "requested"}
+        if row.status == "question" and not (row.head_sha and row.repair):
+            from . import questions
+
+            questions.close(db, row, get_task(db, project_id, row.task_id), user)
+            return {"status": "cancelled"}
         if row.status == "question" and row.head_sha and row.repair:
             task = get_task(db, project_id, row.task_id)
             repairs.retire(db, task, row, user, "operator")
@@ -439,21 +471,14 @@ def create_app(settings: Settings | None = None):
         if row.runtime == "sync":
             if source_head(settings, project) != row.source_sha:
                 raise Rejected("Source branch changed. Reject this revision and request a fresh sync")
-        commands = db.get(Run, row.run_id).checks if row.run_id else project.checks
-        if (
-            not row.checks
-            or [c.get("command") for c in row.checks] != commands
-            or any(
-                type(check.get("exit_code")) is not int
-                or check["exit_code"] != 0
-                or check.get("head_sha") != row.head_sha
-                for check in row.checks
-            )
-        ):
+        run = db.get(Run, row.run_id) if row.run_id else None
+        commands = run.checks if run else project.checks
+        if not continuations.green(row, commands):
             raise Rejected("All acceptance checks must pass on the reviewed revision")
         task = get_task(db, project_id, row.task_id)
         if task.status != "review":
             raise Rejected("Task is not awaiting review")
+        integration = staging.review(db, settings, project, run, task, row)
         changed = db.execute(
             update(Attempt)
             .where(Attempt.id == attempt_id, Attempt.status == "review")
@@ -473,6 +498,7 @@ def create_app(settings: Settings | None = None):
         task.accepted_attempt_id = row.id
         task.version += 1
         task.updated_at = time.time()
+        staging.accept(db, integration, row)
         audit(db, project_id, "delivery.accepted", user, row.review, attempt_id)
         return present(db, row)
 
@@ -482,10 +508,12 @@ def create_app(settings: Settings | None = None):
         return approval.withdraw(db, attempt_for(db, project_id, attempt_id), payload, user)
 
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/reject")
-    def reject(project_id: str, attempt_id: str, payload: Review, db=DB, user=USER):
+    def reject(project_id: str, attempt_id: str, payload: Rejection, db=DB, user=USER):
         get_project(db, project_id)
         db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
         row = attempt_for(db, project_id, attempt_id)
+        if payload.revision and (previous := continuations.replay(db, row, user, payload)):
+            return present(db, previous)
         if row.status != "review" or row.head_sha != payload.head_sha:
             raise Rejected("Attempt is not reviewable at this revision")
         changed = db.execute(
@@ -509,6 +537,10 @@ def create_app(settings: Settings | None = None):
         task = get_task(db, project_id, row.task_id)
         task.status, task.version, task.updated_at = "failed", task.version + 1, time.time()
         audit(db, project_id, "delivery.rejected", user, row.review, attempt_id)
+        if payload.revision:
+            db.flush()
+            child = continuations.revision(db, settings, row, user, task.version, "revise:" + row.id)
+            return present(db, child)
         return present(db, row)
 
     @app.get("/api/projects/{project_id}/events")

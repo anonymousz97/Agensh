@@ -22,7 +22,8 @@ Planner đọc repo, đặt câu hỏi nếu cần và đề xuất những ph�
   Khi dùng cấu hình theo vai trò, để trống model của run nếu Planner và
   Developer cần dùng hai model khác nhau. Với Antigravity, quản trị viên
   chọn profile mgy và model cho run. Xem [Agents & Models](factory-agents.md).
-- Để hai việc chạy song song, cấu hình ít nhất hai worker cho run và kiểm
+- Để hai việc chạy song song, chọn một quy trình duyệt từng việc,
+  cấu hình ít nhất hai worker cho run và kiểm
   tra slot trống trong **Sessions**. Chính sách của instance, project và
   agent vẫn áp dụng. Chọn thời hạn đủ cho các lần trao đổi và review.
 - Bấm **Phân tích repo**. Với run nháp, bấm **Xếp hàng phân tích** rồi
@@ -60,16 +61,36 @@ nhật nếu bạn tắt tùy chọn hoặc trình duyệt chặn quyền.
 hoặc bỏ bước. Kiểm tra lại phụ thuộc sau khi chỉnh sửa. Mỗi bước chỉ có
 thể phụ thuộc bước đứng trước để tránh vòng lặp. Ví dụ cho giỏ hàng như sau.
 
-| Bước | Việc | Chờ nghiệm thu |
+| Bước | Việc | Phụ thuộc khai báo |
 | --- | --- | --- |
 | 1 | Tính tiền hàng trong `items.py` | Có thể bắt đầu ngay |
 | 2 | Tính phí theo kiện trong `shipping.py` | Có thể bắt đầu ngay |
 | 3 | Tích hợp hai phép tính trong `cart.py` | Bước 1 và 2 |
 
-**Duyệt và tự giao** tạo các task trong một giao dịch. Bước 1 và 2 vào
-hàng đợi, bước 3 ở backlog. Sau khi cả hai kết quả được nghiệm thu, worker
-tự giao bước 3 trên nền đã tích hợp. Không cần bấm giao từng task. Nếu bỏ
-đề xuất, Factory giữ lịch sử phân tích và không tạo task con.
+**Duyệt và tự giao** tạo các task trong một giao dịch. Nếu bỏ đề xuất,
+Factory giữ lịch sử phân tích và không tạo task con. Luồng tiếp theo
+phụ thuộc lựa chọn **Quy trình** khi tạo run.
+
+- **Một lần duyệt cuối** cho bước 1 chạy trước. Sau khi CI và Tester
+  xác nhận, bước 1 ở trạng thái **Đã ghép tạm**. Bước 2 nhận commit của
+  bước 1. Bước 3 tiếp nối bước 2. Bạn duyệt diff tổng hợp của ba bước.
+  Mirror chỉ tiến tới SHA cuối sau quyết định này. Trên Gitea, một chủ dự
+  án độc lập duyệt PR cuối. Nếu nhánh gốc đổi, phân tích lại trên nền mới.
+- **Duyệt từng việc** cho bước 1 và 2 chạy song song khi có slot.
+  Bước 3 tự bắt đầu khi cả hai kết quả đã được nghiệm thu.
+  Để tiết kiệm phiên, chọn **Tester theo rủi ro**. Ngoại lệ chỉ dành
+  cho báo cáo nghiên cứu hoặc review chỉ đọc có cây Git không đổi, hoặc
+  task tài liệu thêm hay sửa tối đa ba tệp thường trong danh sách cho phép
+  gồm README.md, CHANGELOG.md và tài liệu Markdown hoặc reStructuredText
+  trong docs. Thay đổi quyền, xóa tệp, thư mục ẩn, tệp chỉ dẫn agent,
+  ưu tiên cao, độ phức tạp cao hoặc lượt sửa phải qua Tester.
+- **Không thêm Tester** giữ kiểm tra bằng lệnh và duyệt từng việc.
+
+Tester dùng phiên riêng chỉ đọc trên SHA đã kiểm thử. Mở **Xem attempt →
+Mở báo cáo Tester** để đọc nhận xét. Chọn **Lượt gốc** để xem agent viết
+code. Một kết luận đạt cần hoạt động kiểm tra thực tế, CI đầy đủ và
+đúng SHA. Mỗi lượt tính token theo số liệu của provider. Nếu Planner hoặc
+Tester gửi sai định dạng, Factory thử thêm một lần rồi yêu cầu hướng dẫn.
 
 ## 4. Kiểm tra kết quả
 
@@ -77,17 +98,21 @@ tự giao bước 3 trên nền đã tích hợp. Không cần bấm giao từng
   cả Planner, hỏi đáp, task con và lượt thử lại có số liệu. Cache là một
   phần của input. Số liệu thiếu được ghi rõ. Đối chiếu từng attempt ở
   **Token burn**, log và diff trong chi tiết lượt.
-- Owner đối chiếu phạm vi, SHA và lệnh kiểm thử, sau đó chọn **Nghiệm thu
-  revision** hoặc **Yêu cầu sửa**. Duyệt kế hoạch cấp quyền giao việc.
+- Owner đối chiếu phạm vi, SHA và lệnh kiểm thử, sau đó duyệt bản cuối
+  hoặc chọn **Yêu cầu sửa và giao lại**. Ghi rõ điều kiện chưa đạt.
+  Agent nhận đúng commit và nhận xét. Trên Gitea, PR bị từ chối được
+  đóng trước phiên sửa. Duyệt kế hoạch cấp quyền giao việc.
   Quy trình [nghiệm thu code và PR](factory-delivery.md) vẫn áp dụng.
 - Với mirror nội bộ, nếu hai nhánh xuất phát từ cùng base, sau khi duyệt
   nhánh đầu tiên hãy mở lại kế hoạch. Owner chọn **Kiểm tra lại trên nền
   mới** ở nhánh còn lại. Factory giữ lịch sử lượt cũ, thử ghép trên bản sao
-  riêng và chạy checks mà không gọi model. Đọc lại diff và duyệt SHA mới.
+  riêng và chạy checks. Với `verified` hoặc `adaptive`, xác nhận dùng thêm
+  token để Tester kiểm tra bản ghép. Với `manual`, recheck không gọi
+  model. Đọc lại diff và duyệt SHA mới.
   Xung đột được ghi trong **Conflicts**.
 - Khi agent thất bại hoặc bị hủy, kiểm tra log và chủ động chọn thử lại.
   Nếu lần kiểm tra trên nền mới thất bại, **Giao lại cho agent · Dùng token**
-  mở một lượt agent mới. Factory không tự lặp lại lượt thất bại.
+  mở một lượt agent mới.
 - Nếu người duyệt mất quyền, một operator hoặc owner có thể **Tiếp quản
   việc giao task**. Nếu run đã dừng hoặc hết thời hạn, tạo run mới và
   giao lại phần còn thiếu. Factory không tự chuyển kế hoạch sang run
@@ -95,12 +120,14 @@ tự giao bước 3 trên nền đã tích hợp. Không cần bấm giao từng
 
 Xem [giao thức API](factory-contracts.md#kế-hoạch-trong-một-project-run)
 và [kiểm thử tích hợp](factory-implementation.md#giao-việc-lớn).
+
 ## Khi bước triển khai trượt kiểm tra
 
 Factory cấp tối đa hai lượt tự sửa trên commit trượt của cùng bước, với
 hồ sơ agent và ngân sách của run. Xem các lượt qua **Lượt trước** trong
 chi tiết. Mỗi lần chạy lại toàn bộ checks và ghi bằng chứng theo SHA.
-Bước đạt chờ owner nghiệm thu trước khi mở phụ thuộc.
+Nếu Tester tìm thấy lỗi, lượt sửa dùng chung hạn mức hai lượt này.
+Kết quả đạt tiếp tục theo quy trình của run.
 
 Sau hai lượt sửa vẫn trượt, chuông đưa operator hoặc owner tới đúng bước
 và bản code cần xử lý. Xem trích đoạn theo từng kiểm tra rồi chọn

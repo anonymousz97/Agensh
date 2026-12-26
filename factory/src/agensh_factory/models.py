@@ -52,6 +52,7 @@ class Project(Base):
     name: Mapped[str] = mapped_column(String(120))
     repository: Mapped[str] = mapped_column(Text)
     base_branch: Mapped[str] = mapped_column(String(200), default="main")
+    setup: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
     require_pr: Mapped[bool] = mapped_column(Boolean, default=False)
     checks: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
@@ -122,6 +123,7 @@ class Task(Base):
     status: Mapped[str] = mapped_column(String(20), default="backlog", index=True)
     dependencies: Mapped[list] = mapped_column(JSON, default=list)
     # Terminal proof, assigned only while recording a verified acceptance.
+    staged_attempt_id: Mapped[str | None] = mapped_column(String(32))
     accepted_attempt_id: Mapped[str | None] = mapped_column(String(32))
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
@@ -160,6 +162,8 @@ class Run(Base):
     heartbeat_at: Mapped[float | None] = mapped_column(Double)
     reason: Mapped[str | None] = mapped_column(Text)
     preflight: Mapped[dict | None] = mapped_column(JSON)
+    setup: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
+    workflow: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
     delivery: Mapped[str] = mapped_column(String(16), default="local")
     grace_seconds: Mapped[int] = mapped_column(Integer, default=60)
     grace_until: Mapped[float | None] = mapped_column(Double)
@@ -203,6 +207,8 @@ class Attempt(Base):
     requested_by: Mapped[str | None] = mapped_column(String(120))
     agent_role: Mapped[str | None] = mapped_column(String(32))
     agent_profile: Mapped[dict | None] = mapped_column(JSON)
+    independent_qa: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    flow: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     repair: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     request_version: Mapped[int | None] = mapped_column(Integer)
     reservation_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -460,6 +466,8 @@ def present(db, row):
         result.pop("prepare_token")
         result.pop("prepare_until")
     if isinstance(row, Attempt):
+        if row.flow:
+            result["flow"] = {k: v for k, v in row.flow.items() if k != "feedback"}
         result["agent_profile"] = public_profile(row.agent_profile, admin=db.info.get("admin"))
         result.update(workspace=None, telemetry_identity=None)
         # Only the scoped evidence route can disclose check log content.
@@ -483,6 +491,7 @@ def present(db, row):
             if result[field]:
                 result[field] = "Private diagnostics available to project owners"
     if isinstance(row, Run):
+        result.pop("setup", None)
         result.pop("checks", None)
         if row.preflight:
             result["preflight"] = {

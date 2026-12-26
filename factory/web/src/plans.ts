@@ -29,6 +29,7 @@ export type PlanItem = {
   dependencies: string[];
   dialogue: Exchange[];
   repair?: Repair | null;
+  phase?: string | null;
 };
 
 export type PendingQuestion = {
@@ -39,7 +40,7 @@ export type PendingQuestion = {
   title: string;
   step: number | null;
   asked_at: number;
-  kind?: "repair";
+  kind?: "repair" | "clarify";
   task_id?: string;
 };
 
@@ -58,6 +59,7 @@ type PlanBase = {
   id: string;
   run_id: string;
   run_state: string;
+  workflow?: "manual" | "verified" | "integrated" | "adaptive";
   project_id: string;
   goal: string;
   state: "planning" | "review" | "running" | "completed" | "discarded";
@@ -69,6 +71,8 @@ type PlanBase = {
 export type PlanRow = PlanBase & {
   total: number;
   done: number;
+  staged?: number;
+  ready_for_review?: number;
   questions: number;
   failed: number;
   planner_status: string;

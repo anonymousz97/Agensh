@@ -151,12 +151,13 @@ def test_direct_codex_projected_once_and_no_reasoning(client, activity):
     assert data["items"][1]["plan"][0]["status"] == "pending"
 
 
-def test_running_check_tail_is_filtered_scoped_and_expires(client, activity):
+@pytest.mark.parametrize("phase", ["check-0", "setup-0", "baseline-setup-1"])
+def test_running_check_tail_is_filtered_scoped_and_expires(client, activity, phase):
     directory, config, url = activity
     process = directory / "process.json"
-    meta = dict(phase="check-0", generation=config["generation"], started_at=time.time())
+    meta = dict(phase=phase, generation=config["generation"], started_at=time.time())
     process.write_text(json.dumps(meta))
-    (directory / "check-0.log").write_text("public progress\nsecret=NEVER_DISPLAY\npartial NEVER_DISPLAY")
+    (directory / (phase + ".log")).write_text("public progress\nsecret=NEVER_DISPLAY\npartial NEVER_DISPLAY")
     value = client.get(url)
     assert (
         "NEVER_DISPLAY" not in value.text and value.json()["check"]["output"] == "public progress\n[redacted]"

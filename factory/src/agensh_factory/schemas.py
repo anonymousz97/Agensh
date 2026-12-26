@@ -19,10 +19,12 @@ class ProjectInput(BaseModel):
     base_branch: str = Field(default="main", min_length=1, max_length=200)
     checks: list[list[str]] = Field(default_factory=list, max_length=20)
 
-    @field_validator("checks")
+    setup: list[list[str]] | None = Field(default=None, max_length=12)
+
+    @field_validator("checks", "setup")
     @classmethod
     def valid_checks(cls, value):
-        return [safe_check(command) for command in value]
+        return [safe_check(command) for command in value] if value is not None else None
 
     @field_validator("name", "repository", "base_branch")
     @classmethod
@@ -53,6 +55,7 @@ class TaskEdit(TaskInput):
 
 
 class Dispatch(BaseModel):
+    independent_qa: bool = Field(default=False, strict=True)
     version: int = Field(ge=1)
     runtime: Runtime
     agent_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
@@ -73,6 +76,10 @@ class Review(BaseModel):
         return value.strip()
 
 
+class Rejection(Review):
+    revision: bool = Field(default=False, strict=True)
+
+
 class ConflictInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=100)
@@ -90,7 +97,9 @@ class ControlInput(BaseModel):
 class ProjectChecks(BaseModel):
     checks: list[list[str]] = Field(min_length=1, max_length=20)
 
-    @field_validator("checks")
+    setup: list[list[str]] | None = Field(default=None, max_length=12)
+
+    @field_validator("checks", "setup")
     @classmethod
     def valid_checks(cls, value):
-        return [safe_check(command) for command in value]
+        return [safe_check(command) for command in value] if value is not None else None

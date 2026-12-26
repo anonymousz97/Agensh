@@ -149,7 +149,11 @@ def receive(config, directory, digest=None):
                 if isinstance(reply, Exception)
                 else getattr(reply, "error", None) or "ACP turn failed"
             )
-        summary = agent_excerpt(reply.text, config.get("planning")) if reply.text else None
+        summary = (
+            agent_excerpt(reply.text, config.get("planning") or config.get("verifying"))
+            if reply.text
+            else None
+        )
         state = "completed"
     finally:
         native_session = client.session

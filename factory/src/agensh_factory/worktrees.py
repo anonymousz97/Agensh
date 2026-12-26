@@ -54,7 +54,17 @@ def refresh(sessions, settings):
                     Attempt.workspace.is_not(None),
                     Attempt.id > cursor,
                     Attempt.status.in_(
-                        ("review", "accepted", "rejected", "failed", "cancelled", "question", "planned")
+                        (
+                            "review",
+                            "accepted",
+                            "rejected",
+                            "failed",
+                            "cancelled",
+                            "question",
+                            "planned",
+                            "tested",
+                            "staged",
+                        )
                     ),
                 )
                 .order_by(Attempt.id)

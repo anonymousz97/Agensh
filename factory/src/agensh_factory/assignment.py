@@ -33,23 +33,29 @@ def validate(fields):
         raise ValueError("Invalid command identity")
 
 
-def instructions(settings, attempt, task, *, checkout=None, base=None, brief=None):
+def instructions(settings, attempt, task, *, checkout=None, base=None, brief=None, review_context=None):
     fields = identity(attempt)
     validate(fields)
     policy = load_core(settings.agensh_root, "factory_assignment", "tasks/software_factory/assignment.py")
     prompt = policy.render_assignment(fields, task.title, task.description, task.criteria)
     if getattr(attempt, "agent_profile", None):
         prompt += "\n" + policy.render_profile(attempt.agent_role, attempt.agent_profile)
-        if checkout and base and attempt.agent_profile.get("targeted_reads"):
-            from .source_hints import hints
-
-            prompt += policy.render_hints(*hints(checkout, base, task))
-    if getattr(task, "plan_id", None):
-        dialogue = task.plan_dialogue or []
+    if getattr(task, "plan_id", None) or getattr(attempt, "agent_profile", None):
+        dialogue = getattr(task, "plan_dialogue", None) or []
         if (repair := getattr(attempt, "repair", None)) and repair["continued"]:
             # The pinned continuation supplies this decision with its check evidence.
             dialogue = [entry for entry in dialogue if entry["attempt_id"] != repair["source_id"]]
-        prompt += policy.render_plan_turn(task.plan_step, dialogue, brief)
+        prompt += policy.render_plan_turn(getattr(task, "plan_step", None), dialogue, brief)
+        if (getattr(attempt, "idempotency_key", None) or "").startswith("format:"):
+            prompt += policy.FORMAT_RETRY
+    if review_context:
+        prompt += policy.render_review_context(review_context)
+    if flow := getattr(attempt, "flow", None):
+        prompt += policy.render_continuation(flow, provider=attempt.agent_profile.get("provider"))
+    if checkout and base and (getattr(attempt, "agent_profile", None) or {}).get("targeted_reads"):
+        from .source_hints import hints
+
+        prompt += policy.render_hints(*hints(checkout, base, task))
     return prompt
 
 

@@ -69,6 +69,17 @@ Không cần khởi động Mattermost, board-service hoặc toàn bộ cụm be
 
 ## Giao việc lớn
 
+Từ schema `0026`, [quy trình](factory-plans.md) có thể ghép tạm
+các bước trên nhánh riêng và yêu cầu chủ dự án duyệt đúng một bản cuối.
+Các kiểm tra tập trung ở [verification.py](../factory/src/agensh_factory/verification.py)
+và [staging.py](../factory/src/agensh_factory/staging.py).
+[Bài thử thật với Gitea](../factory/tests/test_live_integrated_plan.py)
+dùng Codex, CI Docker và hai tài khoản chủ dự án. Ba tình huống gồm
+nghiệm thu hai bước bằng một PR, từ chối bản gốc lỗi trước khi gọi agent
+và trả lại PR cho Developer rồi duyệt trên bản mới.
+[Bài thử qua trình duyệt](../factory/web/e2e/live.spec.ts) đi từ giao việc
+tới duyệt PR, kiểm tra hai phiên độc lập và đối chiếu mức dùng token.
+
 Ngày 26/12/2026, [Codex qua Agensh ACP](../factory/tests/test_live_plans.py)
 đã đọc một giá trị ngẫu nhiên trong README của repo tạm, hỏi đơn vị tiền
 tệ và lập kế hoạch hai việc theo câu trả lời. Không có commit mới trước

@@ -164,12 +164,12 @@ export const topics: Topic[] = [
       },
       {
         title: "Kiểm tra phụ thuộc của repo",
-        body: "Ví dụ cho dự án Node dùng local worker, có package-lock.json và script test. npm ci cần quyền tải gói hoặc cache phù hợp. Một clone mới không có sẵn node_modules hay môi trường ảo của bạn.",
+        body: 'Mỗi clone mới cần môi trường riêng. Chủ dự án mở **Cấu hình → Lệnh chuẩn bị (JSON argv)**. Với Node có package-lock.json, dùng ví dụ bên dưới để cài phụ thuộc. Trong Acceptance commands nhập riêng [["npm","test"]]. Để [] nếu không cần chuẩn bị.',
         example: {
           label: "JSON cho Node.js local",
-          code: '[["npm","ci"],["npm","test"]]',
+          code: '[["npm","ci","--ignore-scripts","--no-fund","--no-audit"]]',
         },
-        note: "Chỉ chạy mã tin cậy. Lệnh có thể cài gói hoặc chạy script bằng quyền worker, kể cả khi agent được đặt chỉ đọc.",
+        note: "Xem **Gợi ý từ lockfile** sau khi kết nối, kiểm tra từng lệnh rồi mới lưu. Chỉ dùng repo tin cậy. Lệnh chạy bằng quyền worker, chỉ được tạo tệp Git bỏ qua. Nếu chuẩn bị lỗi, Factory dừng trước khi gọi agent. Planner và CI Gitea bỏ qua lệnh chuẩn bị cục bộ.",
       },
       {
         title: "Chọn cách bàn giao",
@@ -279,6 +279,20 @@ export const topics: Topic[] = [
         body: "Trong **Giao việc**, bấm **Tạo run**. Chọn **Theo vai trò** để dùng runtime từ hồ sơ, mặc định là Agensh ACP. Để chạy bằng một tài khoản mgy, chọn **Antigravity** rồi chọn profile và model. Agensh ACP và Codex exec dùng Codex. Chỉ acceptance checks không gọi model. Để thử trên repo mẫu, chọn **Mirror nội bộ**, 1 worker và thời hạn đủ cho cả agent lẫn kiểm thử.",
       },
       {
+        title: "Chọn quy trình và số lần nghiệm thu",
+        body: "Trong **Tạo run → Quy trình**, chọn **Tester độc lập · Một lần duyệt cuối** cho việc lớn. Sau khi bạn duyệt kế hoạch, Factory làm lần lượt trên các nhánh riêng. Mỗi bước đạt được ghép tạm và cấp cho bước kế. Chủ dự án chỉ cần nghiệm thu một lần trên bản tổng hợp. Với Gitea, chủ dự án khác người giao việc duyệt PR cuối.",
+        note: "Muốn chạy nhiều bước độc lập cùng lúc, chọn **Tester độc lập · Duyệt từng việc** và cấp ít nhất hai worker, hoặc dùng **Tester theo rủi ro**. Khi duyệt từng việc, bước phụ thuộc chờ các việc liên quan được nghiệm thu. Chế độ **Không thêm Tester** vẫn chạy kiểm thử và giữ duyệt cuối của từng task.",
+      },
+      {
+        title: "Tester kiểm tra gì và tốn bao nhiêu lượt",
+        body: "Sau khi các lệnh kiểm tra đạt, Factory giao đúng commit cho một phiên Tester mới chỉ đọc. Tester đối chiếu yêu cầu, xem code và thực hiện kiểm tra độc lập. Factory chạy lại lệnh nghiệm thu trước khi chuyển sang duyệt. Một việc đạt ngay thường dùng hai phiên. Việc lớn có thêm Planner. Mỗi phiên dùng ngân sách chung.",
+        note: "Chế độ theo rủi ro chỉ bỏ qua phiên Tester cho một số báo cáo chỉ đọc và bản sửa tài liệu nhỏ. Mã nguồn, việc phức tạp hoặc ưu tiên cao vẫn cần Tester. Muốn đặt model riêng cho Tester, chọn hồ sơ Tester trong **Agents & Models** và để run Codex kế thừa model.",
+      },
+      {
+        title: "Đặt thời gian chạy",
+        body: "Để trống Timeout và Thời hạn run để xem gợi ý theo lịch sử dự án. Factory lấy thời gian dài nhất trong tối đa 30 lượt đã có kết quả, cộng 50% và 2 phút, tối thiểu 30 phút mỗi tiến trình. Thời hạn tự tính tối thiểu 6 giờ. Với kế hoạch dài hoặc cần chờ duyệt, nhập thời hạn phù hợp trước khi tạo run.",
+      },
+      {
         title: "Kiểm tra và bắt đầu",
         body: "Chọn tên run trong **Project Run**, bấm **Kiểm tra trước khi chạy**, đọc kết quả rồi bấm **Start run** khi run sẵn sàng. Start cũng kiểm tra môi trường. Chờ **Đang chạy**. Run chưa Start có thể nhận task vào hàng đợi.",
       },
@@ -293,12 +307,12 @@ export const topics: Topic[] = [
       },
       {
         title: "Trả lời khi agent cần quyết định",
-        body: "Chuông trên thanh đầu trang và tiêu đề tab đếm các câu bạn có quyền trả lời ở mọi dự án và run. Bấm chuông hoặc **Mở câu hỏi** để đến đúng Planner, bước hoặc task đang kẹt. **Trả lời và tiếp tục** xếp hàng lượt mới. Không gửi thông tin đăng nhập.",
-        note: "Khi chờ, agent trả slot và các việc độc lập vẫn có thể chạy. Với câu hỏi chủ động của Planner hoặc agent, thay đổi dở dang chưa kiểm tra không được chuyển tiếp. Kế hoạch trên run đã dừng cần giao lại trên run mới.",
+        body: "Bấm chuông để đến đúng câu hỏi ở task giao trực tiếp, Planner, Tester hoặc bước đang làm. Chuông và tiêu đề tab đếm câu hỏi bạn có quyền trả lời trên mọi dự án. **Trả lời và tiếp tục** ghi quyết định và mở một lượt mới. Không gửi thông tin đăng nhập.",
+        note: "Trong lúc chờ, agent trả slot. Lượt mới nhận quyết định, không nhận tệp dở dang chưa kiểm tra. Khi Planner hoặc Tester gửi sai định dạng, Factory thử lại một lần trước khi hỏi. Run đã dừng cần giao lại trên run mới.",
       },
       {
         title: "Tự sửa khi kiểm tra trượt",
-        body: "Khi agent lập trình hoàn tất và bộ kiểm tra trượt trên bản đã ghim, Factory tự giao tối đa hai lượt từ commit trượt. Áp dụng cho task trực tiếp và bước Việc lớn. Mỗi lượt tính token như bình thường và kiểm tra lại đầy đủ. Với Gitea, base phải đạt và PR của bản trượt được đóng. Bản đạt chờ bạn nghiệm thu.",
+        body: "Mỗi vòng giao việc có tối đa hai lượt tự sửa, tính chung lỗi kiểm thử và vấn đề Tester tìm thấy. Lượt sửa bắt đầu từ commit có lỗi, dùng lại hồ sơ lập trình viên và chạy lại kiểm thử. Với PR Gitea có Tester, Factory kiểm tra nhánh gốc trước phiên lập trình. PR của bản trượt được đóng nếu đã tạo và đủ điều kiện tự sửa.",
         note: "Nếu cả hai lượt sửa vẫn trượt, mở chuông để xem lỗi đã lọc và trả lời. Lượt theo chỉ dẫn bắt đầu trên đúng SHA đã ghim. Khóa model toàn Factory chặn cả lượt tự sửa và lượt theo câu trả lời. Khi nền hoặc bộ kiểm tra đã đổi, đóng câu hỏi để giao lại. Factory dùng luồng lỗi thông thường cho lỗi gọi model, hạ tầng, timeout, baseline, lệnh chỉ kiểm tra, hủy hoặc kết quả chưa rõ.",
       },
       {
@@ -308,12 +322,12 @@ export const topics: Topic[] = [
       },
       {
         title: "Duyệt một lần để tự giao việc",
-        body: "Đọc nhận xét về repo, phạm vi, tiêu chí và thứ tự. Dùng **Chỉnh sửa** để thêm hoặc bỏ bước, đổi vai trò và chọn việc cần chờ. Xem lại liên kết phụ thuộc rồi bấm **Duyệt và tự giao**. Factory xếp hàng các việc độc lập trước. Để chạy đồng thời, cần ít nhất hai slot trống và cấu hình run cho phép hai worker.",
-        note: "Trong kế hoạch, xem số lượt, tổng token và phần đọc từ cache. Chọn từng lượt để xem log, diff và bằng chứng. Owner vẫn cần nghiệm thu đúng commit. Factory chỉ giao bước tiếp theo khi mọi việc mà bước đó phụ thuộc đã được nghiệm thu.",
+        body: "Đọc nhận xét về repo, phạm vi, tiêu chí và thứ tự. Dùng **Chỉnh sửa** để thêm hoặc bỏ bước, đổi vai trò và chọn việc cần chờ. Bấm **Duyệt và tự giao**. Trong chế độ duyệt cuối, **Đã ghép tạm** có nghĩa là bước tiếp theo dùng được code đó. Chỉ khi chủ dự án duyệt bản tổng hợp thì tiến độ mới cộng các bước đã hoàn thành.",
+        note: "Trong kế hoạch, xem số lượt và token, bao gồm phần input từ cache. Mở từng lượt để xem log, diff và bằng chứng. Nếu nhánh gốc thay đổi trước khi duyệt bản tổng hợp, phân tích lại mục tiêu trên phiên bản mới.",
       },
       {
         title: "Khi hai nhánh song song có cùng bản gốc",
-        body: "Với mirror nội bộ, sau khi nghiệm thu một nhánh, mở lại kế hoạch. Nếu nhánh còn lại đã cũ, owner chọn **Kiểm tra lại trên nền mới**. Factory ghép trong bản sao riêng và chạy lại kiểm thử mà không gọi model. Kiểm tra diff và nghiệm thu commit mới. Nếu có xung đột, xem **Conflicts**. Chỉ chọn **Giao lại cho agent** khi muốn dùng thêm token.",
+        body: "Khi duyệt từng việc trên mirror nội bộ, sau khi nghiệm thu nhánh đầu, mở lại kế hoạch. Nếu nhánh thứ hai đã cũ, chủ dự án chọn **Kiểm tra lại trên nền mới**. Factory ghép trong bản sao riêng và chạy lại kiểm thử. Run có Tester sẽ dùng thêm phiên Tester sau khi ghép thành công. Kiểm tra diff và nghiệm thu commit mới. Nếu có xung đột, xem **Conflicts**.",
       },
       {
         title: "Viết yêu cầu có thể kiểm tra",
@@ -326,7 +340,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Đối chiếu trước khi giao",
-        body: "Chọn **Lưu công việc**. Kiểm tra dòng **Dự kiến** trên task, nhất là model, vai trò và runtime. Bấm **Giao vào run** đúng một lần. Nếu cấu hình vừa thay đổi, làm mới để xem lại. Với repo local, chọn **Tất cả · giao trực tiếp** rồi **Giao Codex** nếu muốn dùng Codex exec ngoài run.",
+        body: "Sau khi **Lưu công việc**, kiểm tra model, vai trò và runtime trên dòng **Dự kiến**. Bấm **Giao vào run** đúng một lần. Để giao Codex exec ngoài run cho dự án local, chọn **Tất cả · giao trực tiếp**, xem tùy chọn **Thêm Tester · Dùng token** rồi bấm **Giao Codex**. Nhập mã ngắn, tiêu đề hoặc tên hiển thị của việc đồng bộ vào ô tìm và nhấn Enter để tìm trên mọi trang.",
       },
       {
         title: "Tạm dừng hoặc kết thúc",
@@ -391,7 +405,12 @@ export const topics: Topic[] = [
     steps: [
       {
         title: "Xem bằng chứng",
-        body: "Trong **Tiến độ**, mở task cần review, hoặc chọn **Xem attempt** ở Giao việc. Đối chiếu tiêu chí với diff, SHA của bản gốc (base) và bản đề xuất (head). Chủ dự án có thể mở log từng check trong **Bằng chứng kiểm thử**. Kiểm tra mã thoát và tệp ngoài phạm vi. Có thể cần kiểm tra thủ công ngay cả khi tất cả lệnh PASS.",
+        body: "Từ **Tiến độ** hoặc **Giao việc**, mở **Xem attempt**. Xem diff, commit gốc và commit đề xuất. Với lượt Tester, chủ dự án chọn **Mở báo cáo Tester** để đọc nhận xét và bằng chứng, **Lượt gốc** để xem thay đổi của Developer. Đối chiếu với từng log trong **Bằng chứng kiểm thử**, cả những phần ngoài phạm vi kể cả khi tất cả lệnh PASS.",
+      },
+      {
+        title: "Tiếp tục khi Tester bị gián đoạn",
+        body: "Nếu model bị khóa hoặc quyền dự án thay đổi, xử lý nguyên nhân rồi mở **Xem attempt** của lượt mới nhất. **Chạy lại Tester** kiểm tra commit đã lưu. **Giao sửa theo Tester** chuyển lỗi cho Developer trên cùng commit. Mỗi lượt mới dùng token.",
+        note: "Khi nhánh đích đã đổi, chọn **Làm lại từ nhánh gốc** để bắt đầu lại với bản mới nhất.",
       },
       {
         title: "Xem Logs của từng công việc",
@@ -410,7 +429,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Duyệt bản nội bộ",
-        body: "Chủ dự án nhập **Lý do nghiệm thu** từ 5 ký tự rồi chọn **Nghiệm thu revision** đúng SHA. Nếu chưa đạt, nhập lý do và chọn **Yêu cầu sửa**. Sửa yêu cầu trước khi giao lượt mới. Bản được chấp nhận nằm trong mirror và task chuyển sang Đã nghiệm thu.",
+        body: "Chủ dự án nhập **Lý do nghiệm thu** từ 5 ký tự và duyệt đúng SHA. Nếu cần thay đổi, ghi rõ tiêu chí còn thiếu rồi chọn **Yêu cầu sửa và giao lại**. Lượt mới dùng thêm token, giữ commit đã xem và chuyển nhận xét cho agent. Với Gitea, Factory đóng PR cũ trước khi giao sửa. Nếu chỉ từ chối, bạn có thể thử lại sau trên commit đó hoặc chọn bắt đầu lại khi nhánh gốc đã đổi.",
       },
       {
         title: "Chuẩn bị chế độ PR Gitea",
@@ -496,7 +515,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Cấu hình trên host",
-        body: "FACTORY_DATA mặc định là out/factory, chứa dữ liệu và log riêng. Mặc định dùng SQLite. FACTORY_DATABASE_URL chọn DB khác. FACTORY_MAX_WORKERS mặc định 2 slot, FACTORY_TASK_TIMEOUT mặc định 300 giây. FACTORY_CODEX_BINARY chọn CLI. Đặt FACTORY_AGENSH_ROOT tới gốc Agensh khi cài bằng wheel.",
+        body: "FACTORY_DATA mặc định là out/factory, chứa dữ liệu và log riêng. Mặc định dùng SQLite. FACTORY_DATABASE_URL chọn DB khác. FACTORY_MAX_WORKERS mặc định 2 slot. Đặt FACTORY_TASK_TIMEOUT để ấn định số giây mỗi tiến trình giao trực tiếp hoặc bỏ biến này cho Factory tự tính. FACTORY_CODEX_BINARY chọn CLI. Đặt FACTORY_AGENSH_ROOT tới gốc Agensh khi cài bằng wheel.",
         note: "Giữ bí mật ở máy chủ. Chỉ phục vụ giao diện cho nhóm tin cậy. Khi chạy qua HTTPS đặt FACTORY_SECURE_COOKIE=1. Xem factory/README.md để tra tất cả biến.",
       },
       {
@@ -548,7 +567,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Task nằm trong hàng đợi",
-        body: "Trong **Sessions**, xem lý do chờ. Kiểm tra run đã Start chưa, Factory có tạm dừng không, worker còn slot không và giới hạn nào đang chặn. Xem cả phần token giữ chỗ. Với task phụ thuộc, cần nghiệm thu task trước. Không bấm giao nhiều lần.",
+        body: "Trong **Sessions**, xem lý do chờ. Kiểm tra run đã Start chưa, Factory có tạm dừng không, worker còn slot không và phần token giữ chỗ. Khi duyệt cuối, Factory xử lý lần lượt trong một kế hoạch và chờ bước trước ghép tạm. Khi duyệt từng việc, mọi phụ thuộc phải được nghiệm thu trước. Không bấm giao nhiều lần.",
       },
       {
         title: "Kiểm tra trước khi chạy bị lỗi",

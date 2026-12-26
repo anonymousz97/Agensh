@@ -14,6 +14,7 @@ export type Project = {
   base_branch: string;
   require_pr: boolean;
   checks?: string[][];
+  setup?: string[][] | null;
   check_count: number;
 };
 export type Task = {
@@ -44,7 +45,13 @@ export type Delivery = {
   base_checks: { head_sha: string; exit_code: number; source: string }[];
   can_approve: boolean;
   protected_paths: string[];
-  receipt: { merge_sha?: string; phase: string; review_id?: number } | null;
+  receipt: {
+    merge_sha?: string;
+    phase: string;
+    review_id?: number;
+    pull?: number;
+    integration_id?: string;
+  } | null;
   decision: { actor: string; reason: string; at: number } | null;
 };
 export type Repair = {
@@ -68,6 +75,20 @@ export type Attempt = {
   task_accepted?: boolean;
   repair?: Repair | null;
   repair_waiting?: boolean;
+  question_waiting?: boolean;
+  can_revise?: boolean;
+  retry_stage?: "qa" | "qa_fix" | null;
+  integrated_review?: boolean;
+  independent_qa?: boolean;
+  flow?: {
+    kind: "revision" | "qa" | "qa_fix" | "stage";
+    tester_id?: string;
+    source_id: string;
+    head_sha: string;
+    base_sha: string;
+    round?: number;
+    verdict?: "pass" | "fail" | "inconclusive";
+  } | null;
   sync_run_name?: string | null;
   status: string;
   runtime: string;
@@ -122,6 +143,8 @@ export type RunRecord = {
   id: string;
   project_id: string;
   name: string;
+  workflow?: "manual" | "verified" | "integrated" | "adaptive";
+  setup?: string[][] | null;
   runtime: "checks" | "codex" | "agensh" | "auto" | "antigravity";
   mgy_profile?: string | null;
   effort: string | null;

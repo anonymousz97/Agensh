@@ -42,6 +42,122 @@ def test_task_page_joins_only_latest_attempt_and_dependency_status(client, proje
     assert rows[0]["blocked_by"] == [] and rows[1]["delivery"]["id"] == newer.id
 
 
+def test_task_search_filters_the_project_before_paging(client, project, repository):
+    other = client.post("/api/projects", json={"name": "Other", "repository": str(repository)}).json()
+    path = f"/api/projects/{project['id']}/tasks/page"
+    with client.app.state.sessions.begin() as db:
+        oldest = Task(
+            project_id=project["id"],
+            title="Kiểm tra backlog",
+            criteria="Preserve review criteria",
+            created_at=1,
+        )
+        db.add(oldest)
+        db.add_all(
+            Task(project_id=project["id"], title=f"Newer task {i}", criteria="Check", created_at=i + 2)
+            for i in range(50)
+        )
+        db.add(Task(project_id=other["id"], title=oldest.title, criteria="Check"))
+        db.flush()
+        task_id = oldest.id
+
+    params = {"with_delivery": True, "deliverables_only": True, "with_agent": True}
+    first = client.get(path, params=params).json()
+    assert first["next_cursor"] and all(row["id"] != task_id for row in first["items"])
+    for search in ("tra backlog", task_id[:8]):
+        result = client.get(path, params=params | {"search": search, "status": "backlog"}).json()
+        [match] = result["items"]
+        assert match["id"] == task_id
+        assert match["criteria"] == "Preserve review criteria"
+        assert result["next_cursor"] is None
+    assert client.get(path, params=params | {"search": "tra backlog", "status": "done"}).json() == {
+        "items": [],
+        "next_cursor": None,
+    }
+
+
+def test_task_search_matches_only_the_displayed_sync_run_name(client, project, repository):
+    project_id = project["id"]
+    path = f"/api/projects/{project_id}/tasks/page"
+    other = client.post("/api/projects", json={"name": "Other", "repository": str(repository)}).json()
+    display_name = "Rà soát_100% / A+B"
+    with client.app.state.sessions.begin() as db:
+        current, older, wildcard, outside = [
+            Run(project_id=owner, name=name, runtime="checks", checks=[])
+            for owner, name in [
+                (project_id, display_name),
+                (project_id, "Tên lần đồng bộ cũ"),
+                (project_id, "Rà soátX100Y / A+B"),
+                (other["id"], display_name),
+            ]
+        ]
+        db.add_all([current, older, wildcard, outside])
+        db.flush()
+        first, second, failed, ordinary, stale, lookalike, foreign_run, foreign_task = [
+            Task(
+                project_id=owner,
+                title=f"Task {index}",
+                criteria="Check",
+                status=status,
+                created_at=index + 1,
+            )
+            for index, (owner, status) in enumerate(
+                [(project_id, "backlog")] * 2
+                + [(project_id, "failed")]
+                + [(project_id, "backlog")] * 4
+                + [(other["id"], "backlog")]
+            )
+        ]
+        db.add_all([first, second, failed, ordinary, stale, lookalike, foreign_run, foreign_task])
+        db.flush()
+        for index, (item, run, runtime) in enumerate(
+            [
+                (first, older, "sync"),
+                (first, current, "sync"),
+                (second, current, "sync"),
+                (failed, current, "sync"),
+                (ordinary, current, "checks"),
+                (stale, current, "sync"),
+                (stale, older, "sync"),
+                (lookalike, wildcard, "sync"),
+                (foreign_run, outside, "sync"),
+                (foreign_task, outside, "sync"),
+            ]
+        ):
+            db.add(
+                Attempt(
+                    task_id=item.id,
+                    project_id=item.project_id,
+                    run_id=run.id,
+                    runtime=runtime,
+                    idempotency_key=f"search-sync-{index}",
+                    created_at=index + 1,
+                )
+            )
+
+    params = {"with_delivery": True, "deliverables_only": True, "status": "backlog", "limit": 1}
+    query = params | {"search": display_name}
+    page = client.get(path, params=query).json()
+    [match] = page["items"]
+    assert match["id"] == second.id
+    assert match["delivery"]["sync_run_name"] == display_name
+    assert page["next_cursor"]
+    last_page = client.get(path, params=query | {"cursor": page["next_cursor"]}).json()
+    assert [item["id"] for item in last_page["items"]] == [first.id]
+    assert last_page["next_cursor"] is None
+    for search, status, expected in [
+        ("soát_100% / a+b", "backlog", [second.id, first.id]),
+        ("_100", "backlog", [second.id, first.id]),
+        ("100%", "backlog", [second.id, first.id]),
+        (display_name, "failed", [failed.id]),
+        (older.name, "backlog", [stale.id]),
+        (first.title, "backlog", [first.id]),
+        (first.id[:8], "backlog", [first.id]),
+    ]:
+        response = client.get(path, params=params | {"limit": 10, "search": search, "status": status})
+        assert [item["id"] for item in response.json()["items"]] == expected
+
+
 def test_sync_names_follow_each_attempt_without_replacing_task_titles(client, project, repository):
     path = "/api/projects/" + project["id"]
     other = client.post("/api/projects", json={"name": "Other", "repository": str(repository)}).json()
