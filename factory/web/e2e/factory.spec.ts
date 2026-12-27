@@ -60,7 +60,7 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
   });
   await page.getByText("Sẵn sàng khởi động").click();
   await expect(
-    page.getByText("1 lệnh nghiệm thu", { exact: false }),
+    page.locator(".run-probe").getByText("1 lệnh nghiệm thu", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Start run", exact: true }).click();
   await expect(page.locator(".run-facts .badge")).toHaveText("Đang chạy", {

@@ -1,15 +1,52 @@
 .readiness {
+  --brief-height: max(28px, 1.65em);
   min-width: 0;
-  padding: 9px 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 9px;
+  margin-bottom: 5px;
+  padding-inline: 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
   overflow-wrap: anywhere;
   font-size: 0.93em;
+  container-type: inline-size;
+}
+.readiness[open] {
+  background: var(--surface);
+  border-color: var(--line);
+}
+/* A late local Git read must not move the actions under the pointer. */
+.readiness:not([open]) {
+  height: calc(var(--brief-height) + 2px);
+}
+.readiness summary,
+.readiness-loading,
+.readiness-error span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: var(--brief-height);
 }
 .readiness summary {
   cursor: pointer;
-  line-height: 1.55;
+  list-style-position: inside;
+  padding-block: 0;
+}
+.readiness-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.readiness-error button {
+  flex-shrink: 0;
+}
+@container (width < 25rem) {
+  .readiness-label {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .readiness {
+    --brief-height: max(44px, 1.65em);
+  }
 }
 .readiness summary::marker {
   color: var(--muted);
@@ -24,8 +61,7 @@
 .readiness-body {
   display: grid;
   gap: 10px;
-  margin-top: 9px;
-  padding-top: 10px;
+  padding: 10px 5px;
   border-top: 1px solid var(--line);
 }
 .readiness-body ul,

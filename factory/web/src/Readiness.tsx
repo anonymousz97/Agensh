@@ -259,48 +259,47 @@ function ReadinessPanel({
   const { data, error, reload } = state;
   if (error)
     return (
-      <div className="readiness">
-        <span className="scope-warning">
-          Chưa kiểm tra được phiên bản và lệnh nghiệm thu.
-        </span>{" "}
-        <button type="button" onClick={() => reload()}>
+      <div className="readiness readiness-error">
+        <span className="scope-warning">Chưa đối chiếu được Git và lệnh.</span>
+        <button type="button" className="text-button" onClick={() => reload()}>
           Thử lại
         </button>
       </div>
     );
   if (!data)
     return (
-      <small className="muted">Đang đối chiếu Git và lệnh nghiệm thu…</small>
+      <div className="readiness readiness-loading muted">
+        Đang đối chiếu Git và lệnh nghiệm thu…
+      </div>
     );
   const { git, checks, compared } = data;
   const alerts = messages([...git.warnings, ...checks.warnings]);
   const changed =
     compared && (compared.checks_changed || compared.setup_changed);
   const pending = git.pending_sync;
+  const notices = [
+    ...alerts,
+    changed &&
+      (compared.run_id ? "Khác run gần nhất" : "Run khác cấu hình dự án"),
+    pathWarning,
+  ].filter(Boolean);
   return (
     <details className="readiness" aria-label="Kiểm tra trước khi giao">
-      <summary>
+      <summary title={notices.join(" · ") || undefined}>
         <strong>
           Mirror{" "}
           <code title={git.mirror_sha ?? ""}>{short(git.mirror_sha)}</code>
         </strong>
         {" · "}
-        {checks.kinds.length} lệnh nghiệm thu
-        {changed && (
+        {checks.kinds.length} lệnh
+        <span className="readiness-label"> nghiệm thu</span>
+        {notices.length > 0 && (
           <span className="scope-warning">
             {" "}
-            ·{" "}
-            {compared.run_id ? "Khác run gần nhất" : "Run khác cấu hình dự án"}
+            · {notices.length} cảnh báo
+            <span className="readiness-label"> · {notices[0]}</span>
           </span>
         )}
-        {alerts.length > 0 && (
-          <span className="scope-warning">
-            {" "}
-            · {alerts[0]}
-            {alerts.length > 1 && " (+" + (alerts.length - 1) + ")"}
-          </span>
-        )}
-        {pathWarning && <span className="scope-warning"> · {pathWarning}</span>}
       </summary>
       <div className="readiness-body">
         {alerts.length > 0 && (

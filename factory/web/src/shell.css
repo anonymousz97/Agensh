@@ -323,7 +323,7 @@ select.topbar-project:focus-visible {
   }
   .all-runs > .workspace-toolbar {
     grid-area: 1/2;
-    max-width: 430px;
+    max-width: 520px;
   }
 }
 

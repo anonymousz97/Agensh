@@ -180,3 +180,78 @@ test("a new pytest file in the selected module remains visible as a scope gap", 
   await expect(selected).not.toContainText(warning);
   expect(await (await page.request.get(root + "/attempts")).json()).toEqual([]);
 });
+
+for (const width of [1280, 360]) {
+  test(
+    "a late Git check keeps the task button under the pointer at " +
+      width +
+      "px",
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 1120 });
+      const headers = { "x-factory-request": "1" };
+      await page.request.post("/api/login", {
+        headers,
+        data: { username: "operator", password: "browser-tests-only-123" },
+      });
+      const { repository_root } = await (
+        await page.request.get("/api/system")
+      ).json();
+      const created = await page.request.post("/api/projects", {
+        headers,
+        data: {
+          name: "Stable layout " + width,
+          repository: repository_root + "/fixture",
+          checks: [["python3", "-m", "compileall", "missing-dir"]],
+        },
+      });
+      expect(created.ok()).toBeTruthy();
+      const { id } = await created.json();
+      const root = "/api/projects/" + id;
+      const title = "Open task " + width;
+      const task = await page.request.post(root + "/tasks", {
+        headers,
+        data: { title, criteria: "Inspect task" },
+      });
+      expect(task.ok()).toBeTruthy();
+      let finish!: () => void;
+      const wait = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      await page.route("**" + root + "/readiness", async (route) => {
+        const response = await route.fetch();
+        await wait;
+        await route.fulfill({ response });
+      });
+      await page.goto("/#/tasks");
+      await page.getByRole("combobox", { name: "Chọn dự án" }).selectOption(id);
+      const trigger = page.getByRole("button", { name: title, exact: true });
+      await expect(trigger).toBeVisible();
+      await trigger.scrollIntoViewIfNeeded();
+      await expect(page.getByText(/Đang đối chiếu Git/)).toBeVisible();
+      const before = (await trigger.boundingBox())!;
+      const x = before.x + before.width / 2;
+      const y = before.y + before.height / 2;
+      await page.mouse.move(x, y);
+      finish();
+      const panel = page.getByRole("group", {
+        name: "Kiểm tra trước khi giao",
+      });
+      await expect(panel).toContainText("chỉ kiểm tra cú pháp");
+      const after = (await trigger.boundingBox())!;
+      expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+      expect(
+        await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBeTruthy();
+      const toggle = (await panel.locator("summary").boundingBox())!;
+      const bounds = (await panel.boundingBox())!;
+      expect(toggle.y + toggle.height).toBeLessThanOrEqual(
+        bounds.y + bounds.height + 1,
+      );
+      if (width === 360) expect(toggle.height).toBeGreaterThanOrEqual(44);
+      await page.mouse.click(x, y);
+      await expect(
+        page.getByRole("dialog", { name: "Chỉnh sửa công việc" }),
+      ).toBeVisible();
+    },
+  );
+}
