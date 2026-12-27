@@ -103,6 +103,11 @@ function hasPathWarning(row: CheckPath) {
   return row.missing > 0 || row.unverified > 0;
 }
 
+function pathNotice(rows?: CheckPath[]) {
+  const count = rows?.filter(hasPathWarning).length ?? 0;
+  return count > 0 ? count + " lệnh có đường dẫn thiếu hoặc chưa xác minh" : "";
+}
+
 function CheckPaths({ rows }: { rows?: CheckPath[] }) {
   if (!rows?.length) return null;
   return (
@@ -173,24 +178,57 @@ export function ChangeScope({
   project: string;
   attempt: string;
 }) {
-  const { data, error } = useObserved<Snapshot>(
+  const { data, error, reload } = useObserved<Snapshot>(
     "/projects/" +
       project +
       "/readiness?attempt_id=" +
       encodeURIComponent(attempt),
     0,
   );
+  if (error)
+    return (
+      <div className="readiness readiness-error">
+        <span className="scope-warning" role="status">
+          Chưa tải được phạm vi kiểm thử.
+        </span>
+        <button type="button" onClick={() => reload()} className="text-button">
+          Thử lại
+        </button>
+      </div>
+    );
+  if (!data)
+    return (
+      <div className="readiness readiness-loading muted" role="status">
+        Đang đối chiếu phạm vi kiểm thử…
+      </div>
+    );
+  const unavailable = "Không đủ dữ liệu để đối chiếu phạm vi diff.";
+  const alerts = [
+    pathNotice(data.check_paths),
+    ...(data.scope_available ? messages(data.checks.warnings) : [unavailable]),
+  ].filter(Boolean);
   return (
-    <div role="status">
-      {data?.scope_available ? (
-        <ScopeNote checks={data.checks} delivered />
-      ) : (
-        (data || error) && (
-          <small>Không đủ dữ liệu để đối chiếu phạm vi diff.</small>
-        )
-      )}
-      <CheckPaths rows={data?.check_paths} />
-    </div>
+    <details className="readiness" aria-label="Phạm vi kiểm thử">
+      <summary title={alerts.join(" · ") || undefined}>
+        <strong>Phạm vi kiểm thử</strong> ·{" "}
+        {alerts.length ? (
+          <span className="scope-warning" role="status">
+            {alerts.length} cảnh báo
+            <span className="readiness-label"> · {alerts[0]}</span>
+          </span>
+        ) : (
+          data.checks.targets + " tệp thay đổi"
+        )}
+      </summary>
+      <div className="readiness-body">
+        {data.scope_available ? (
+          <ScopeNote checks={data.checks} delivered />
+        ) : (
+          <small>{unavailable}</small>
+        )}
+        <CheckPaths rows={data.check_paths} />
+      </div>
+    </details>
   );
 }
 
@@ -237,10 +275,7 @@ type ReadinessProps = {
 };
 
 export function Readiness(props: ReadinessProps) {
-  const count =
-    props.state.data?.check_paths?.filter(hasPathWarning).length ?? 0;
-  const warning =
-    count > 0 ? count + " lệnh có đường dẫn thiếu hoặc chưa xác minh" : "";
+  const warning = pathNotice(props.state.data?.check_paths);
   return (
     <>
       <div className="readiness-announcement" role="status">

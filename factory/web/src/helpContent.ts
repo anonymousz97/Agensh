@@ -182,7 +182,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Đọc kết quả đường dẫn theo số thứ tự lệnh",
-        body: "Factory đếm đường dẫn nhận diện được trong cây Git của mirror. Với Attempt, chỉ tính lệnh đã ghi nhận ở đúng commit của lượt đó. Đối chiếu số thứ tự với lệnh của bạn. Nếu thấy **thiếu**, kiểm tra tên tệp, thư mục làm việc và bước chuẩn bị. Giá trị **chưa xác minh** có thể do mẫu động, liên kết tượng trưng hoặc giới hạn đọc.",
+        body: "Factory đếm đường dẫn nhận diện được trong cây Git của mirror. Trong **Xem attempt → Thay đổi code**, mở **Phạm vi kiểm thử** để đọc cảnh báo. Factory chỉ đối chiếu đường dẫn của các lệnh đã ghi nhận trên đúng commit của lượt đó. Nếu thấy **thiếu**, kiểm tra tên tệp, thư mục làm việc và bước chuẩn bị. Giá trị **chưa xác minh** có thể do mẫu động, liên kết tượng trưng hoặc giới hạn đọc.",
         note: "Nếu lệnh pytest chọn từng tệp và bỏ sót test mới trong cùng module, hãy bổ sung tệp đó hoặc chọn cả thư mục test phù hợp. Chạy baseline để xác nhận.",
       },
       {

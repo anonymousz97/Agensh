@@ -46,6 +46,20 @@ test("sync keeps the run title and revision, loads patch and excerpts only on de
     idempotency_key: "attempt-summary",
   });
   await post(page, root + "/runs", { name: "Run khác", runtime: "checks" });
+  let finishScope!: () => void;
+  const pendingScope = new Promise<void>((resolve) => {
+    finishScope = resolve;
+  });
+  await page.route(
+    (url) =>
+      url.pathname === root + "/readiness" &&
+      url.searchParams.get("attempt_id") === attempt.id,
+    async (route) => {
+      const response = await route.fetch();
+      await pendingScope;
+      await route.fulfill({ response });
+    },
+  );
   const reads: URL[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -101,13 +115,35 @@ test("sync keeps the run title and revision, loads patch and excerpts only on de
       .press("Enter");
     await expect(dialog.locator("#attempt-" + id)).toBeFocused();
     if (id === "changes") {
-      await dialog.getByRole("button", { name: "Xem diff bàn giao" }).click();
+      const openDiff = dialog.getByRole("button", {
+        name: "Xem diff bàn giao",
+      });
+      await openDiff.scrollIntoViewIfNeeded();
+      const before = (await openDiff.boundingBox())!;
+      finishScope();
+      const changes = dialog.locator("#attempt-changes");
+      await expect(changes).toContainText("Không đo độ bao phủ thực tế");
+      const after = (await openDiff.boundingBox())!;
+      expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+      await page.mouse.click(
+        before.x + before.width / 2,
+        before.y + before.height / 2,
+      );
       await expect(dialog.locator("pre.diff")).toContainText(
         "Additional revision",
       );
       await expect(
         dialog.getByRole("link", { name: "Mở trên Git tree" }),
       ).toHaveAttribute("href", new RegExp(base_sha));
+      const scope = changes.getByLabel("Phạm vi kiểm thử");
+      await expect(scope.locator("summary")).toContainText("cảnh báo");
+      await scope.locator("summary").press("Enter");
+      await expect(
+        scope.getByText(/Không đo độ bao phủ thực tế/),
+      ).toBeVisible();
+      await expect(dialog.locator("pre.diff")).toContainText(
+        "Additional revision",
+      );
     }
     if (id === "tests")
       await expect(dialog.getByText(/PASS · head 1/)).toBeVisible();
@@ -130,6 +166,40 @@ test("sync keeps the run title and revision, loads patch and excerpts only on de
     version: running.version,
     idempotency_key: "stop-summary",
   });
+});
+
+test("retrying a scope check keeps the diff control stable on a narrow screen", async ({
+  page,
+}) => {
+  const { project } = await post(page, "/__test__/paged-project");
+  await openProject(page, project, "progress");
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.route(
+    (url) =>
+      url.pathname === `/api/projects/${project}/readiness` &&
+      url.searchParams.has("attempt_id"),
+    (route) => route.fulfill({ status: 503, json: { detail: "Try again" } }),
+    { times: 1 },
+  );
+  await page
+    .getByRole("button", { name: "Task number 108", exact: true })
+    .click();
+  const changes = page.getByRole("dialog").locator("#attempt-changes");
+  const openDiff = changes.getByRole("button", { name: "Xem diff bàn giao" });
+  await expect(changes).toContainText("Chưa tải được phạm vi kiểm thử");
+  await changes.scrollIntoViewIfNeeded();
+  const before = (await openDiff.boundingBox())!;
+  await changes.getByRole("button", { name: "Thử lại" }).click();
+  const scope = changes.getByLabel("Phạm vi kiểm thử");
+  await expect(scope.locator("summary")).toBeVisible();
+  const after = (await openDiff.boundingBox())!;
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+  await scope.locator("summary").click();
+  await expect(scope).toHaveAttribute("open", "");
+  await expect(scope.getByText(/Không đo độ bao phủ thực tế/)).toBeVisible();
+  expect(
+    await changes.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
 });
 
 test("old id-only attempts show the task, distinguish stale checks and keep technical IDs collapsed", async ({
