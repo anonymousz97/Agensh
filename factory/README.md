@@ -76,6 +76,14 @@ có thể chạy thành công mà chưa kiểm tra hành vi. Cảnh báo dựa t
 lệnh, tham số và đường dẫn nhận diện được. Hãy chạy baseline để kiểm
 chứng trên clone sạch. Khi đã đổi lệnh, tạo run mới để nhận cấu hình mới.
 
+Khi xem trước lệnh, đối chiếu số thứ tự với cấu hình. Factory đếm đường
+dẫn tương đối nhận diện được trên commit của mirror. Trong Attempt, số
+liệu chỉ áp dụng cho lệnh đã ghi nhận ở đúng SHA của lượt đó. **Thiếu**
+là không tìm thấy trong cây Git. **Chưa xác minh** có thể do tham số
+động, liên kết tượng trưng hoặc quá giới hạn đọc. Nếu bước chuẩn bị tạo
+tệp, hãy kiểm tra kết quả baseline. Nếu lệnh pytest liệt kê từng tệp,
+kiểm tra xem danh sách đã bao gồm các tệp test mới cùng module chưa.
+
 1. Chọn **Kết nối dự án**, nhập đường dẫn repository, nhánh cơ sở có commit
    và danh sách lệnh nghiệm thu. Dùng đường dẫn dưới `FACTORY_REPOSITORY_ROOT`
    hoặc [nguồn Git đã đăng ký](#nguồn-git-đã-đăng-ký). Chọn yêu cầu PR nếu

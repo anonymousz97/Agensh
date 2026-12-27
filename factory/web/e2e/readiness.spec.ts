@@ -50,6 +50,11 @@ test("task scope, mirror and policy differences are visible before dispatch", as
   const row = page.getByRole("row").filter({ hasText: "Refresh services" });
   await expect(row).toContainText("ngoài phạm vi");
   await panel.locator("summary").click();
+  await expect(panel).toContainText(
+    "Lệnh 1 · 0 đường dẫn có trong cây Git · 1 thiếu",
+  );
+  await expect(panel).toContainText("Lệnh chuẩn bị có thể tạo thêm tệp");
+  await expect(panel).not.toContainText("libs/contracts/src");
   await expect(panel).toContainText("Checked UI");
   await expect(panel).toContainText("Mirror và nguồn");
   await expect(panel).toContainText("cùng commit");
@@ -62,6 +67,46 @@ test("task scope, mirror and policy differences are visible before dispatch", as
   await page.getByRole("button", { name: "Cấu hình", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const original = await dialog.getByLabel(/Acceptance commands/).inputValue();
+  const draft = dialog.getByLabel(/Acceptance commands/);
+  const evaluation = dialog.getByRole("button", { name: "Đánh giá lệnh" });
+  const preview = dialog.locator(".policy-preview-result");
+  const varied = JSON.stringify([
+    ["pytest", "README.md", "old-missing-private.py", "tests/*.py"],
+  ]);
+  await draft.fill(varied);
+  await evaluation.click();
+  await expect(preview).toContainText(
+    "1 đường dẫn có trong cây Git · 1 thiếu · 1 chưa xác minh",
+  );
+  await expect(preview).not.toContainText("old-missing-private");
+  await expect(preview).not.toContainText("pytest");
+  // Editing a draft invalidates even a delayed response for the previous value.
+  await draft.fill(JSON.stringify([["pytest", "README.md"]]));
+  await expect(preview).not.toContainText("1 thiếu");
+  let unblock!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    unblock = resolve;
+  });
+  const endpoint = "**/readiness/preview";
+  await page.route(
+    endpoint,
+    async (route) => {
+      const result = await route.fetch();
+      await pending;
+      await route.fulfill({ response: result });
+    },
+    { times: 1 },
+  );
+  const requested = page.waitForRequest((r) =>
+    r.url().endsWith("/readiness/preview"),
+  );
+  await evaluation.click();
+  await requested;
+  await draft.fill(varied);
+  unblock();
+  await expect(evaluation).toBeEnabled();
+  await expect(preview).not.toContainText("0 thiếu");
+  await expect(preview).not.toContainText("trong cây Git");
   await dialog
     .getByLabel(/Acceptance commands/)
     .fill(JSON.stringify([["git", "diff", "--exit-code", "aed7cf9", "HEAD"]]));
@@ -78,6 +123,9 @@ test("task scope, mirror and policy differences are visible before dispatch", as
   await dialog.getByRole("button", { name: "Kiểm tra phạm vi" }).click();
   await expect(dialog).toContainText("ngoài phạm vi");
   await expect(dialog).toContainText("khác cấu hình dự án");
+  await expect(dialog.locator(".policy-preview-result")).toContainText(
+    "1 thiếu",
+  );
   expect(
     (await (await page.request.get("/api" + url + "/attempts")).json()).length,
   ).toBe(0);
@@ -85,4 +133,50 @@ test("task scope, mirror and policy differences are visible before dispatch", as
   expect(
     projects.find((row: { id: string }) => row.id === project.id).checks,
   ).toEqual(JSON.parse(original));
+});
+
+test("a new pytest file in the selected module remains visible as a scope gap", async ({
+  page,
+}) => {
+  const headers = { "x-factory-request": "1" };
+  await page.request.post("/api/login", {
+    headers,
+    data: { username: "operator", password: "browser-tests-only-123" },
+  });
+  const { repository_root } = await (
+    await page.request.get("/api/system")
+  ).json();
+  const post = async (path: string, data: unknown) => {
+    const response = await page.request.post(path, { headers, data });
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const project = await post("/api/projects", {
+    name: "Targeted pytest selection",
+    repository: repository_root + "/fixture",
+    checks: [["pytest", "factory/tests/test_already_selected.py"]],
+  });
+  const root = "/api/projects/" + project.id;
+  await post(root + "/tasks", {
+    title: "Thêm factory/tests/test_new_behavior.py",
+    criteria: "Check new behavior",
+  });
+  await post(root + "/tasks", {
+    title: "Sửa factory/tests/test_already_selected.py",
+    criteria: "Check selected behavior",
+  });
+  await page.goto("/#/tasks");
+  await page
+    .getByRole("combobox", { name: "Chọn dự án" })
+    .selectOption(project.id);
+  const warning = "nằm ngoài danh sách đường dẫn pytest";
+  const row = page.getByRole("row").filter({ hasText: "test_new_behavior" });
+  await expect(row).toContainText(warning);
+  await expect(row).not.toContainText("test_already_selected");
+  const selected = page
+    .getByRole("row")
+    .filter({ hasText: "test_already_selected" });
+  await expect(selected).toBeVisible();
+  await expect(selected).not.toContainText(warning);
+  expect(await (await page.request.get(root + "/attempts")).json()).toEqual([]);
 });

@@ -96,6 +96,22 @@ Chưa khởi chạy thì cả hai mốc có thể là `null`. Không hạ schema
 | `POST /attempts/{id}/reject` | Owner gửi `head_sha` và `reason` từ 5 đến 2000 ký tự. Khi `can_revise` cho phép, thêm `revision: true` để tạo lượt nối tiếp trong cùng giao dịch và trả về lượt đó |
 | `POST /attempts/{id}/retry` | Gửi `version` từ `command.retry_version` cùng `idempotency_key`. Với agent vừa bị từ chối, mặc định giữ commit và phản hồi. Nếu đã chỉnh sửa task sau khi từ chối thì phải dùng `fresh: true`. Khi `retry_stage` là `qa` hoặc `qa_fix`, thao tác mặc định chạy Tester hoặc sửa theo phản hồi Tester trên đúng commit đã lưu. Chọn `fresh: true` để bắt đầu lại |
 
+Hai API readiness trả `check_paths`, mỗi mục gồm `position` tính từ 1 và
+ba số đếm `present`, `missing`, `unverified`. Chỉ lệnh có ít nhất một đích
+tương đối tĩnh nhận diện được mới có mục. Đích mơ hồ trong lệnh đó có
+thể được tính vào `unverified`. Không trả tên tệp hoặc tham số lệnh.
+Khi xem trước hoặc xem cấu hình, Factory đọc cây Git tại SHA quan sát
+được của mirror. Với `attempt_id`, chỉ dùng lệnh có bằng chứng cùng
+`head_sha`, giữ vị trí gốc và không thay bằng bộ lệnh hiện hành.
+
+Việc đọc cây không chạy lệnh nghiệm thu, không fetch và không đi theo
+liên kết tượng trưng. Giới hạn chung là 2 giây, 32 tiến trình Git và
+1 MiB metadata. Phần vượt giới hạn được tính vào `unverified`.
+`checks.warnings` có thể chứa `pytest_selection_gap` nếu các lệnh pytest
+nhận diện được đều có đích cụ thể và một tệp `test_*.py` hoặc `*_test.py`
+trong phạm vi công việc nằm ngoài tất cả các đích này. Cảnh báo chỉ hỗ trợ
+rà soát. Bước chuẩn bị có thể tạo tệp và quy tắc thu thập test có thể khác.
+
 Lệnh cấp lượt kiểm tra lại quyền operator, model bị khóa, giới hạn và
 biên nhận. `attempts.flow.kind` mang giá trị `revision`, `qa`, `qa_fix`
 hoặc `stage`. API công khai liên kết lượt gốc và SHA, loại bỏ phản hồi

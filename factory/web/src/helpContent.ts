@@ -181,6 +181,11 @@ export const topics: Topic[] = [
         note: "Khi lệnh thay đổi, tạo run mới để dùng cấu hình mới. Run cũ giữ bộ lệnh đã chốt. Kết quả phân tích tĩnh không chứng minh độ bao phủ.",
       },
       {
+        title: "Đọc kết quả đường dẫn theo số thứ tự lệnh",
+        body: "Factory đếm đường dẫn nhận diện được trong cây Git của mirror. Với Attempt, chỉ tính lệnh đã ghi nhận ở đúng commit của lượt đó. Đối chiếu số thứ tự với lệnh của bạn. Nếu thấy **thiếu**, kiểm tra tên tệp, thư mục làm việc và bước chuẩn bị. Giá trị **chưa xác minh** có thể do mẫu động, liên kết tượng trưng hoặc giới hạn đọc.",
+        note: "Nếu lệnh pytest chọn từng tệp và bỏ sót test mới trong cùng module, hãy bổ sung tệp đó hoặc chọn cả thư mục test phù hợp. Chạy baseline để xác nhận.",
+      },
+      {
         title: "Kiểm tra phạm vi công việc",
         body: "Trong **Giao việc lớn**, mô tả tiêu chí cùng đường dẫn tương đối như services/dashboard/src/App.tsx. Chọn **Kiểm tra phạm vi**. Nếu lệnh chỉ chạy cho module khác, bổ sung kiểm thử đúng phần cần sửa và tạo run mới. Sau khi agent hoàn thành, mở diff trong Attempt để kiểm tra những tệp thực sự thay đổi.",
       },

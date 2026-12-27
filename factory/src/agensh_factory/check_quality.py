@@ -248,9 +248,10 @@ def _tool(exe, args, base, *, explicit):
     return kind, _target_paths(base, targets, explicit=explicit)
 
 
-def _inspect(argv, *, explicit):
+def _unwrap(argv):
+    """Separate recognized wrappers and directory options from the underlying command."""
     if not isinstance(argv, list) or any(not isinstance(arg, str) or "\x00" in arg for arg in argv):
-        return _UNKNOWN
+        return None
     base = ""
     while argv:
         executable, *args = argv
@@ -258,7 +259,7 @@ def _inspect(argv, *, explicit):
         if exe == "env":
             parsed = _parse(args, "", "-u --unset", leading=True)
             if parsed is None:
-                return _UNKNOWN
+                return None
             _, argv = parsed
         elif exe == "uv" and args[:1] == ["run"]:
             parsed = _parse(
@@ -268,20 +269,25 @@ def _inspect(argv, *, explicit):
                 leading=True,
             )
             if parsed is None:
-                return _UNKNOWN
+                return None
             flags, argv = parsed
             base = _join(base, dict(flags).get("--directory", "."))
         elif _PYTHON.fullmatch(exe):
             while args and args[0] in {"-B", "-I", "-E", "-s", "-S", "-u", "-O", "-OO", "-q"}:
                 args = args[1:]
             if args[:1] != ["-m"] or len(args) < 2 or args[1] not in {"pytest", "unittest", "compileall"}:
-                return _UNKNOWN
-            return _tool(args[1], args[2:], base, explicit=explicit)
+                return None
+            return args[1], args[2:], base
         elif exe not in {"unittest", "compileall"}:
-            return _tool(exe, args, base, explicit=explicit)
+            return exe, args, base
         else:
-            return _UNKNOWN
-    return _UNKNOWN
+            return None
+    return None
+
+
+def _inspect(argv, *, explicit):
+    command = _unwrap(argv)
+    return _tool(*command, explicit=explicit) if command else _UNKNOWN
 
 
 def _classify(argv):
@@ -343,11 +349,40 @@ def _module(target):
     return "/".join(parts)
 
 
+def _pytest_selection(commands):
+    """Compare filenames only when every recognized pytest invocation lists concrete paths."""
+    selected = set()
+    for command in commands:
+        if not command or command[0] != "pytest":
+            continue
+        kind, paths = _tool(*command, explicit=True)
+        if kind != "test" or not paths or None in paths or "." in paths:
+            return set()
+        selected.update(paths)
+    return selected
+
+
+def _outside_pytest(path, selected):
+    if len(path) > 4096:
+        return False
+    name = path.rsplit("/", 1)[-1]
+    if not (name.endswith("_test.py") or (name.startswith("test_") and name.endswith(".py"))):
+        return False
+    # Check parent directories as whole components. Never use a raw string prefix.
+    while path:
+        if path in selected:
+            return False
+        path = path.rpartition("/")[0]
+    return True
+
+
 class Suite:
     """A conservative path comparison. This never claims actual code coverage."""
 
     def __init__(self, checks):
-        details = [_classify(argv) for argv in checks]
+        commands = [_unwrap(argv) for argv in checks]
+        details = [_tool(*command, explicit=False) if command else _UNKNOWN for command in commands]
+        self.pytest_selection = _pytest_selection(commands)
         self.kinds = [kind for kind, _ in details]
         relevant = {"test"} if "test" in self.kinds else {"syntax", "build", "lint"}
         groups = [paths for kind, paths in details if kind in relevant]
@@ -372,7 +407,14 @@ class Suite:
                     result["warnings"].append(
                         "scope_mismatch" if outside == len(targets) else "scope_partial"
                     )
-        return {**result, "targets": len(targets), "outside": outside, "modules": len(self.modules)}
+        if self.pytest_selection and any(_outside_pytest(path, self.pytest_selection) for path in targets):
+            result["warnings"].append("pytest_selection_gap")
+        return {
+            **result,
+            "targets": len(targets),
+            "outside": outside,
+            "modules": len(self.modules),
+        }
 
 
 def analyze(checks):

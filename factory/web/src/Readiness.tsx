@@ -64,6 +64,8 @@ const notes: Record<string, string> = {
   scope_mismatch: "Các tệp được nêu có thể nằm ngoài phạm vi kiểm thử.",
   scope_partial: "Một số tệp có thể nằm ngoài phạm vi kiểm thử.",
   scope_unknown: "Chưa xác định được phạm vi của bộ test.",
+  pytest_selection_gap:
+    "Có tệp test Python nằm ngoài danh sách đường dẫn pytest đã chọn. Hãy kiểm tra lệnh nghiệm thu.",
   mirror_unknown: "Không xác định được commit Factory sẽ dùng.",
   sync_pending: "Có lượt đồng bộ chưa hoàn tất.",
   source_newer: "Nguồn có commit mới chưa vào mirror.",
@@ -134,9 +136,10 @@ export function ScopeNote({
   const hasScope = checks.warnings.some(
     (k) => k === "scope_mismatch" || k === "scope_partial",
   );
-  if (!hasScope && !delivered) return null;
+  const gap = checks.warnings.includes("pytest_selection_gap");
+  if (!hasScope && !delivered && !gap) return null;
   return (
-    <small className={hasScope ? "scope-warning" : "muted"}>
+    <small className={hasScope || gap ? "scope-warning" : "muted"}>
       {hasScope ? (
         <>
           {checks.outside}/{checks.targets}{" "}
@@ -144,11 +147,14 @@ export function ScopeNote({
           ngoài phạm vi kiểm thử.
         </>
       ) : (
-        <>
-          {checks.targets} tệp thay đổi · {checks.modules} phạm vi nhận diện từ
-          lệnh. Không đo độ bao phủ thực tế.
-        </>
+        delivered && (
+          <>
+            {checks.targets} tệp thay đổi · {checks.modules} phạm vi nhận diện
+            từ lệnh. Không đo độ bao phủ thực tế.
+          </>
+        )
       )}
+      {!delivered && gap && (hasScope ? " " : "") + notes.pytest_selection_gap}
       {delivered &&
         " " +
           messages(
