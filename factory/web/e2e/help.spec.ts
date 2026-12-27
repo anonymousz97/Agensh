@@ -93,6 +93,15 @@ test("a new member can get help before connecting a project", async ({
   await page.getByRole("button", { name: "Xóa tìm kiếm" }).click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
+  await search.fill("AppArmor");
+  await page
+    .getByRole("region", { name: "Kết quả tìm kiếm" })
+    .getByRole("link", { name: /Xử lý sự cố/ })
+    .click();
+  await expect(
+    page.getByText("factory/deploy/stack.sh check-sandbox", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("article")).toContainText("Giữ nguyên sandbox");
 });
 
 async function loginOperator(page: Page) {

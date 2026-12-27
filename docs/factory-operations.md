@@ -53,6 +53,21 @@ cho worker. Kiểm tra thay đổi profile khi nâng Docker. Nếu kernel, AppAr
 hoặc chính sách tổ chức không cho phép, preflight báo lỗi. Dùng máy tương
 thích. Không tắt sandbox để làm cho preflight qua.
 
+Sau khi khởi động cụm và trước khi đăng nhập Codex, kiểm tra trực tiếp
+trên worker đang chạy. Dùng đúng `FACTORY_HOME` của cụm.
+
+```bash
+factory/deploy/stack.sh check-sandbox
+```
+
+Lệnh chỉ chạy chương trình thử trong thư mục tạm, không gọi model. Kết quả
+`Codex sandbox OK` xác nhận ghi được trong vùng làm việc và không ghi được
+vào thư mục cha. Nếu thấy `Codex sandbox mount denied`, quản trị viên cần
+kiểm tra chính sách của máy và container. Trạng thái healthy của API và
+worker chỉ xác nhận kết nối và heartbeat. Khi quyền mount bị từ chối rõ
+ràng hoặc phép thử ranh giới ghi thất bại, Factory dừng khởi động run
+ngay cả khi bật tự phục hồi. Thử lại trên worker tương thích.
+
 ## Khởi tạo
 
 Xem [env.example](../factory/deploy/env.example). Chỉ đặt cấu hình không bí mật

@@ -104,6 +104,37 @@ def test_linux_sandbox_needs_both_workspace_access_and_a_readonly_parent(setting
         (cwd.parent / "outside").write_text("unexpected")
 
     monkeypatch.setattr(preflight, "output", output)
-    with pytest.raises(Rejected, match="sandbox"):
+    with pytest.raises(preflight.SandboxBlocked, match="sandbox"):
         preflight.linux_sandbox(settings, "codex")
     assert commands and not list(settings.data.glob(".sandbox-*"))
+
+
+@pytest.mark.parametrize(
+    ("diagnostic", "policy_denied"),
+    [
+        (b"bwrap: Failed to make / slave: Permission denied", True),
+        (b"bwrap: Failed to make / slave: Operation not permitted", True),
+        (b"Permission denied", False),
+        (b"Agent response: bwrap: Failed to make / slave: Permission denied", False),
+    ],
+)
+def test_sandbox_mount_denial_is_specific_and_redacted(settings, monkeypatch, diagnostic, policy_denied):
+    import subprocess
+
+    from agensh_factory import preflight
+
+    def denied(args, **kwargs):
+        assert args[1] == "sandbox" and kwargs["cwd"].is_relative_to(settings.data)
+        stderr = b"secret-test-value\n" + diagnostic + b"\n/private/path\n"
+        raise subprocess.CalledProcessError(1, args, stderr=stderr)
+
+    monkeypatch.setattr(preflight.sys, "platform", "linux")
+    monkeypatch.setattr(preflight.subprocess, "run", denied)
+    with pytest.raises(Rejected) as error:
+        preflight.linux_sandbox(settings, "codex")
+    message = str(error.value)
+    assert "sandbox" in message
+    assert ("mount denied" in message) is policy_denied
+    assert isinstance(error.value, preflight.SandboxBlocked) is policy_denied
+    assert "secret-test-value" not in message and "/private/path" not in message and "bwrap:" not in message
+    assert not list(settings.data.glob(".sandbox-*"))

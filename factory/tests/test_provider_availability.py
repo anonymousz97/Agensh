@@ -305,3 +305,24 @@ def test_deferred_start_honors_stop_and_bad_checks_fail_immediately(worker, clie
     assert action(client, project, run, "start").is_success
     worker.tick()
     assert latest(client, project, run)["state"] == "failed"
+
+
+def test_explicit_sandbox_denial_stops_without_provider_retry(worker, client, project, monkeypatch):
+    from test_runs import action, latest
+
+    from agensh_factory import preflight
+
+    def denied(*args):
+        raise preflight.SandboxBlocked("Codex sandbox mount denied")
+
+    monkeypatch.setattr(preflight, "harness", denied)
+    run = create_run(client, project, runtime="agensh", auto_recover=True)
+    assert action(client, project, run, "start").is_success
+    worker.controls()
+    rejected = latest(client, project, run)
+    assert rejected["state"] == "failed"
+    assert rejected["reason"] == "Codex sandbox mount denied"
+    assert rejected["checkpoint"]["phase"] == "failed"
+    assert "retry_at" not in rejected["checkpoint"]
+    with worker.sessions() as db:
+        assert db.scalar(select(Attempt)) is None

@@ -22,13 +22,19 @@ class ProviderUnavailable(Rejected):
     """Only a read-only provider probe may be retried during run startup."""
 
 
+class SandboxBlocked(Rejected):
+    """A local isolation failure requires operator action."""
+
+
 def output(args, failure, *, cwd=None):
     try:
         result = subprocess.run(
             args, capture_output=True, stdin=subprocess.DEVNULL, timeout=12, check=True, cwd=cwd
         )
         return result.stdout[:1024].decode("utf-8", "replace").strip()
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as error:
+        if callable(failure):
+            raise failure(error) from None
         raise Rejected(failure) from None
 
 
@@ -87,12 +93,24 @@ def docker_host():
     return result
 
 
+def sandbox_failure(error):
+    # Only recognize exact diagnostics from our own probe. Never expose stderr
+    # or infer which host security policy is responsible for a denied mount.
+    if isinstance(error, subprocess.CalledProcessError):
+        denied = {
+            b"bwrap: Failed to make / slave: Permission denied",
+            b"bwrap: Failed to make / slave: Operation not permitted",
+        }
+        if any(line in denied for line in (error.stderr or b"").splitlines()):
+            return SandboxBlocked("Codex sandbox mount denied. Check AppArmor, seccomp and user namespaces")
+    return Rejected("Cannot verify Codex workspace sandbox. Check Linux user namespaces and worker seccomp")
+
+
 def linux_sandbox(settings, binary):
     # A CLI can report a valid login even if bwrap cannot start. Probe only a
     # disposable directory and never run a repository-supplied command here.
     if sys.platform != "linux":
         return
-    message = "Cannot verify Codex workspace sandbox. Check Linux user namespaces and worker seccomp"
     program = """from pathlib import Path
 Path('inside').touch()
 try:
@@ -120,13 +138,13 @@ except OSError:
                     "-c",
                     program,
                 ],
-                message,
+                sandbox_failure,
                 cwd=work,
             )
             if not (work / "inside").is_file() or (Path(root) / "outside").exists():
-                raise Rejected(message)
-    except OSError:
-        raise Rejected(message) from None
+                raise SandboxBlocked("Codex sandbox failed the workspace write boundary check")
+    except OSError as error:
+        raise sandbox_failure(error) from None
 
 
 def harness(settings, runtime):
@@ -192,6 +210,8 @@ def probe(settings, project, run):
             result["transport"] = "agy-stream-json"
         elif run.runtime != "checks":
             result["harness_version"] = harness(settings, run.runtime)
+    except SandboxBlocked:
+        raise
     except Rejected as error:
         raise ProviderUnavailable(str(error)) from None
     if run.delivery == "gitea":

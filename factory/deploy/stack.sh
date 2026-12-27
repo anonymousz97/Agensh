@@ -134,10 +134,24 @@ case "$action" in
     stop) compose stop worker api ;;
     down) compose down ;;
     status) compose ps -a ;;
+    check-sandbox)
+        compose exec -T worker python - <<'PY'
+from agensh_factory.config import Settings
+from agensh_factory.domain import Rejected
+from agensh_factory.preflight import linux_sandbox
+
+settings = Settings.load()
+try:
+    linux_sandbox(settings, settings.codex_binary)
+except Rejected as error:
+    raise SystemExit(str(error)) from None
+print("Codex sandbox OK. Workspace writable, parent protected.")
+PY
+        ;;
     admin) admin "$@" ;;
     # Recovery must see the active worker's PID namespace as well as its Docker endpoints.
     recover) compose exec -T worker factory recover "$@" ;;
     login) compose exec worker codex login --device-auth ;;
     compose) compose "$@" ;;
-    *) echo "Usage: stack.sh init|init-offline|build|bootstrap|start|stop|down|status|admin|recover|login|compose" >&2; exit 2 ;;
+    *) echo "Usage: stack.sh init|init-offline|build|bootstrap|start|stop|down|status|check-sandbox|admin|recover|login|compose" >&2; exit 2 ;;
 esac

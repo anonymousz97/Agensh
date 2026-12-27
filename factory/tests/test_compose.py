@@ -123,15 +123,7 @@ def inspect_services(host):
         "-ec",
         "! command -v docker; ! command -v codex; test ! -e /run/control; test ! -e /run/ci",
     )
-    host.stack(
-        "compose",
-        "exec",
-        "-T",
-        "worker",
-        "python",
-        "-c",
-        "from agensh_factory.config import Settings; from agensh_factory.preflight import linux_sandbox; linux_sandbox(Settings.load(),'codex')",
-    )
+    assert "Codex sandbox OK" in host.stack("check-sandbox")
     assert "in use" in host.stack("admin", "migrate", failed=True)
 
 

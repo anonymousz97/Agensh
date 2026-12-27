@@ -36,6 +36,10 @@ const runReasons: Record<string, string> = {
     "Factory không còn đủ token để giữ chỗ cho lượt tiếp theo",
   deadline: "Đã hết thời hạn run",
   operator: "Người điều phối đã yêu cầu dừng",
+  "Codex sandbox mount denied. Check AppArmor, seccomp and user namespaces":
+    "Linux từ chối mount cho sandbox Codex. Mở Help và tìm AppArmor để kiểm tra worker.",
+  "Codex sandbox failed the workspace write boundary check":
+    "Sandbox Codex không đảm bảo quyền ghi trong vùng làm việc. Kiểm tra worker trước khi giao lại.",
 };
 
 function reasonText(run: RunRecord) {

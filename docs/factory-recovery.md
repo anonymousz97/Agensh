@@ -10,6 +10,7 @@ quyết định có cần can thiệp.
 | Sự cố | Factory làm gì | Người vận hành cần kiểm tra |
 | --- | --- | --- |
 | Công cụ chưa sẵn sàng lúc Start | Hẹn thêm hai lượt sau 15 và 60 giây. Lỗi lệnh nghiệm thu không dùng nhánh thử lại này | Nếu vẫn lỗi, kiểm tra cài đặt, đăng nhập và quyền chạy của worker |
+| Linux từ chối mount của sandbox Codex hoặc phép thử quyền ghi thất bại | Dừng khởi động ngay và giữ nguyên sandbox | Với Compose, dùng `factory/deploy/stack.sh check-sandbox` trên worker và kiểm tra [điều kiện triển khai](factory-operations.md) |
 | Model hoặc mức reasoning đã ghim không còn dùng được | Giữ lệnh trong hàng đợi khi có bằng chứng model hoặc mức đã chọn vắng mặt. Giữ nguyên hồ sơ | Kiểm tra **Agents & Models** và chính sách cấm model. Nếu cần đổi cấu hình, dùng run mới |
 | Hết quota | Chờ tín hiệu cho phép mới từ Codex hoặc các cửa sổ quota liên quan của đúng profile và nhóm model Antigravity. Không tự đổi tài khoản | Kiểm tra nhà cung cấp. Thời gian reset, phần trăm đã dùng của Codex hoặc một lần đọc thiếu dữ liệu không tự xóa trạng thái bị từ chối |
 | Worker ngắt trước biên nhận | Khi đủ bằng chứng, cấp mã lệnh mới, tối đa hai lần cho một lần bàn giao. Lệnh cũ mất quyền thực thi | Mở attempt mới để kiểm tra liên kết tới lệnh trước. Chỉ áp dụng run local đang chạy, không áp dụng sync hoặc PR |

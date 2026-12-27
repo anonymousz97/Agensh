@@ -651,6 +651,14 @@ export const topics: Topic[] = [
         body: "Đọc chi tiết trong thanh Project Run. Kiểm tra nhánh có commit, repo còn truy cập được, có ít nhất một lệnh nghiệm thu và chương trình nằm trong PATH của worker. Với PR hãy kiểm tra Docker, Compose và image. Sửa môi trường rồi thử khởi động lại. Tạo run mới nếu phải đổi runtime hoặc lệnh.",
       },
       {
+        title: "Linux từ chối mount cho sandbox Codex",
+        body: "Với Compose, chạy lệnh dưới đây từ thư mục gốc Agensh trên máy đã đặt FACTORY_HOME. Lệnh kiểm tra quyền ghi bên trong và bên ngoài thư mục tạm của worker, không gọi model. Nếu bị chặn, nhờ quản trị viên kiểm tra AppArmor, seccomp và user namespaces. Giữ nguyên sandbox và dùng máy tương thích. Khi kiểm tra đạt, hãy thử khởi động lại run.",
+        example: {
+          label: "Kiểm tra sandbox Codex",
+          code: "factory/deploy/stack.sh check-sandbox",
+        },
+      },
+      {
         title: "Check thất bại hoặc quá thời gian",
         body: "Mở **Xem attempt** để đọc mã thoát, log và revision. So sánh môi trường clone mới với máy phát triển. Xem lại phụ thuộc, thư mục làm việc, quyền đọc ghi, timeout và thời hạn run. Sửa nguyên nhân rồi dùng **Thử lại trong lượt mới** nếu có. Với đồng bộ nguồn, tạo yêu cầu mới từ Git tree.",
       },
