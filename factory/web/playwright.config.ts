@@ -11,6 +11,7 @@ export default defineConfig({
   use: { baseURL, trace: "retain-on-failure" },
   webServer: {
     command: "uv run --project .. python ../tests/e2e_server.py",
+    env: { FACTORY_E2E_WATCH_STDIN: "1" },
     url: baseURL + "/healthz",
     reuseExistingServer: false,
     gracefulShutdown: { signal: "SIGTERM", timeout: 15000 },

@@ -77,6 +77,10 @@ cần một run mới. Thao tác gia hạn không cấp quyền merge hay đổi
    `failure.json` nếu có và `acp/receipt.json` với ACP. Đối chiếu
    generation, PID, thời điểm, process group và con cháu với `ps`. Một mã
    PID có thể được dùng lại. Không gửi tín hiệu chỉ dựa trên PID đã lưu.
+   Một số bộ test tạo server ở nhóm tiến trình riêng. Kiểm tra cả thư mục
+   làm việc và cổng đang mở trước khi giao lại. Server thử nghiệm của
+   Factory tự dừng khi mất kết nối với Playwright. Với repo khác, cần
+   kiểm tra cách bộ test của repo đó dọn các tiến trình chạy nền.
    Kiểm tra cả CI theo nhãn `io.agensh.attempt`, `io.agensh.generation`,
    `io.agensh.project` trên đúng daemon. Chờ dừng hoặc kiểm tra thủ công
    trước khi đối soát. Giữ các log, checkout và receipt ở quyền riêng tư.

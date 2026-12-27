@@ -653,6 +653,17 @@ def history_fixtures(app, settings, repo):
         return {"ok": True}
 
 
+def stop_on_disconnect(server):
+    # Playwright starts this server in a separate process group. If the runner
+    # dies before teardown, its end of the stdin pipe still closes.
+    try:
+        while os.read(0, 4096):
+            pass
+    except OSError:
+        pass  # A socket reset also means the supervisor is gone.
+    server.should_exit = True
+
+
 with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitStack() as stack:
     root = Path(directory).resolve()
     repo = root / "fixture"
@@ -695,9 +706,13 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitSta
         history_fixtures(app, settings, repo)
         # Uvicorn replays SIGTERM after serving. Let the outer ExitStack remove disposable resources.
         signal.signal(signal.SIGTERM, lambda *_: None)
-        uvicorn.run(
+        config = uvicorn.Config(
             app, host="127.0.0.1", port=int(os.environ.get("FACTORY_E2E_PORT", "8790")), log_level="warning"
         )
+        server = uvicorn.Server(config)
+        if os.environ.get("FACTORY_E2E_WATCH_STDIN") == "1":
+            threading.Thread(target=stop_on_disconnect, args=(server,), daemon=True).start()
+        server.run()
     finally:
         runner.stopping.set()
         thread.join(timeout=25)
