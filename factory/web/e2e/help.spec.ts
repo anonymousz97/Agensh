@@ -248,3 +248,28 @@ test("Help topics fit a phone and export commands follow the selected project", 
   await expect(page.getByRole("article")).not.toContainText(ids[1]);
   await checkAccessibility(page);
 });
+
+test("Help covers one-review parallel runs, quota waits and measured goals", async ({
+  page,
+}) => {
+  await loginOperator(page);
+  for (const [topic, labels] of [
+    [
+      "runs",
+      [
+        "Song song · Tester độc lập · Một lần duyệt cuối",
+        "Tự phục hồi",
+        "chưa nhận lệnh",
+        "Dự báo token",
+      ],
+    ],
+    ["projects", ["Đánh giá lệnh", "Kiểm tra phạm vi"]],
+    ["sessions", ["Mức tự chủ của Factory", "Token theo mục tiêu", "P90"]],
+    ["git", ["upstream", "lần fetch"]],
+    ["admin", ["make -C factory endurance", "SOAK_SECONDS"]],
+  ] as const) {
+    await page.goto("/#/help?topic=" + topic);
+    for (const text of labels)
+      await expect(page.getByRole("article")).toContainText(text);
+  }
+});

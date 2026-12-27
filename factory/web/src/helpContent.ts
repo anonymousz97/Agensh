@@ -175,6 +175,15 @@ export const topics: Topic[] = [
         title: "Chọn cách bàn giao",
         body: "Chỉ bật **Bắt buộc PR Gitea** khi đã có Docker, image CI và người duyệt độc lập. Tùy chọn này áp dụng cả khi đồng bộ. Sau khi kết nối, chọn dự án ở đầu trang. Chủ dự án có thể thay lệnh trong **Cấu hình** khi không còn lượt chờ, đang chạy, đang review hoặc chưa rõ trạng thái. Tạo run mới để dùng lệnh mới.",
       },
+      {
+        title: "Đánh giá lệnh trước khi lưu",
+        body: "Chủ dự án mở cấu hình nghiệm thu, nhập mảng argv rồi chọn **Đánh giá lệnh**. Dùng ít nhất một bộ test hành vi chạy được trên repo. Chỉ kiểm tra cú pháp, build hoặc so toàn bộ cây với một commit cũ có thể bỏ sót lỗi hoặc chặn mọi thay đổi hợp lệ.",
+        note: "Khi lệnh thay đổi, tạo run mới để dùng cấu hình mới. Run cũ giữ bộ lệnh đã chốt. Kết quả phân tích tĩnh không chứng minh độ bao phủ.",
+      },
+      {
+        title: "Kiểm tra phạm vi công việc",
+        body: "Trong **Giao việc lớn**, mô tả tiêu chí cùng đường dẫn tương đối như services/dashboard/src/App.tsx. Chọn **Kiểm tra phạm vi**. Nếu lệnh chỉ chạy cho module khác, bổ sung kiểm thử đúng phần cần sửa và tạo run mới. Sau khi agent hoàn thành, mở diff trong Attempt để kiểm tra những tệp thực sự thay đổi.",
+      },
     ],
   },
   {
@@ -236,7 +245,7 @@ export const topics: Topic[] = [
       {
         title: "Kiểm tra mã gốc và theo dõi phiên",
         body: "Bật **Kiểm tra trước khi gọi model** nếu lệnh nghiệm thu chạy được trên commit gốc. Khi kiểm tra lỗi, lượt dừng trước khi gọi model. Xem lỗi và sửa môi trường hoặc lệnh. Nếu task phải sửa test đang đỏ hoặc tạo file mà lệnh yêu cầu, hãy tắt kiểm tra trước. Factory vẫn kiểm tra kết quả sau khi sửa.",
-        note: "Bật **Cảnh báo lệnh lặp** và **Cảnh báo chưa có chỉnh sửa** để thấy 3 lệnh liên tiếp giống nhau cho cùng kết quả hoặc 12 lệnh chưa thấy sự kiện sửa file. Cảnh báo thứ hai chỉ dùng cho quyền sửa. Các tín hiệu phụ thuộc vào dữ liệu Codex gửi về. Xem phiên trong **Token burn** trước khi quyết định hủy.",
+        note: "Hồ sơ Codex mới bật **Cảnh báo lệnh lặp** theo mặc định. Cùng một lệnh hoặc một chuỗi 2–4 lệnh cho cùng kết quả 3 lần sẽ tạo cảnh báo. Bật thêm **Cảnh báo chưa có chỉnh sửa** nếu muốn biết khi agent có quyền sửa đã chạy 12 lệnh mà chưa thấy sự kiện sửa file. Mở **Token burn** để xem chi tiết. Cảnh báo không tự hủy phiên.",
       },
       {
         title: "Chọn vai trò tự động",
@@ -245,7 +254,7 @@ export const topics: Topic[] = [
       {
         title: "Đặt quyền, giới hạn và model dự phòng",
         body: "Dùng **Chỉ đọc** để khảo sát trong run nội bộ. Dùng **Đọc và sửa** khi cần tạo thay đổi hoặc PR. Đặt thời gian chờ, token mỗi lượt và số lượt song song của vai trò trong dự án. Chọn model dự phòng hỗ trợ cùng mức reasoning.",
-        note: "Dự phòng chỉ áp dụng trước khi giao nếu model chính bị khóa hoặc vắng trong danh sách còn hạn. Một lượt đã giao giữ nguyên hồ sơ. Nếu gặp lỗi quota khi đang chạy, kiểm tra kết quả trước khi thử lại. Factory không tự phát lại lệnh.",
+        note: "Dự phòng chỉ áp dụng trước khi giao nếu model chính bị khóa hoặc vắng trong danh sách còn hạn. Một lượt đã giao giữ nguyên hồ sơ. Nếu gặp lỗi quota khi agent đã bắt đầu làm việc, kiểm tra kết quả trước khi thử lại. Factory không tự chạy lại lượt có thể đã thay đổi dữ liệu.",
       },
     ],
   },
@@ -281,7 +290,7 @@ export const topics: Topic[] = [
       {
         title: "Chọn quy trình và số lần nghiệm thu",
         body: "Trong **Tạo run → Quy trình**, chọn **Tester độc lập · Một lần duyệt cuối** cho việc lớn. Sau khi bạn duyệt kế hoạch, Factory làm lần lượt trên các nhánh riêng. Mỗi bước đạt được ghép tạm và cấp cho bước kế. Chủ dự án chỉ cần nghiệm thu một lần trên bản tổng hợp. Với Gitea, chủ dự án khác người giao việc duyệt PR cuối.",
-        note: "Muốn chạy nhiều bước độc lập cùng lúc, chọn **Tester độc lập · Duyệt từng việc** và cấp ít nhất hai worker, hoặc dùng **Tester theo rủi ro**. Khi duyệt từng việc, bước phụ thuộc chờ các việc liên quan được nghiệm thu. Chế độ **Không thêm Tester** vẫn chạy kiểm thử và giữ duyệt cuối của từng task.",
+        note: "Muốn chạy đồng thời và duyệt bản ghép, chọn **Song song · Tester độc lập · Một lần duyệt cuối** và cấp ít nhất hai worker. Muốn duyệt riêng từng đầu việc, chọn **Tester độc lập · Duyệt từng việc** hoặc **Tester theo rủi ro**. Khi duyệt từng việc, bước phụ thuộc chờ các việc liên quan được nghiệm thu. Chế độ **Không thêm Tester** vẫn chạy kiểm thử và giữ duyệt cuối của từng task.",
       },
       {
         title: "Tester kiểm tra gì và tốn bao nhiêu lượt",
@@ -347,6 +356,20 @@ export const topics: Topic[] = [
         body: "**Pause run** ngừng cấp việc mới cho run và cho lượt đang chạy thời gian kết thúc. Quá thời gian chờ, worker yêu cầu hủy. **Resume run** tiếp tục khi điều kiện cho phép. Thời hạn run vẫn tính cả lúc tạm dừng. **Stop run** kết thúc run, hãy đợi bàn giao xong rồi mới dừng.",
         note: "Tạm dừng cấp việc trên đầu trang là thao tác toàn Factory, giữ nguyên các lượt đang chạy. Muốn hủy riêng, mở chi tiết lượt trong Sessions.",
       },
+      {
+        title: "Chạy song song và chỉ nghiệm thu một lần",
+        body: "Tạo run với **Song song · Tester độc lập · Một lần duyệt cuối**. Chọn ít nhất 2 worker nếu máy còn chỗ. Kiểm tra cả số slot của host, dự án và vai trò. Trong **Giao việc lớn**, mô tả mục tiêu, yêu cầu Planner tự đọc repo và nêu tiêu chí. Duyệt đúng phụ thuộc một lần.",
+        note: "Ví dụ hai bước xử lý API và UI độc lập có thể chạy cùng lúc. Bước tích hợp chờ cả hai qua Tester. Nếu có nhiều nhánh kết thúc riêng, Factory hiển thị thêm bước tích hợp và tính cả chi phí của Developer và Tester trước khi duyệt. Mirror chỉ đổi sau khi chủ dự án nghiệm thu bản ghép.",
+      },
+      {
+        title: "Dự báo token trước khi duyệt",
+        body: "Xem **Dự báo token** khi chọn run, rồi xem lại sau khi Planner đề xuất hoặc bạn đổi số bước. Khi duyệt, số token cần thêm bao gồm các bước thực thi. Tổng dự kiến cộng phần Planner đã sử dụng đúng một lần. Nếu mới có ít mẫu, hãy xem mức tham khảo theo bước và kiểm tra lại khi có kết quả.",
+      },
+      {
+        title: "Tự phục hồi khi worker hoặc model gián đoạn",
+        body: "Tùy chọn **Tự phục hồi** bật sẵn khi tạo run trên giao diện. Lúc khởi động, Factory thử lại kết nối công cụ sau 15 và 60 giây. Khi chưa giao lệnh, Factory giữ hàng đợi nếu công cụ mất kết nối, model đã chọn biến mất hoặc nhà cung cấp báo hết quota. Xem lý do trong **Sessions**. Chờ xác nhận mới, kể cả khi đã qua giờ reset dự kiến.",
+        note: "Nếu worker gián đoạn, run nội bộ chỉ tự giao lại tối đa 2 lần khi có đủ bằng chứng worker chưa nhận lệnh. Lượt có khả năng đã chạy sẽ cần đối soát. Đồng bộ Git và Gitea không tự giao lại. Không chuyển tài khoản mgy hay model giữa chừng. Thời hạn run và ngân sách vẫn áp dụng.",
+      },
     ],
   },
   {
@@ -390,6 +413,20 @@ export const topics: Topic[] = [
         title: "Gỡ trần của run đang tạm dừng",
         body: "Đợi trạng thái **Đã pause**. Chủ dự án chọn **Tăng ngân sách run**, nhập mức mới hoặc đánh dấu **Bỏ hạn mức token của run**. Ghi lý do và xác nhận. Số đã dùng vẫn được giữ. Kiểm tra thời hạn, hạn mức dự án, Factory và hồ sơ agent trước khi chọn **Resume run**.",
         note: "Resume cho phép cấp việc tiếp từ hàng đợi. Nếu một lượt đã bị hủy sau thời gian chờ, kiểm tra phần việc còn lại rồi giao lại task. Run đã dừng hẳn cần tạo mới.",
+      },
+      {
+        title: "Phân biệt việc chờ và việc bị chặn",
+        body: "**Backlog** có thể đang chờ bước trước qua Tester hoặc chờ nghiệm thu. **Đã giao** có thể đang chờ slot, model hoặc hạn mức. Xem lý do trong **Sessions** và mở Attempt để xem lượt trước. Khi gặp **unknown**, xác minh tiến trình cũ đã dừng trước khi đối soát, kể cả khi thấy slot trống trên máy.",
+      },
+      {
+        title: "Đo mức tự chủ",
+        body: "Trong **Tiến độ → Mức tự chủ của Factory**, một kế hoạch tính một mục tiêu. Việc có agent giao riêng cũng tính một mục tiêu. Tỷ lệ tự đến bước duyệt lấy số mục tiêu đã đến bước duyệt cuối mà không hỏi hay cần hỗ trợ, chia cho tổng số đã nghiệm thu, chờ duyệt cuối và bị chặn. Xem thêm tỷ lệ riêng trên các mục tiêu đã nghiệm thu.",
+        note: "Không tính đồng bộ Git và việc chỉ kiểm thử. Duyệt kế hoạch ban đầu và nghiệm thu cuối là các bước dự kiến. Câu trả lời, duyệt trung gian, chạy lại hoặc tiếp tục thủ công được ghi riêng. Tự sửa và tự giao lại khi chưa nhận lệnh không phải can thiệp của bạn.",
+      },
+      {
+        title: "So chi phí và phát hiện lặp",
+        body: "Trong **Token burn**, chọn toàn kỳ và bỏ lọc theo Attempt. Mở **Token theo mục tiêu** để tìm phần việc dùng nhiều token. Xem cả số lượt Tester, tự sửa, cảnh báo lặp và phần đọc cache. Bấm tên để mở lại kế hoạch hoặc lần chạy gần nhất.",
+        note: "Dự báo dùng trung vị số token của các mẫu cùng dự án đã đến bước duyệt, ưu tiên cùng model và quy trình. Từ 5 mẫu, P90 cho biết mức cao trong lịch sử. Dự báo nhiều bước nhân mức từng bước với số bước, kể cả bước tích hợp. Đây là tham khảo, không tự đặt trần.",
       },
     ],
   },
@@ -486,6 +523,11 @@ export const topics: Topic[] = [
         },
         note: "Với Compose dùng factory/deploy/stack.sh admin export PROJECT_ID /archives/reviewed. Bản xuất không có remote. Export không thay thế sao lưu dữ liệu Factory.",
       },
+      {
+        title: "Phát hiện nhánh cũ hoặc phân kỳ",
+        body: "Mở **Kiểm tra trước khi giao** để so mirror với nhánh nguồn đã đăng ký và bản ghi upstream có sẵn trên máy. Thời điểm cập nhật bản ghi có thể khác lần fetch gần nhất. Factory không tự liên hệ remote. Nếu cần, cập nhật bản ghi trong repo nguồn rồi làm mới trang.",
+        note: "Nếu nguồn mới hơn, mở **Git tree**, kiểm tra diff và thực hiện đồng bộ qua nghiệm thu. Khi hai phía phân kỳ, đối chiếu commit riêng của từng nhánh và xử lý xung đột trước khi chạy tiếp. Khi mirror thay đổi sau lúc xem trước, làm mới để giao đúng commit.",
+      },
     ],
   },
   {
@@ -539,6 +581,15 @@ export const topics: Topic[] = [
           label: "Kiểm tra Compose đã cài",
           code: "factory/deploy/stack.sh status\nfactory/deploy/stack.sh compose exec worker codex login status",
         },
+      },
+      {
+        title: "Kiểm thử vận hành dài ngày",
+        body: "Tại thư mục gốc repo Agensh đã cài môi trường Factory, chạy bài thử trên hai repo Git và DB SQLite tạm. Lệnh tạo API và worker riêng, kiểm tra hai slot, gửi lại cùng mã lệnh, khởi động lại dịch vụ và đối chiếu log cùng SHA. Không gọi model.",
+        example: {
+          label: "Chạy thử 48 giờ trên máy kiểm thử",
+          code: "make -C factory endurance SOAK_SECONDS=172800 SOAK_INTERVAL=25",
+        },
+        note: "Giữ máy và terminal hoạt động. Xem kết quả cuối khi tiến trình thoát với mã 0. Bài này đo độ ổn định của điều phối và kiểm thử, không đo chất lượng trả lời của model.",
       },
     ],
   },
