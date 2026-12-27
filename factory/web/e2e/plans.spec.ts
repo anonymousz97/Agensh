@@ -304,3 +304,85 @@ test("A text reply alone cannot transfer an integration defect to a writer", asy
     ]);
   expect((await (await page.request.get(path)).json()).state).toBe("planning");
 });
+
+test("a stopped local run keeps the final review above closed plans without offering a new dispatch", async ({
+  page,
+}) => {
+  const { root, run, headers } = await openProject(
+    page,
+    "Stopped final review",
+  );
+  const goal = "Chờ chủ dự án đọc bản ghép";
+  const draft = await (
+    await page.request.post(root + "/plans", {
+      headers,
+      data: { run_id: run.id, goal, idempotency_key: "stopped-review-ui" },
+    })
+  ).json();
+  // Only present an archived history in the browser. Leave the actual plan unapproved.
+  const reviewed = {
+    ...draft,
+    state: "running",
+    run_state: "stopped",
+    delivery: "local",
+    workflow: "parallel",
+    approved_by: "operator",
+    dispatch_by: "operator",
+    total: 1,
+    done: 0,
+    ready_for_review: 1,
+    steps: [
+      {
+        title: "Thay đổi",
+        description: "Tích hợp",
+        criteria: "Kiểm tra",
+        role: "developer",
+        depends_on: [],
+      },
+    ],
+    items: [
+      { ...draft.items[0], status: "planned" },
+      {
+        ...draft.items[0],
+        id: "c".repeat(32),
+        position: 1,
+        status: "review",
+        phase: "qa",
+        title: "Thay đổi",
+        attempt_id: "d".repeat(32),
+        head_sha: "1".repeat(40),
+      },
+    ],
+  };
+  const path = root + "/plans/" + draft.id;
+  const closed = [0, 1, 2].map((n) => ({
+    ...reviewed,
+    id: String(n).repeat(32),
+    goal: "Closed PR " + n,
+    delivery: "gitea",
+  }));
+  await page.route("**" + root + "/plans", (route) =>
+    route.fulfill({ json: [...closed, reviewed] }),
+  );
+  await page.route("**" + path, (route) => route.fulfill({ json: reviewed }));
+  await page
+    .getByRole("button", { name: "Làm mới dữ liệu", exact: true })
+    .click();
+  const rows = page.getByRole("region", { name: "Việc lớn" });
+  const item = rows.getByRole("button").filter({ hasText: goal });
+  await expect(item).toContainText("Chờ duyệt cuối");
+  await expect(item).toContainText(/đã dừng/i);
+  await expect(
+    rows.getByRole("button").filter({ hasText: "Chờ duyệt cuối" }),
+  ).toHaveCount(1);
+  await item.click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("button", { name: /Xem bản ghép cuối/ }),
+  ).toBeVisible();
+  await expect(dialog).not.toContainText("giao việc lớn trên run mới");
+  await expect(
+    dialog.getByRole("button", { name: /Start run|Tiếp tục run/ }),
+  ).toHaveCount(0);
+  expect((await (await page.request.get(path)).json()).state).toBe("planning");
+});

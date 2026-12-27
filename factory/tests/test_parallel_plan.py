@@ -4,14 +4,16 @@ import pytest
 from sqlalchemy import select
 from test_plans import project_path, proposed
 from test_revision import candidate
+from test_runs import action, latest
 from test_verification import implement, verify
 from test_verification import worker as worker
 
 from agensh_factory import continuations, verification
 from agensh_factory.domain import Rejected
 from agensh_factory.gitops import git, mirror_path, resolve
-from agensh_factory.models import Attempt, Project, Run, Task
+from agensh_factory.models import Attempt, Project, Run, Task, WorkPlan
 from agensh_factory.plans import advance
+from agensh_factory.runs import reconcile
 from agensh_factory.scheduler import Admission
 
 
@@ -96,6 +98,48 @@ def test_two_concurrent_roots_and_single_checked_tip(client, project, worker, re
     assert [s["status"] for s in result["items"][1:]] == ["done"] * 3
     assert resolve(mirror, "main") == qa.head_sha
     assert resolve(repository, "main") == base
+
+
+def test_stopped_local_run_keeps_final_review_visible_and_accepts_the_pinned_tip(
+    client, project, worker, repository
+):
+    run, url, plan, mirror = parallel(client, project, worker)
+    roots(worker)
+    base = resolve(repository, "main")
+    with worker.sessions.begin() as db:
+        implement(db, worker)
+        final = verify(db, worker)
+        assert final.status == "review"
+    action(client, project, latest(client, project, run), "stop").raise_for_status()
+    with worker.sessions.begin() as db:
+        reconcile(db, worker.settings)
+        assert db.get(Run, run["id"]).state == "stopped"
+        # A newer page of historical plans must not bury an actionable local review.
+        db.add_all(
+            WorkPlan(
+                project_id=project["id"],
+                run_id=run["id"],
+                goal="Archived plan",
+                state="discarded",
+                request_key=f"archived-{n}",
+                created_by="operator",
+            )
+            for n in range(100)
+        )
+    root = project_path(project)
+    listed = client.get(root + "/plans").raise_for_status().json()
+    assert len(listed) == 100 and listed[0]["id"] == plan["id"]
+    assert listed[0]["delivery"] == "local" and listed[0]["run_state"] == "stopped"
+    assert listed[0]["ready_for_review"] == 1 and listed[0]["staged"] == 2
+    accept = root + "/attempts/" + final.id + "/accept"
+    assert client.post(accept, json=dict(head_sha=base, reason="Wrong revision")).status_code == 409
+    assert resolve(mirror, "main") == base
+    client.post(
+        accept, json=dict(head_sha=final.head_sha, reason="Reviewed complete delivery")
+    ).raise_for_status()
+    assert client.get(url).json()["state"] == "completed"
+    assert resolve(mirror, "main") == final.head_sha and resolve(repository, "main") == base
+    assert latest(client, project, run)["state"] == "stopped"
 
 
 @pytest.mark.parametrize("leaves", [1, 20])

@@ -23,9 +23,22 @@ import {
 import { PlanReview } from "./PlanReview";
 import { PreviewChecks, Readiness, useReadiness } from "./Readiness";
 
+function hasLocalReview(plan: PlanRow | Plan) {
+  return (
+    plan.state === "running" &&
+    plan.delivery === "local" &&
+    combined(plan.workflow) &&
+    ("items" in plan
+      ? plan.items.some((item) => item.position > 0 && item.status === "review")
+      : !!plan.ready_for_review)
+  );
+}
+
 function rowSummary(plan: PlanRow) {
   if (plan.state === "completed" || plan.state === "discarded")
     return labels[plan.state];
+  if (!canAssign(plan) && hasLocalReview(plan))
+    return "Chờ duyệt cuối · Run " + labels[plan.run_state].toLowerCase();
   if (!canAssign(plan)) return "Run · " + labels[plan.run_state];
   if (plan.questions) return plan.questions + " câu hỏi";
   if (plan.blocked_reason) return "Tạm ngừng giao";
@@ -50,7 +63,7 @@ export function PlanList({
   const [expanded, setExpanded] = useState(false);
   if (!rows.length) return null;
   const priority = (p: PlanRow) =>
-    closedRun(p)
+    closedRun(p) && !hasLocalReview(p)
       ? 3
       : p.questions
         ? 0
@@ -402,7 +415,9 @@ export function ReadPlan({
                   {run?.reason ? " · " + run.reason : ""}
                   {closedRun(plan) &&
                     !["completed", "discarded"].includes(plan.state) &&
-                    " · Muốn phân tích lại mục tiêu này, hãy giao việc lớn trên run mới."}
+                    (hasLocalReview(plan)
+                      ? " · Bản ghép đang chờ duyệt cuối. Mở “Xem bản ghép cuối” để kiểm tra và nghiệm thu trong mirror."
+                      : " · Muốn phân tích lại mục tiêu này, hãy giao việc lớn trên run mới.")}
                 </span>
                 {run && canStart && canAssign(plan) && (
                   <button

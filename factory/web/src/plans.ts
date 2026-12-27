@@ -75,6 +75,7 @@ type PlanBase = {
   id: string;
   run_id: string;
   run_state: string;
+  delivery?: "local" | "gitea";
   workflow?: RunRecord["workflow"];
   project_id: string;
   goal: string;
@@ -94,7 +95,6 @@ export type PlanRow = PlanBase & {
   planner_status: string;
 };
 export type Plan = PlanBase & {
-  delivery?: "local" | "gitea";
   repair_integration?: boolean;
   repair_readers?: string[];
   proposal_id: string | null;

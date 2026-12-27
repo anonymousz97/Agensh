@@ -149,7 +149,7 @@ Xem [thao tác trên UI](factory-plans.md) và
 | Thao tác | Ràng buộc và kết quả |
 | --- | --- |
 | `POST` tại tiền tố | Operator hoặc owner gửi `run_id`, `goal` và `idempotency_key`. Lặp cùng người, khóa và nội dung trả cùng kế hoạch. Chỉ tạo bước 0 với quyền đọc |
-| `GET` tại tiền tố hoặc `GET /{id}` | Danh sách tối đa 100 kế hoạch, có thể lọc bằng `run_id`. Chi tiết có trạng thái run, các bước, ID attempt mới nhất và số liệu token của toàn bộ lượt thuộc kế hoạch. Viewer không thấy hội thoại hoặc các bước chưa duyệt |
+| `GET` tại tiền tố hoặc `GET /{id}` | Danh sách tối đa 100 kế hoạch, có thể lọc bằng `run_id`. Trả `delivery` và `run_state`, ưu tiên kế hoạch đang hoạt động và bản ghép nội bộ còn chờ duyệt, kể cả khi run đã dừng. Chi tiết có trạng thái run, các bước, ID attempt mới nhất và số liệu token của toàn bộ lượt thuộc kế hoạch. Viewer không thấy hội thoại hoặc các bước chưa duyệt |
 | `POST /{id}/answers` | Operator hoặc owner gửi `attempt_id` đang hỏi và `answer`. Chấp nhận một câu trả lời, xếp một lượt mới trên cùng run. Lặp cùng lời đáp và người gửi không tạo thêm lượt |
 | `POST /{id}/approve` | Gửi `proposal_id`, `summary`, `steps` đã xem lại. Chỉ nhận đúng đề xuất đang chờ, kiểm tra tất cả vai trò và phụ thuộc, tạo task và giao bước đủ điều kiện trong một giao dịch. Duyệt lặp cùng nội dung và người duyệt trả cùng kết quả |
 | `POST /{id}/discard` | Gửi `proposal_id` của đề xuất chưa duyệt. Không tạo task con |

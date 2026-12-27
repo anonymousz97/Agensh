@@ -181,6 +181,11 @@ gián đoạn](factory-recovery.md).
   token để Tester kiểm tra bản ghép. Với `manual`, recheck không gọi
   model. Đọc lại diff và duyệt SHA mới.
   Xung đột được ghi trong **Conflicts**.
+- Nếu run nội bộ đã dừng và bản ghép đang **Chờ duyệt cuối**, mở
+  **Giao việc → Việc lớn → Xem bản ghép cuối**. Chủ dự án có thể xem
+  diff, kiểm tra bằng chứng và nghiệm thu toàn bộ kế hoạch trên đúng SHA
+  mà không khởi động lại run. Với Gitea, hãy giữ run hoạt động hoặc tạm
+  dừng đến khi owner độc lập duyệt và PR được tích hợp.
 - Khi agent thất bại hoặc bị hủy, kiểm tra log và chủ động chọn thử lại.
   Nếu lần kiểm tra trên nền mới thất bại, **Giao lại cho agent · Dùng token**
   mở một lượt agent mới.

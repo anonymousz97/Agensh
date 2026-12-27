@@ -382,6 +382,11 @@ export const topics: Topic[] = [
         note: "Ví dụ hai bước xử lý API và UI độc lập có thể chạy cùng lúc. Bước tích hợp chờ cả hai qua Tester. Nếu có nhiều nhánh kết thúc riêng, Factory hiển thị thêm bước tích hợp và tính cả chi phí của Developer và Tester trước khi duyệt. Mirror chỉ đổi sau khi chủ dự án nghiệm thu bản ghép.",
       },
       {
+        title: "Tìm bản ghép còn chờ duyệt khi run đã dừng",
+        body: "Trong **Giao việc → Việc lớn**, mở kế hoạch có nhãn **Chờ duyệt cuối** và chọn **Xem bản ghép cuối**. Với mirror nội bộ, chủ dự án vẫn có thể kiểm tra diff và nghiệm thu đúng commit khi run đã dừng. Thao tác này không gọi lại agent.",
+        note: "Với PR Gitea, giữ run hoạt động hoặc tạm dừng cho đến khi chủ dự án độc lập duyệt và PR được tích hợp.",
+      },
+      {
         title: "Dự báo token trước khi duyệt",
         body: "Xem **Dự báo token** khi chọn run, rồi xem lại sau khi Planner đề xuất hoặc bạn đổi số bước. Khi duyệt, số token cần thêm bao gồm các bước thực thi. Tổng dự kiến cộng phần Planner đã sử dụng đúng một lần. Nếu mới có ít mẫu, hãy xem mức tham khảo theo bước và kiểm tra lại khi có kết quả.",
       },

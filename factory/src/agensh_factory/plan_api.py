@@ -69,6 +69,7 @@ def overview(plan, run):
         project_id=plan.project_id,
         run_id=plan.run_id,
         run_state=state,
+        delivery=run.delivery,
         workflow=run.workflow,
         goal=plan.goal,
         state=plan.state,
@@ -209,7 +210,6 @@ def detail(db, plan):
     visible = can_operate or bool(plan.approved_by)
     return {
         **overview(plan, run),
-        "delivery": run.delivery,
         "repair_integration": delegated,
         "repair_readers": reader_roles(routing_context(db, plan.project_id), run)
         if can_operate and plan.state == "review"
@@ -315,18 +315,34 @@ def register_plans(app, DB, USER, settings):
     def list_plans(project_id: str, run_id: Id | None = None, db=DB, user=USER):
         get_project(db, project_id)
         query = (
-            select(WorkPlan, Run.state, Run.desired_state, Run.workflow)
+            select(WorkPlan, Run.state, Run.desired_state, Run.workflow, Run.delivery)
             .join(Run, Run.id == WorkPlan.run_id)
             .where(WorkPlan.project_id == project_id, Run.project_id == project_id)
         )
         if run_id:
             scoped_run(db, project_id, run_id)
             query = query.where(WorkPlan.run_id == run_id)
+        # A stopped local run can still have a final, owner-reviewable delivery.
+        # Rank it before archived plans, even when the project has more than 100 plans.
+        local_review = and_(
+            WorkPlan.state == "running",
+            Run.delivery == "local",
+            Run.workflow.in_(("integrated", "parallel")),
+            select(Task.id)
+            .where(
+                Task.project_id == project_id,
+                Task.plan_id == WorkPlan.id,
+                Task.plan_step > 0,
+                Task.status == "review",
+            )
+            .exists(),
+        )
         query = (
             query.options(defer(WorkPlan.steps), defer(WorkPlan.summary))
             .order_by(
-                (
-                    WorkPlan.state.in_(("planning", "review", "running")) & (Run.desired_state != "stopped")
+                or_(
+                    local_review,
+                    WorkPlan.state.in_(("planning", "review", "running")) & (Run.desired_state != "stopped"),
                 ).desc(),
                 WorkPlan.created_at.desc(),
                 WorkPlan.id.desc(),
