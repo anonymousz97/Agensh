@@ -52,6 +52,11 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
    phiên bản yêu cầu và slot. Một slot chỉ có một attempt. Receiver ghi
    biên nhận trước khi gọi agent. Agensh ACP cần thêm xác nhận cấp quyền
    qua stdin. Board CLAIM không cấp quyền chạy.
+   Ngay trước khi gọi agent, worker xác minh thư mục của lượt chạy,
+   nhánh `factory/<attempt_id>` và commit khởi đầu. Với lượt sửa hoặc ghép,
+   commit này có thể khác nhánh nền. Nếu không xác minh được, worker dừng
+   ở bước `checkout` trước khi mở phiên. Khi giao lại, agent dùng nhánh
+   của lượt mới dù lịch sử trao đổi còn nhắc đến nhánh cũ.
 4. Worker gia hạn lease khi giám sát tiến trình. Mỗi bước bàn giao kiểm
    tra lại quyền của generation. Khi lease hết hoặc worker mất xác nhận,
    attempt chuyển `unknown`, task bị chặn. Giữ slot đến khi đối soát.

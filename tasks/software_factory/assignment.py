@@ -15,6 +15,10 @@ def render_assignment(identity, title, description, criteria):
     fields = '\n'.join(f'{key}={value if value is not None else "standalone"}' for key, value in identity.items())
     return (
         f'{ROLE}\n\nAssignment\n{fields}\nbranch=factory/{identity["attempt_id"]}\n'
+        'The runner verified this checkout, branch and starting revision before launch. '
+        'Each attempt has its own branch. Ignore branch IDs from prior turns. '
+        'If in doubt, compare the current branch to the branch field programmatically. '
+        'Continue on a match without asking for confirmation. Stop on a confirmed mismatch.\n'
         f'\nTask\n{title}\n\n{description}\n\nAcceptance criteria\n{criteria}\n'
     )
 

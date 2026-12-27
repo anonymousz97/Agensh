@@ -97,6 +97,19 @@ def direct_command(settings, run, row, prompt):
     return [*args, "--", prompt]
 
 
+def verify_checkout(settings, attempt_id, path, expected_head):
+    """Verify the exact starting ref in the assigned clone, including a repair or merged tip."""
+    from .worktrees import observe
+
+    current = observe(settings, attempt_id, str(path))
+    if (
+        current["state"] != "observed"
+        or current["branch"] != "factory/" + attempt_id
+        or current["sha"] != expected_head
+    ):
+        raise ValueError("Cannot verify the assigned checkout branch and revision. Agent was not started")
+
+
 def verify_read_only(path, base):
     from .gitops import git, resolve
 

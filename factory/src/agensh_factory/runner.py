@@ -31,7 +31,7 @@ from . import (
     verification,
 )
 from .activity import Recorder
-from .assignment import direct_command, identity, instructions, verify_read_only
+from .assignment import direct_command, identity, instructions, verify_checkout, verify_read_only
 from .budget import interrupt_if_exhausted
 from .capacity import Processes
 from .check_output import CheckOutput
@@ -497,14 +497,15 @@ class Runner:
             phase = "setup"
             base_checks = None
             preparation.prepare(self, run, row, project, path)
-            if row.runtime in ("agensh", "codex", "antigravity"):
+            if row.runtime in repairs.AGENTS:
                 phase = "instructions"
+                assignment_head = (row.repair or {}).get("head_sha", checkout_head)
                 prompt = instructions(
                     self.settings,
                     row,
                     task,
                     checkout=path,
-                    base=(row.repair or {}).get("head_sha", checkout_head),
+                    base=assignment_head,
                     brief=brief,
                     review_context=review_context,
                 )
@@ -532,6 +533,9 @@ class Runner:
             if conflicts:
                 phase = "integration"
                 prompt += parallel.prepare(path, issue)
+            if row.runtime in repairs.AGENTS:
+                phase = "checkout"
+                verify_checkout(self.settings, attempt_id, path, assignment_head)
             if row.runtime == "agensh":
                 phase = "agent-acp"
                 from .acp_dispatch import command, confirmed
