@@ -103,6 +103,8 @@ export function taskRecovery(
 }
 
 function retryLabel(item: Attempt, fresh: boolean) {
+  if (item.retry_stage === "repair" && !fresh)
+    return "Sửa tiếp từ lần kiểm tra lỗi · Dùng token";
   if (item.tester_handoff_sha || item.retry_requires_fresh)
     return fresh
       ? "Làm lại từ nhánh gốc · Dùng token"
@@ -184,6 +186,9 @@ export function AttemptRecovery({
     (!blockedHandoff || canResumeTester || fresh);
   function nextAction() {
     if (sourceStopped) {
+      const original = sourceRun ?? olderRun;
+      if (original?.delivery === "local" && original.reason === "deadline")
+        return "Run cũ hết thời hạn. Chủ dự án có thể chọn Gia hạn run trong Giao việc để tiếp tục từ kết quả đã lưu.";
       if (restartRun)
         return (
           "Run cũ đã dừng hẳn. Làm lại sẽ chạy Developer từ nhánh gốc trong run “" +

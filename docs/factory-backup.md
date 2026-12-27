@@ -97,6 +97,9 @@ nằm trong archive. Sau restore, cần kiểm tra lại công cụ, profile, qu
 và tình trạng run. Việc bật tự phục hồi không cấp quyền chạy lại các lệnh
 được khôi phục từ bản sao lưu.
 
+Từ `0028`, bản sao lưu giữ mốc gia hạn `renewed_at` cùng mốc bắt đầu
+ban đầu. Restore không cấp thêm thời gian hoặc làm mới ngân sách.
+
 ## Kiểm chứng
 
 `factory/tests/test_backup.py`, `test_maintenance.py`, `test_restore.py` và

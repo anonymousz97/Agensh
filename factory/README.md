@@ -133,6 +133,8 @@ nhân 1,5, cộng 120 giây và làm tròn lên phút. Mỗi tiến trình có t
 phút đến 24 giờ khi tính tự động. Thời hạn run tự tính bằng 8 lần timeout,
 ít nhất 6 giờ và tối đa 7 ngày. Đặt thời hạn dài hơn nếu cần chờ duyệt.
 Giới hạn thấp hơn trong hồ sơ agent vẫn áp dụng cho tiến trình agent.
+Nếu máy ngủ quá lâu, chủ dự án có thể [gia hạn run nội bộ đã hết giờ](../docs/factory-recovery.md#khi-máy-ngủ-hoặc-run-hết-giờ)
+sau khi đối soát. Gia hạn giữ nguyên ngân sách và các bước đã qua Tester.
 
 ## Giao việc lớn
 

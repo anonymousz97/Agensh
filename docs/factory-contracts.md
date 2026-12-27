@@ -9,7 +9,7 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
 
 | Đối tượng | Nơi xác nhận | Khi thiếu bằng chứng |
 | --- | --- | --- |
-| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0027 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0028 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
 | Cấu hình agent | Phiên bản chung, phiên bản dự án và bản chụp tại lúc dispatch | Giữ mặc định runtime nếu không có lựa chọn. Không dùng cấu hình để suy ra usage |
 | Git và nhánh tích hợp | Bare mirror riêng theo project | Dừng tích hợp khi base hoặc head đổi |
 | Checkout của worker | Quan sát theo attempt và thời điểm | Giữ lần quan sát cuối hoặc báo thiếu dữ liệu |
@@ -76,11 +76,16 @@ các lượt. Run cũ giữ `manual`. Downgrade từ chối nếu làm mất d�
 Không hạ schema khi đã có run dùng `parallel`, bật tự phục hồi hoặc
 còn bản ghi chờ và cấp lại. Nâng cấp API, worker, web và mã tác vụ cùng lúc.
 
+`0028` thêm `Run.renewed_at`. Trường `deadline_at` trên API là thời điểm
+gia hạn gần nhất cộng `duration`. Trước khi gia hạn, mốc tính là `started_at`.
+Chưa khởi chạy thì cả hai mốc có thể là `null`. Không hạ schema khi đã có gia hạn.
+
 | Yêu cầu | Hành vi |
 | --- | --- |
 | `GET /workspace` | Trả `timeout`, `duration`, `samples` của dự án và gợi ý từ lockfile cho owner. Không chạy lệnh |
 | `PUT /checks` | Owner gửi `checks` và tùy chọn `setup` dạng mảng argv. Bỏ trường `setup` để giữ nguyên, gửi `[]` để xóa. Run local chụp cả hai khi tạo |
 | `POST /runs` | Chọn `workflow` lúc tạo. API mặc định `manual` và `auto_recover: false`. Có thể bỏ hoặc gửi null cho `timeout` và `duration` để tự tính. Run chỉ chạy checks dùng `manual` |
+| `POST /runs/{run_id}/commands` | Với `action=renew`, gửi `version` và `idempotency_key`. Chỉ owner được gia hạn run local đã dừng vì `deadline`. Phải còn ngân sách, giữ chính sách nghiệm thu và không còn lượt chờ đối soát. Theo dõi lệnh tới khi worker xác nhận |
 | `GET /readiness` | So Git và đánh giá bộ lệnh hiện có. Có thể lọc `run_id`, `task_id` hoặc `attempt_id`. Nếu có attempt thì đối chiếu cùng task, run và dự án, dùng phạm vi diff khi đọc được. Không liên hệ remote hay khởi chạy lệnh |
 | `POST /readiness/preview` | Xem trước theo `goal`, tùy chọn `run_id`. Chỉ owner được gửi mảng `checks` dự kiến và không kèm `run_id`. Không ghi cấu hình hoặc trả lại argv |
 | `GET /autonomy` | Tối đa 200 mục tiêu gần nhất. Tham số `limit` từ 1 đến 200 và `run_id` tùy chọn. Trả `summary`, `goals` và `truncated`. Không tính sync và task chỉ chạy lệnh |

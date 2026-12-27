@@ -357,6 +357,11 @@ export const topics: Topic[] = [
         note: "Tạm dừng cấp việc trên đầu trang là thao tác toàn Factory, giữ nguyên các lượt đang chạy. Muốn hủy riêng, mở chi tiết lượt trong Sessions.",
       },
       {
+        title: "Tiếp tục sau khi máy ngủ hoặc run hết giờ",
+        body: "Nếu một lượt có trạng thái **Chưa rõ**, quản trị viên phải kiểm tra tiến trình và đối soát trước. Với run nội bộ dừng vì hết thời hạn, chủ dự án chọn **Gia hạn run** để kiểm tra lại môi trường và cấp thêm đúng khoảng thời gian ban đầu. Ngân sách và kết quả Tester được giữ nguyên. Các bước đủ điều kiện trong kế hoạch đã duyệt có thể tự chạy tiếp.",
+        note: "Ở lượt bị gián đoạn, mở **Xem attempt** rồi thử lại. Factory dùng lại báo cáo Tester hoặc lần kiểm tra lỗi trên đúng commit khi còn hợp lệ. Nếu yêu cầu đã đổi, hãy xem lại phạm vi trước khi chọn làm lại từ nhánh gốc. Không thể gia hạn run Gitea hoặc run đã dừng thủ công.",
+      },
+      {
         title: "Chạy song song và chỉ nghiệm thu một lần",
         body: "Tạo run với **Song song · Tester độc lập · Một lần duyệt cuối**. Chọn ít nhất 2 worker nếu máy còn chỗ. Kiểm tra cả số slot của host, dự án và vai trò. Trong **Giao việc lớn**, mô tả mục tiêu, yêu cầu Planner tự đọc repo và nêu tiêu chí. Duyệt đúng phụ thuộc một lần.",
         note: "Ví dụ hai bước xử lý API và UI độc lập có thể chạy cùng lúc. Bước tích hợp chờ cả hai qua Tester. Nếu có nhiều nhánh kết thúc riêng, Factory hiển thị thêm bước tích hợp và tính cả chi phí của Developer và Tester trước khi duyệt. Mirror chỉ đổi sau khi chủ dự án nghiệm thu bản ghép.",

@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter
 from pydantic import Field, field_validator
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import defer
 
 from . import plan_recheck, plans, repairs
@@ -121,7 +121,10 @@ def pending_questions(db, user, admin):
                 and_(
                     Run.desired_state != "stopped",
                     Run.state.not_in(("stopped", "stopping", "failed", "blocked")),
-                    or_(Run.started_at.is_(None), Run.started_at + Run.duration > time.time()),
+                    or_(
+                        Run.started_at.is_(None),
+                        func.coalesce(Run.renewed_at, Run.started_at) + Run.duration > time.time(),
+                    ),
                 ),
             ),
             select(Control.id).where(Control.id == 1, Control.restore_id.is_(None)).exists(),

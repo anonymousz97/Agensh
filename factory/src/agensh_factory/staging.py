@@ -4,7 +4,7 @@ import time
 
 from sqlalchemy import select
 
-from .continuations import delivery_checks, green
+from .continuations import delivery_checks, green, implementation
 from .domain import Rejected, audit, get_project
 from .gitops import GitError, git, mirror_path, resolve
 from .models import Attempt, Task, WorkPlan
@@ -171,6 +171,7 @@ def verified(db, settings, repo, project, task, run, qa):
     """Recheck both receipts and both immutable refs, including previously staged work."""
     flow = qa.flow or {}
     author = db.get(Attempt, flow["source_id"]) if flow.get("source_id") else None
+    developer = implementation(db, author) if author else None
     checks = run.checks if run else project.checks
     if (
         flow.get("kind") != "qa"
@@ -183,7 +184,8 @@ def verified(db, settings, repo, project, task, run, qa):
         or qa.agent_role != "tester"
         or (qa.agent_profile or {}).get("permissions") != "read-only"
         or not qa.native_session
-        or qa.native_session == author.native_session
+        or not developer.native_session
+        or qa.native_session == developer.native_session
         or qa.head_sha != author.head_sha
         or qa.base_sha != author.base_sha
         or any(flow.get(k) != v for k, v in pin(author).items())

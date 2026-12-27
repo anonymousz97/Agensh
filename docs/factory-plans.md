@@ -175,9 +175,10 @@ gián đoạn](factory-recovery.md).
   Nếu lần kiểm tra trên nền mới thất bại, **Giao lại cho agent · Dùng token**
   mở một lượt agent mới.
 - Nếu người duyệt mất quyền, một operator hoặc owner có thể **Tiếp quản
-  việc giao task**. Nếu run đã dừng hoặc hết thời hạn, tạo run mới và
-  giao lại phần còn thiếu. Factory không tự chuyển kế hoạch sang run
-  hay tài khoản khác.
+  việc giao task**. Nếu run local đã hết thời hạn, chủ dự án có thể
+  [gia hạn run](factory-recovery.md#khi-máy-ngủ-hoặc-run-hết-giờ) sau khi đối soát.
+  Nếu đã dừng vì lý do khác, tạo run mới và giao lại phần còn thiếu.
+  Factory không tự chuyển kế hoạch sang run hay tài khoản khác.
 
 Xem [giao thức API](factory-contracts.md#kế-hoạch-trong-một-project-run)
 và [kiểm thử tích hợp](factory-implementation.md#giao-việc-lớn).

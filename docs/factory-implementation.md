@@ -69,6 +69,10 @@ Không cần khởi động Mattermost, board-service hoặc toàn bộ cụm be
 
 ## Giao việc lớn
 
+Từ `0028`, owner có thể [gia hạn run nội bộ đã hết giờ](factory-recovery.md#khi-máy-ngủ-hoặc-run-hết-giờ).
+[Kiểm thử](../factory/tests/test_deadline_recovery.py) đối chiếu thời hạn,
+quyền, cấu hình, lịch sử, ngân sách và lệnh lặp.
+
 Từ `0027`, chế độ `parallel` cho phép ghép nhiều nhánh đã qua Tester
 và nghiệm thu một lần. Xem [quyết định thiết kế](decisions/ADR-001-factory-plan-handoff.md)
 và [các tình huống Git](../factory/tests/test_parallel_plan.py).

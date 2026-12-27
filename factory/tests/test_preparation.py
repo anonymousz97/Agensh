@@ -136,7 +136,7 @@ def test_per_project_measured_timings_and_no_setup_commands_to_nonowners(client,
         assert db.get(Run, run["id"]).setup == PREP
 
 
-@pytest.mark.parametrize("policy", ["manual", "integrated", "setup", "recovery", "parallel"])
+@pytest.mark.parametrize("policy", ["manual", "integrated", "setup", "recovery", "parallel", "renewed"])
 def test_schema_upgrade_keeps_legacy_runs_and_prevents_loss_of_new_policies(
     client, project, settings, worker, policy
 ):
@@ -171,13 +171,21 @@ def test_schema_upgrade_keeps_legacy_runs_and_prevents_loss_of_new_policies(
     elif policy in ("parallel", "recovery"):
         with pytest.raises(RuntimeError, match="Cannot discard recovery"):
             command.downgrade(config, "0026")
+        # The independent 0028 downgrade can succeed before 0027 rejects the next step.
+        migrate(settings.database_url)
+    elif policy == "renewed":
+        with worker.sessions.begin() as db:
+            db.get(Run, run["id"]).renewed_at = 1234
+        with pytest.raises(RuntimeError, match="Cannot discard the renewal history"):
+            command.downgrade(config, "0027")
     else:
         command.downgrade(config, "0026")
         with pytest.raises(RuntimeError, match="Cannot discard existing workflow history"):
             command.downgrade(config, "0025")
         migrate(settings.database_url)
     with worker.sessions.begin() as db:
-        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0027"
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0028"
+        assert db.get(Run, run["id"]).renewed_at == (1234 if policy == "renewed" else None)
         restored = db.get(Run, run["id"])
         assert restored.auto_recover is (policy == "recovery")
         assert restored.workflow == run["workflow"] and restored.setup is None

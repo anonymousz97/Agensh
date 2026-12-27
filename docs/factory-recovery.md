@@ -21,6 +21,29 @@ Sau khi nhận lệnh, lỗi giữa phiên không tự cấp quyền chạy lạ
 giao lại kỹ thuật và hai lượt tự sửa mã là hai giới hạn riêng. Dù có
 giao lại, giới hạn sửa định dạng đề xuất vẫn là một lượt.
 
+## Khi máy ngủ hoặc run hết giờ
+
+Thời hạn tính cả thời gian máy ngủ. Khi mất heartbeat giữa lượt, kiểm tra
+tiến trình và bằng chứng theo hướng dẫn đối soát bên dưới. Nếu worker đã
+nhận lệnh, Factory giữ trạng thái `unknown` đến khi quản trị viên xác nhận
+đã dừng. Không suy ra tiến trình đã chết chỉ vì quá hạn.
+
+1. Đợi run về **Đã dừng**. Nếu lý do là hết thời hạn, chủ dự án chọn
+   **Gia hạn run** trên thanh Project Run. Chỉ áp dụng với run nội bộ.
+2. Kiểm tra dự án, thời lượng và ngân sách. **Gia hạn và kiểm tra lại**
+   mở thêm một khoảng bằng thời hạn cũ, giữ nguyên đồng hồ bắt đầu,
+   cấu hình, số token đã ghi nhận và các nhánh đã qua Tester. Worker
+   kiểm tra lại môi trường. Sau khi chạy lại, các bước đủ điều kiện
+   của kế hoạch đã duyệt có thể tự khởi động.
+3. Tại **Xem attempt**, xác nhận từng lượt bị gián đoạn cần chạy tiếp.
+   Tester có thể kiểm tra lại đúng commit. Lượt sửa bị ngắt trước khi
+   giao bản mới có thể giữ nguyên commit lỗi, bằng chứng và số lượt sửa.
+   Factory từ chối bằng chứng cũ nếu yêu cầu hoặc nhánh nguồn đã đổi.
+   Một lượt mới có thể dùng thêm token.
+
+Run dừng thủ công, dừng do ngân sách, đổi chính sách hoặc dùng Gitea
+cần một run mới. Thao tác gia hạn không cấp quyền merge hay đổi model.
+
 ## Khi chưa chạy xong Tester
 
 1. Trong **Giao việc**, tìm dòng **Chờ Tester**. Chọn **Tiếp tục bước

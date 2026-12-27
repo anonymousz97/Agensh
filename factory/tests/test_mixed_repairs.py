@@ -108,3 +108,62 @@ def test_guided_verification_stops_again_on_new_runner_failure(client, project, 
         [child] = list(db.scalars(select(Attempt).where(Attempt.status == "queued")))
         assert child.repair["continued"] and child.repair["round"] == 2
         assert child.repair["head_sha"] == row.head_sha
+
+
+@pytest.mark.parametrize("origin", ["qa_fix", "repair"])
+@pytest.mark.parametrize("interruption", ["recovered", "changed", "failed", "stale"])
+def test_explicit_retry_preserves_interrupted_repair_round_and_source(
+    client, project, worker, origin, interruption
+):
+    from agensh_factory.gitops import git, mirror_path
+    from agensh_factory.leases import fence
+    from agensh_factory.recovery import recover_attempt
+
+    start(client, project)
+    with worker.sessions.begin() as db:
+        repo = db.get(Project, project["id"])
+        mirror = mirror_path(worker.settings, repo)
+        if origin == "qa_fix":
+            source = implement(db, worker)
+            verify(db, worker, FAIL)
+        else:
+            source = Admission(db, 2).next()
+            source.native_session = "author-" + source.id
+            candidate(db, worker.settings, source)
+            source.checks = [{**c, "exit_code": 1} for c in source.checks]
+            repairs.after_checks(worker, db, source, repo, db.get(Run, source.run_id), repairable=True)
+            db.flush()
+        row = Admission(db, 2).next()
+        assert (row.flow or row.repair)["round"] == 1
+        link = project_path(project) + "/attempts/" + row.id
+        if interruption == "failed":
+            worker.finish(db, row, "failed")
+        else:
+            fence(db, row, "Mac suspended during the session")
+    if interruption != "failed":
+        with worker.sessions.begin() as db:
+            recover_attempt(db, worker.settings, row.id, "Stopped receiver, unchanged checkout", True)
+            if interruption == "changed":
+                db.get(Task, row.task_id).version += 1
+        if interruption == "stale":
+            git(mirror, "update-ref", "refs/heads/" + source.branch, source.base_sha)
+    current = client.get(link).raise_for_status().json()
+    body = dict(version=current["command"]["retry_version"], idempotency_key="restart-confirmed-fix")
+    if interruption == "changed":
+        assert current["retry_requires_fresh"] and not current["retry_stage"]
+        assert client.post(link + "/retry", json=body).status_code == 409
+        return
+    assert current["retry_stage"] == origin
+    if interruption == "stale":
+        assert client.post(link + "/retry", json=body).status_code == 409
+        return
+    result = client.post(link + "/retry", json=body).raise_for_status().json()
+    assert client.post(link + "/retry", json=body).json()["id"] == result["id"]
+    assert client.post(link + "/retry", json={**body, "fresh": True}).status_code == 409
+    with worker.sessions.begin() as db:
+        new = db.get(Attempt, result["id"])
+        pin = new.flow or new.repair
+        assert new.agent_profile == row.agent_profile and new.agent_role == row.agent_role
+        assert pin["round"] == 1 and pin["source_id"] == source.id and pin["head_sha"] == source.head_sha
+        assert new.id == implement(db, worker, "resumed work").id
+        assert verify(db, worker).status == "review"

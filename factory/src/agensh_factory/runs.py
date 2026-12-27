@@ -31,8 +31,12 @@ def request_action(db, project_id, run_id, action, version, key, actor):
     from .models import Project
 
     get_project(db, project_id)
-
-    db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
+    project = db.execute(
+        select(Project)
+        .where(Project.id == project_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
     row = scoped_run(db, project_id, run_id, lock=True)
     previous = db.scalar(
         select(RunCommand).where(RunCommand.run_id == run_id, RunCommand.idempotency_key == key)
@@ -46,19 +50,48 @@ def request_action(db, project_id, run_id, action, version, key, actor):
         "start": {"draft", "failed"},
         "pause": {"running", "starting"},
         "resume": {"paused"},
+        "renew": {"stopped"},
         "stop": {"failed", "checking", "draft", "starting", "running", "pausing", "paused", "blocked"},
     }
     if row.version != version or row.state not in allowed[action]:
         raise Rejected("Run state/revision changed; refresh before controlling it")
     now = time.time()
-    if action in ("start", "resume"):
-        if row.started_at and now >= row.started_at + row.duration:
+    changes = {}
+    if action == "renew":
+        # Reopen only the clock. Keep the original run, budget, assignments and all
+        # evidence. No implicit retries of a receiver which may have run already.
+        if (
+            db.info.get("role") != "owner"
+            or row.delivery != "local"
+            or row.desired_state != "stopped"
+            or row.reason != "deadline"
+            or row.deadline_at is None
+            or now < row.deadline_at
+            or row.ended_at is None
+            or row.prepare_token
+            or project.require_pr
+            or project.checks != row.checks
+            or (project.setup or []) != (row.setup or [])
+            or db.scalar(
+                select(Attempt.id)
+                .where(
+                    Attempt.run_id == row.id,
+                    Attempt.status.in_(("queued", "running", "unknown", "accepting")),
+                )
+                .limit(1)
+            )
+        ):
+            raise Rejected("Renewal requires an expired, reconciled local run and the same acceptance policy")
+        changes = dict(renewed_at=now, ended_at=None)
+    if action in ("start", "resume", "renew"):
+        if action != "renew" and row.deadline_at is not None and now >= row.deadline_at:
             raise Rejected("Run deadline elapsed; create a new run")
         Budgets(db).ensure_open(allocation(db, project_id), row, row.runtime)
     desired, observed = {
         "preflight": ("draft", "checking"),
         "start": ("running", "starting"),
         "resume": ("running", "starting"),
+        "renew": ("running", "starting"),
         "pause": ("paused", "pausing"),
         "stop": ("stopped", "stopping"),
     }[action]
@@ -71,6 +104,7 @@ def request_action(db, project_id, run_id, action, version, key, actor):
             state=observed,
             reason="operator" if action == "stop" else None,
             grace_until=now + row.grace_seconds if action == "pause" else None,
+            **changes,
         )
         .execution_options(synchronize_session=False)
     )
@@ -124,7 +158,7 @@ def reconcile(db, settings, now=None):
             )
         )
         if row.desired_state != "stopped":
-            if row.started_at and now >= row.started_at + row.duration:
+            if row.deadline_at is not None and now >= row.deadline_at:
                 row.desired_state, row.reason = "stopped", "deadline"
             elif row.desired_state == "running" or any(a.status == "running" for a in live):
                 decision = budgets.decision(allocation(db, row.project_id), row)
@@ -188,6 +222,7 @@ def settle(db, row, now):
             "preflight": "draft",
             "start": "running",
             "resume": "running",
+            "renew": "running",
             "pause": "paused",
             "stop": "stopped",
         }[command.action]

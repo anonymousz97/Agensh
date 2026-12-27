@@ -85,7 +85,7 @@ export type Attempt = {
   repair_waiting?: boolean;
   question_waiting?: boolean;
   can_revise?: boolean;
-  retry_stage?: "qa" | "qa_fix" | null;
+  retry_stage?: "qa" | "qa_fix" | "repair" | null;
   tester_handoff_sha?: string | null;
   retry_requires_fresh?: boolean;
   integrated_review?: boolean;
@@ -156,6 +156,8 @@ export type RunRecord = {
   name: string;
   workflow?: "manual" | "verified" | "integrated" | "parallel" | "adaptive";
   auto_recover?: boolean;
+  renewed_at?: number | null;
+  deadline_at?: number | null;
   setup?: string[][] | null;
   runtime: "checks" | "codex" | "agensh" | "auto" | "antigravity";
   mgy_profile?: string | null;

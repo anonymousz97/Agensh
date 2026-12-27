@@ -101,7 +101,7 @@ def register_sessions(app, DB, USER, settings):
             if stage is None and options["retry_requires_fresh"]:
                 raise Rejected("Task revision changed. A fresh assignment is required")
         if previous:
-            prior = (previous.flow or {}).get("kind")
+            prior = "repair" if previous.repair else (previous.flow or {}).get("kind")
             if (
                 (None if prior == "stage" else prior) != stage
                 or previous.requested_by != user
@@ -111,6 +111,8 @@ def register_sessions(app, DB, USER, settings):
             return present(db, previous)
         if stage == "qa":
             created = verification.review(db, settings, row, user, key)
+        elif stage in ("repair", "qa_fix") and verification.interrupted_fix(row):
+            created = verification.resume_fix(db, settings, row, user, key)
         elif stage == "qa_fix":
             created = verification.fix(db, settings, row, user, key=key)
         elif stage == "revision":

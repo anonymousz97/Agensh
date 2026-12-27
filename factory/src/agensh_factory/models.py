@@ -158,6 +158,7 @@ class Run(Base):
     desired_state: Mapped[str] = mapped_column(String(20), default="draft")
     version: Mapped[int] = mapped_column(Integer, default=1)
     started_at: Mapped[float | None] = mapped_column(Double)
+    renewed_at: Mapped[float | None] = mapped_column(Double)
     ended_at: Mapped[float | None] = mapped_column(Double)
     heartbeat_at: Mapped[float | None] = mapped_column(Double)
     reason: Mapped[str | None] = mapped_column(Text)
@@ -172,6 +173,11 @@ class Run(Base):
     prepare_until: Mapped[float | None] = mapped_column(Double)
     checkpoint: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+    @property
+    def deadline_at(self):
+        anchor = self.renewed_at if self.renewed_at is not None else self.started_at
+        return anchor + self.duration if anchor is not None else None
 
 
 class RunCommand(Base):
@@ -464,6 +470,7 @@ def present(db, row):
         result.pop("request_key")
         result.pop("lease_id")
     if isinstance(row, Run):
+        result["deadline_at"] = row.deadline_at
         if not db.info.get("admin"):
             result.pop("mgy_profile")
         result.pop("prepare_token")

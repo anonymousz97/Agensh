@@ -165,11 +165,13 @@ def consume(runner, db, row):
     task, project = db.get(Task, row.task_id), db.get(Project, row.project_id)
     run = db.get(Run, row.run_id) if row.run_id else None
     source = source_for(db, runner.settings, project, task, run, row.flow)
+    developer = implementation(db, source)
     if (
         row.agent_role != "tester"
         or row.agent_profile.get("permissions") != "read-only"
         or not row.native_session
-        or row.native_session == source.native_session
+        or not developer.native_session
+        or row.native_session == developer.native_session
         or row.base_sha != source.base_sha
         or row.cancel_requested
         or runner.stopping.is_set()
@@ -320,6 +322,43 @@ def record_tester_retry_version(row, version):
         row.flow = {**row.flow, "tester_retry_version": version}
 
 
+def interrupted_fix(row):
+    """A stopped receiver without a new delivery may reuse its confirmed input only."""
+    if (
+        row.status not in ("failed", "cancelled")
+        or row.runtime not in repairs.AGENTS
+        or row.head_sha
+        or row.checks
+        or not row.agent_profile
+    ):
+        return None
+    if row.repair and not row.flow:
+        return "repair"
+    if row.independent_qa and (row.flow or {}).get("kind") == "qa_fix" and not row.repair:
+        return "qa_fix"
+    return None
+
+
+def resume_fix(db, settings, row, user, key):
+    """Manual replay keeps the exact agent, failed check/report and shared repair counter."""
+    kind = interrupted_fix(row)
+    plan = row.repair or row.flow or {}
+    if not kind or plan.get("round") not in range(1, repairs.LIMIT + 1):
+        raise Rejected("No interrupted fix for this revision")
+    project, task = db.get(Project, row.project_id), db.get(Task, row.task_id)
+    run = db.get(Run, row.run_id) if row.run_id else None
+    if kind == "repair":
+        repairs.prompt_context(db, settings, project, task, run, row)
+        return repairs.followup(db, settings, project, task, run, row, user, plan, key=key)
+    source = source_for(db, settings, project, task, run, plan)
+    developer = implementation(db, source)
+    if (developer.agent_role, developer.agent_profile) != (row.agent_role, row.agent_profile):
+        raise Rejected("Agent profile changed after the verified report")
+    return schedule(
+        db, settings, project, task, run, row, (row.agent_role, row.agent_profile), plan, user, key
+    )
+
+
 def legacy_transitions(db, project_id, rows):
     """Recover the extra version increment only from an audit for that exact attempt."""
     kinds = {"failed": "attempt.recovered", "cancelled": "task.question_closed"}
@@ -327,9 +366,10 @@ def legacy_transitions(db, project_id, rows):
         row.id: kinds[row.status]
         for row in rows
         if row.status in kinds
-        and is_tester(row)
-        and pending_tester_commit(row)
-        and "tester_retry_version" not in row.flow
+        and (
+            (is_tester(row) and pending_tester_commit(row) and "tester_retry_version" not in row.flow)
+            or interrupted_fix(row)
+        )
     }
     if not expected:
         return set()
@@ -346,29 +386,33 @@ def legacy_transitions(db, project_id, rows):
 def retry_options(db, row, version, *, transitions=None):
     """Describe verification recovery consistently for dispatch, history and detail."""
     commit = pending_tester_commit(row)
+    fix_kind = interrupted_fix(row)
     tester_stopped = is_tester(row) and row.status in ("failed", "cancelled")
     # A worker claim advances the task version even when no Tester session opens.
-    delta = 2 if commit and tester_stopped and row.started_at is None else repairs.FINISHED_VERSION_DELTA
+    stopped = (commit and tester_stopped) or fix_kind
+    delta = 2 if stopped and row.started_at is None else repairs.FINISHED_VERSION_DELTA
     stage = None
-    if row.independent_qa and row.request_version is not None:
+    if (row.independent_qa or fix_kind) and row.request_version is not None:
         recorded = (row.flow or {}).get("tester_retry_version")
         expected = row.request_version + delta
         if recorded is not None:
             expected = recorded
-        elif tester_stopped and commit:
+        elif stopped:
             if transitions is None:
                 transitions = legacy_transitions(db, row.project_id, [row])
             if row.id in transitions:
                 expected += 1
         if version == expected:
-            if commit:
+            if fix_kind:
+                stage = fix_kind
+            elif commit:
                 stage = "qa"
             elif tester_stopped:
                 stage = "qa_fix" if row.flow.get("verdict") == "fail" else "qa"
     return dict(
         tester_handoff_sha=commit,
         retry_stage=stage,
-        retry_requires_fresh=stage is None and bool(commit or tester_stopped),
+        retry_requires_fresh=stage is None and bool(commit or tester_stopped or fix_kind),
     )
 
 

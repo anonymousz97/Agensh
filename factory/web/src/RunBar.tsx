@@ -71,8 +71,14 @@ export function RunBar({
     [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [grant, setGrant] = useState<RunRecord | null>(null);
+  const [renewal, setRenewal] = useState<RunRecord | null>(null);
   const [tick, next] = useState(0);
   const run = runs.find((r) => r.id === selected);
+  const renewable =
+    project.role === "owner" &&
+    run?.delivery === "local" &&
+    run.state === "stopped" &&
+    run.reason === "deadline";
   const commands = useObserved<Command[]>(
     selected
       ? "/projects/" + project.id + "/runs/" + selected + "/commands"
@@ -83,6 +89,7 @@ export function RunBar({
   useEffect(() => {
     setError("");
     setGrant(null);
+    setRenewal(null);
     if (!selected) return;
     const id = setInterval(() => {
       if (!document.hidden) next((n) => n + 1);
@@ -101,6 +108,7 @@ export function RunBar({
           idempotency_key: crypto.randomUUID(),
         }),
       ]);
+      setRenewal(null);
       await refresh();
     } catch (error) {
       setError(String(error));
@@ -175,6 +183,17 @@ export function RunBar({
                 Resume run
               </button>
             )}
+            {renewable && (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setRenewal(run);
+                }}
+              >
+                Gia hạn run
+              </button>
+            )}
             {!["stopped", "stopping"].includes(run.state) && (
               <button disabled={busy} onClick={() => control("stop")}>
                 Stop run
@@ -221,6 +240,10 @@ export function RunBar({
           </div>
           <p className="footnote">
             Run {short(run.id)} · bắt đầu {date(run.started_at)}
+            {run.renewed_at && ` · gia hạn lúc ${date(run.renewed_at)}`}
+            {run.deadline_at &&
+              !["stopped", "failed"].includes(run.state) &&
+              ` · hết hạn ${date(run.deadline_at)}`}
             {run.reason && ` · ${reasonText(run)}`}
             {run.preflight?.harness_version
               ? ` · ${run.preflight.harness_version}`
@@ -240,6 +263,48 @@ export function RunBar({
           {error || commands.error}
         </p>
       )}
+      {renewal &&
+        renewable &&
+        renewal.id === run.id &&
+        renewal.version === run.version && (
+          <Modal title="Gia hạn run đã hết giờ" close={() => setRenewal(null)}>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void control("renew");
+              }}
+            >
+              <p>
+                Factory sẽ kiểm tra lại môi trường và mở{" "}
+                <strong>{run.name}</strong> thêm {number(run.duration)} giây.
+                Ngân sách, token đã dùng và các bước đã qua Tester được giữ
+                nguyên.
+              </p>
+              <p className="footnote">
+                Các bước đủ điều kiện có thể tự chạy và dùng token. Với lượt bị
+                gián đoạn, hãy kiểm tra kết quả rồi chọn thử lại trong chi tiết
+                lượt chạy.
+              </p>
+              {error && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="row-actions">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setRenewal(null)}
+                >
+                  Hủy
+                </button>
+                <button className="primary" type="submit" disabled={busy}>
+                  Gia hạn và kiểm tra lại
+                </button>
+              </div>
+            </form>
+          </Modal>
+        )}
       {grant && (
         <BudgetDecision
           project={project}

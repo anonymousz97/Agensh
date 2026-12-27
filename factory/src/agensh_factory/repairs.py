@@ -44,7 +44,7 @@ def run_open(run):
     return not run or (
         run.state in ("running", "pausing", "paused")
         and run.desired_state in ("running", "paused")
-        and (not run.started_at or time.time() < run.started_at + run.duration)
+        and (run.deadline_at is None or time.time() < run.deadline_at)
     )
 
 
@@ -111,7 +111,7 @@ def verify_pin(settings, project, pinned):
     raise Rejected("The pinned repair revision or project base changed. Start a fresh assignment")
 
 
-def followup(db, settings, project, task, run, row, actor, repair):
+def followup(db, settings, project, task, run, row, actor, repair, *, key=None):
     if not run_open(run):
         raise Rejected("The run is no longer accepting continuations")
     if not can_assign(db, settings, project.id, actor):
@@ -125,7 +125,7 @@ def followup(db, settings, project, task, run, row, actor, repair):
         task.id,
         task.version,
         requested_runtime(row),
-        "repair:" + row.id,
+        key or "repair:" + row.id,
         actor,
         row.run_id,
         from_plan=bool(task.plan_id),

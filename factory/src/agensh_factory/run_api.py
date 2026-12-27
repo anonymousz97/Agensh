@@ -44,7 +44,7 @@ class RunInput(BaseModel):
 
 
 class RunAction(BaseModel):
-    action: Literal["preflight", "start", "pause", "resume", "stop"]
+    action: Literal["preflight", "start", "pause", "resume", "renew", "stop"]
     version: int = Field(ge=1)
     idempotency_key: str = Field(min_length=8, max_length=100)
 
@@ -107,6 +107,8 @@ def register_run_routes(app, DB, USER, settings):
 
     @router.post("/{run_id}/commands", status_code=202)
     def command(project_id: str, run_id: str, payload: RunAction, db=DB, user=USER):
+        if payload.action == "renew" and db.info.get("role") != "owner":
+            raise HTTPException(status_code=403, detail="Only the project owner may renew an expired run")
         return present(
             db,
             request_action(
