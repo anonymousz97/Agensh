@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GoalMetrics } from "./GoalMetrics";
 import {
   Badge,
   date,
@@ -53,6 +54,7 @@ export function ProgressView({
   project,
   system,
   inspect,
+  openPlan,
 }: ViewProps) {
   const [filter, setFilter] = useState("");
   const p = data.progress;
@@ -108,6 +110,13 @@ export function ProgressView({
           Số liệu dựa trên bản ghi tại Factory.
         </p>
       )}
+      <GoalMetrics
+        project={project}
+        run={run}
+        observed={p.observed_at}
+        inspect={inspect}
+        openPlan={openPlan}
+      />
       <div role="region" aria-label="Tiến độ công việc">
         <Panel
           title="Tiến độ công việc"

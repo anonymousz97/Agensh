@@ -42,6 +42,9 @@ test("A large goal is one read-only request and stays queued on an unstarted run
   const goal = dialog.getByLabel("Mục tiêu", { exact: true });
   await goal.fill("Nhập dữ liệu hóa đơn từ CSV, xử lý dữ liệu không hợp lệ.");
   await dialog.getByLabel("Run phân tích và thực thi").selectOption(run.id);
+  await expect(dialog.getByLabel("Dự báo token")).toContainText(
+    "Chưa đủ lịch sử",
+  );
   const check = async () => {
     const report = await new AxeBuilder({ page }).analyze();
     expect(
@@ -149,6 +152,7 @@ test("Review UI preserves dependency order and never approves on Enter", async (
   await first.fill("Đọc nguồn");
   await first.press("Enter");
   await dialog.getByRole("button", { name: "Bỏ bước 2" }).click();
+  await expect(dialog.getByLabel("Dự báo token")).toContainText("2 bước");
   await expect(
     dialog.getByRole("checkbox", { name: /Đọc nguồn/ }),
   ).toBeChecked();

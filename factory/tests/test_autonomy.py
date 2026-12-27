@@ -1,0 +1,238 @@
+"""One goal per plan or standalone agent task. Checks, syncs and human gates are separate."""
+
+import time
+
+from sqlalchemy import event
+from test_auth import member
+from test_runs import create_run
+
+from agensh_factory.domain import audit
+from agensh_factory.models import Attempt, Task, WorkPlan, identifier
+from agensh_factory.telemetry import record
+
+
+def url(project):
+    return "/api/projects/" + project["id"] + "/autonomy"
+
+
+def work(db, project, run=None, *, plan=None, index=None, title="Task"):
+    item = Task(
+        project_id=project["id"], title=title, criteria="test", plan_id=plan and plan.id, plan_step=index
+    )
+    db.add(item)
+    db.flush()
+    return item
+
+
+def goal(db, project, run, state="running"):
+    plan = WorkPlan(
+        project_id=project["id"],
+        run_id=run["id"],
+        created_by="operator",
+        request_key=identifier(),
+        goal="A shared goal",
+        state=state,
+        steps=[],
+    )
+    db.add(plan)
+    db.flush()
+    return plan
+
+
+def attempt(db, item, run, status, *, tokens=50, flags=(), runtime="codex", model="primary", **extra):
+    row = Attempt(
+        task_id=item.id,
+        project_id=item.project_id,
+        run_id=run and run["id"],
+        status=status,
+        runtime=runtime,
+        idempotency_key=identifier(),
+        requested_by="operator",
+        agent_role="tester" if extra.get("flow", {}).get("kind") == "qa" else "developer",
+        agent_profile={"model": model, "note": "never publish profile"},
+        generation=identifier(),
+        received_at=time.time() if status != "queued" else None,
+        started_at=time.time() if status != "queued" else None,
+        ended_at=time.time() if status not in ("queued", "running") else None,
+        head_sha="a" * 40,
+        **extra,
+    )
+    db.add(row)
+    db.flush()
+    item.status = {"queued": "assigned", "accepted": "done"}.get(status, status)
+    if status == "accepted":
+        item.accepted_attempt_id = row.id
+    if status == "staged":
+        item.staged_attempt_id = row.id
+    if tokens is not None:
+        assert record(
+            db,
+            item.project_id,
+            identifier(),
+            {
+                "model": model,
+                "usage": {"input_tokens": tokens, "output_tokens": 0, "cached_input_tokens": tokens // 2},
+            },
+            row.id,
+        )
+    for kind in flags:
+        audit(db, item.project_id, kind, "operator", {"private": "never publish log"}, row.id)
+    return row
+
+
+def read(client, project, **params):
+    result = client.get(url(project), params=params)
+    assert result.is_success, result.text
+    assert "never publish" not in result.text
+    return result.json()
+
+
+def test_one_goal_from_approved_parallel_steps_with_qa_and_automatic_repair(client, project):
+    run = create_run(client, project, runtime="codex", workflow="parallel")
+    with client.app.state.sessions.begin() as db:
+        plan = goal(db, project, run)
+        planner = work(db, project, plan=plan, index=0)
+        attempt(db, planner, run, "planned", flags=["plan.approved"])
+        for n in (1, 2, 3):
+            step = work(db, project, plan=plan, index=n)
+            failed = attempt(db, step, run, "failed", flags=["codex.optimization.warning"])
+            attempt(db, step, run, "tested", repair={"round": 1, "continued": False, "source_id": failed.id})
+            attempt(db, step, run, "review" if n == 3 else "staged", flow={"kind": "qa", "verdict": "pass"})
+        attempt(db, work(db, project), run, "accepted", runtime="sync", tokens=20000)
+        attempt(db, work(db, project), None, "accepted", runtime="checks", tokens=20000)
+    res = read(client, project)
+    [row] = res["goals"]
+    summary = res["summary"]
+    assert row["id"] == plan.id and row["kind"] == "plan" and row["steps"] == 3
+    assert row["outcome"] == "review" and row["autonomous"] and row["interventions"] == 0
+    assert row["attempts"] == 10 and row["auto_fixes"] == 3 and row["testers"] == 3
+    assert row["tokens"] == 500 and row["cached"] == 250 and row["partial"] is False
+    assert summary["evaluated"] == summary["autonomous"] == summary["review"] == 1
+    assert summary["accepted"] == 0 and summary["accepted_autonomous"] == 0
+
+
+def test_interventions_are_not_mistaken_for_automatic_repairs_or_fresh_tasks(client, project):
+    run = create_run(client, project, runtime="codex", workflow="verified")
+    with client.app.state.sessions.begin() as db:
+        task = work(db, project)
+        attempt(db, task, run, "failed")
+        attempt(db, task, run, "tested", repair={"round": 1, "continued": False})
+        attempt(db, task, run, "failed", flow={"kind": "qa", "verdict": "fail"})
+        attempt(db, task, run, "tested", flow={"kind": "qa_fix", "round": 2})
+        attempt(db, task, run, "question", flags=["task.question"], flow={"kind": "qa", "verdict": "fail"})
+        attempt(db, task, run, "tested", flags=["task.answered"], flow={"kind": "qa_fix", "continued": True})
+        attempt(db, task, run, "accepted", flow={"kind": "qa", "verdict": "pass"})
+        second = work(db, project)
+        attempt(db, second, run, "failed")
+        attempt(db, second, run, "accepted", flags=["attempt.retried", "review.reassigned"])
+        attempt(db, work(db, project), run, "accepted")
+        attempt(db, work(db, project), run, "running", tokens=None)
+        attempt(db, work(db, project), run, "question", flags=["repair.question"])
+    res = read(client, project, run_id=run["id"])
+    summary = res["summary"]
+    assert summary["accepted"] == 3 and summary["accepted_autonomous"] == 1
+    assert summary["evaluated"] == 4 and summary["autonomous"] == 1
+    assert summary["active"] == 1 and summary["blocked"] == 1
+    assert summary["questions"] == 2 and summary["answers"] == 1 and summary["auto_fixes"] == 2
+    assert summary["manual_retries"] == 1
+    sample = next(x for x in res["goals"] if x["id"] == task.id)
+    assert sample["interventions"] == 1 and not sample["autonomous"]
+    assert sample["attempts"] == 7 and sample["tokens"] == 350
+
+
+def test_history_never_borrows_approval_from_another_run_or_leaks_a_draft(client, project):
+    run = create_run(client, project, runtime="codex")
+    later = create_run(client, project, runtime="codex")
+    with client.app.state.sessions.begin() as db:
+        task = work(db, project)
+        attempt(db, task, run, "failed", tokens=None)
+        attempt(db, task, later, "accepted", tokens=300)
+        draft = goal(db, project, run, "review")
+        attempt(db, work(db, project, plan=draft, index=0), run, "planned", tokens=0)
+    old = read(client, project, run_id=run["id"])
+    assert old["summary"]["approval"] == 1 and old["summary"]["evaluated"] == 1
+    assert old["summary"]["accepted"] == 0
+    former = next(x for x in old["goals"] if x["id"] == task.id)
+    assert former["outcome"] == "blocked" and former["tokens"] is None and former["partial"]
+    assert read(client, project)["summary"]["manual_retries"] == 1
+    assert read(client, project, run_id=later["id"])["summary"]["accepted"] == 1
+    assert member(client).get(url(project)).status_code == 403
+    assert client.get(url(project), params={"run_id": "5" * 32}).status_code == 409
+
+
+def test_technical_requeue_is_not_intervention_and_missing_data_never_becomes_zero(client, project):
+    run = create_run(client, project, runtime="codex", auto_recover=True)
+    with client.app.state.sessions.begin() as db:
+        item = work(db, project)
+        parent = attempt(db, item, run, "failed", tokens=None, flags=["attempt.requeued"])
+        parent.received_at = None
+        child = attempt(
+            db,
+            item,
+            run,
+            "review",
+            tokens=120,
+            recovery={"previous_id": parent.id, "round": 1},
+            flags=["attempt.waiting", "attempt.resumed"],
+        )
+        record(db, project["id"], identifier(), {"usage": None}, child.id)
+        # A log field and an unmatched ledger entry must never become goal figures.
+        record(
+            db,
+            project["id"],
+            identifier(),
+            {"agent": "final-evaluation", "usage": {"input_tokens": 5000, "output_tokens": 2}},
+        )
+    [row] = read(client, project)["goals"]
+    assert row["tokens"] == 120 and row["partial"] and row["autonomous"]
+    assert row["requeues"] == 1 and row["provider_waits"] == 1 and row["manual_retries"] == 0
+
+
+def test_manual_intermediate_approval_and_plan_resume_are_counted(client, project):
+    run = create_run(client, project, runtime="codex", workflow="verified")
+    with client.app.state.sessions.begin() as db:
+        plan = goal(db, project, run, "completed")
+        attempt(db, work(db, project, plan=plan, index=0), run, "planned")
+        for index in (1, 2):
+            attempt(db, work(db, project, plan=plan, index=index), run, "accepted")
+        audit(db, project["id"], "plan.resumed", "operator", {"plan_id": plan.id, "run_id": run["id"]})
+    [row] = read(client, project)["goals"]
+    assert row["intermediate_reviews"] == 1 and row["interventions"] == 2
+    assert row["outcome"] == "accepted" and not row["autonomous"]
+
+
+def test_unstarted_steps_and_failed_review_cannot_look_complete(client, project):
+    run = create_run(client, project, runtime="codex", workflow="parallel")
+    with client.app.state.sessions.begin() as db:
+        plan = goal(db, project, run)
+        attempt(db, work(db, project, plan=plan, index=0), run, "planned")
+        attempt(db, work(db, project, plan=plan, index=1), run, "staged")
+        work(db, project, plan=plan, index=2)
+        second = goal(db, project, run)
+        attempt(db, work(db, project, plan=second, index=0), run, "planned")
+        attempt(db, work(db, project, plan=second, index=1), run, "failed", flow={"kind": "qa"})
+    rows = {r["id"]: r for r in read(client, project)["goals"]}
+    assert rows[plan.id]["steps"] == 2 and rows[plan.id]["outcome"] == "active"
+    assert rows[second.id]["outcome"] == "blocked" and not rows[second.id]["autonomous"]
+
+
+def test_counted_window_and_query_count_remain_bounded(client, project):
+    with client.app.state.sessions.begin() as db:
+        engine = db.get_bind()
+        for i in range(55):
+            attempt(db, work(db, project, title="Task " + str(i)), None, "review", tokens=10)
+    calls = []
+
+    def observe(conn, cursor, statement, *args):
+        if statement.strip().upper().startswith("SELECT"):
+            calls.append(statement[:55])
+
+    event.listen(engine, "before_cursor_execute", observe)
+    try:
+        result = read(client, project, limit=50)
+        assert len(result["goals"]) == result["summary"]["evaluated"] == 50
+        assert result["truncated"] and result["goals"][0]["title"] == "Task 54"
+        assert len(calls) < 18
+    finally:
+        event.remove(engine, "before_cursor_execute", observe)
+    assert client.get(url(project), params={"limit": 201}).status_code == 422

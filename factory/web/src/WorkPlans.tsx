@@ -12,6 +12,7 @@ import { runtimeName, profileLabel } from "./agents";
 import { RunForm } from "./RunBar";
 import type { Project, RunRecord } from "./types";
 import { useObserved } from "./useObserved";
+import { GoalEstimate } from "./GoalEstimate";
 import {
   canAssign,
   combined,
@@ -239,6 +240,7 @@ function Goal({
           )}
         </div>
         <Readiness state={preview} />
+        {run && <GoalEstimate project={project.id} run={run.id} />}
         {run && (
           <PreviewChecks project={project.id} run={run.id} goal={value} />
         )}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, short } from "./components";
+import { GoalEstimate } from "./GoalEstimate";
 import { roleNames } from "./agents";
 import {
   canAssign,
@@ -385,6 +386,12 @@ function Editor({ plan, busy, act }: Props) {
           : ""}{" "}
         sẽ sử dụng token.
       </small>
+      <GoalEstimate
+        project={plan.project_id}
+        run={plan.run_id}
+        plan={plan.id}
+        steps={total}
+      />
       {confirm ? (
         <div className="plan-actions">
           <span>Bỏ đề xuất này?</span>

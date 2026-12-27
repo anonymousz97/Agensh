@@ -127,6 +127,7 @@ def create_app(settings: Settings | None = None):
     USER = Depends(authenticated)
     from . import continuations, staging, verification
     from .agent_api import register_agents
+    from .autonomy import register_autonomy
     from .budget_api import register_budget_routes
     from .capacity import register_capacity
     from .conflict_api import register_conflicts
@@ -141,6 +142,7 @@ def create_app(settings: Settings | None = None):
     from .task_logs import register_task_logs
 
     register_agents(app, DB, USER, settings)
+    register_autonomy(app, DB, USER)
     register_budget_routes(app, DB, USER, settings)
     register_capacity(app, DB, USER, settings)
     register_sessions(app, DB, USER, settings)

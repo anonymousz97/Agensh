@@ -1,5 +1,6 @@
 import { BudgetPanel } from "./BudgetPanel";
 import { EfficiencyPanel } from "./EfficiencyPanel";
+import { GoalMetrics } from "./GoalMetrics";
 import {
   date,
   Empty,
@@ -198,6 +199,7 @@ export function UsageView({
   run,
   system,
   inspect,
+  openPlan,
   selection,
   refresh,
   select,
@@ -314,6 +316,16 @@ export function UsageView({
               }
               rate={u.coverage === "measured" ? u.burn_per_minute : null}
               projects={!run && !attempt}
+            />
+          )}
+          {!attempt && !minutes && (
+            <GoalMetrics
+              costs
+              project={project}
+              run={run}
+              observed={system?.observed_at ?? 0}
+              inspect={inspect}
+              openPlan={openPlan}
             />
           )}
           {u.available ? (
