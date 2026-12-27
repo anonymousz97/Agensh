@@ -293,6 +293,11 @@ export const topics: Topic[] = [
         note: "Muốn chạy đồng thời và duyệt bản ghép, chọn **Song song · Tester độc lập · Một lần duyệt cuối** và cấp ít nhất hai worker. Muốn duyệt riêng từng đầu việc, chọn **Tester độc lập · Duyệt từng việc** hoặc **Tester theo rủi ro**. Khi duyệt từng việc, bước phụ thuộc chờ các việc liên quan được nghiệm thu. Chế độ **Không thêm Tester** vẫn chạy kiểm thử và giữ duyệt cuối của từng task.",
       },
       {
+        title: "Khi bước kiểm tra cuối chỉ có quyền đọc",
+        body: "Với mirror nội bộ và quy trình duyệt bản ghép cuối, hãy xem mục **Cho phép Developer sửa lỗi tích hợp** khi duyệt kế hoạch. Tùy chọn này xuất hiện khi bước cuối do Tester hoặc Reviewer chỉ đọc thực hiện và có nhánh đầu vào của Developer được phép sửa. Bỏ chọn nếu bạn muốn Factory hỏi trước khi chuyển lỗi.",
+        note: "Nếu Tester độc lập báo lỗi, Factory giao đúng bản ghép cho Developer của nhánh đã qua kiểm thử. Tester giữ quyền đọc. Sau tối đa hai lượt tự sửa, Factory sẽ hỏi nếu còn lỗi. Bản sửa phải qua kiểm thử và một phiên Tester mới trước khi bạn nghiệm thu.",
+      },
+      {
         title: "Tester kiểm tra gì và tốn bao nhiêu lượt",
         body: "Sau khi các lệnh kiểm tra đạt, Factory giao đúng commit cho một phiên Tester mới chỉ đọc. Tester đối chiếu yêu cầu, xem code và thực hiện kiểm tra độc lập. Factory chạy lại lệnh nghiệm thu trước khi chuyển sang duyệt. Một việc đạt ngay thường dùng hai phiên. Việc lớn có thêm Planner. Mỗi phiên dùng ngân sách chung.",
         note: "Chế độ theo rủi ro chỉ bỏ qua phiên Tester cho một số báo cáo chỉ đọc và bản sửa tài liệu nhỏ. Mã nguồn, việc phức tạp hoặc ưu tiên cao vẫn cần Tester. Muốn đặt model riêng cho Tester, chọn hồ sơ Tester trong **Agents & Models** và để run Codex kế thừa model.",
@@ -623,7 +628,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Task nằm trong hàng đợi",
-        body: "Trong **Sessions**, xem lý do chờ. Kiểm tra run đã Start chưa, Factory có tạm dừng không, worker còn slot không và phần token giữ chỗ. Khi duyệt cuối, Factory xử lý lần lượt trong một kế hoạch và chờ bước trước ghép tạm. Khi duyệt từng việc, mọi phụ thuộc phải được nghiệm thu trước. Không bấm giao nhiều lần.",
+        body: "Trong **Sessions**, xem lý do chờ. Kiểm tra run đã Start chưa, Factory có tạm dừng không, worker còn slot không và phần token giữ chỗ. Với **Song song**, mỗi bước đợi các nhánh đầu vào qua Tester. Với duyệt cuối tuần tự, mỗi bước đợi bước trước ghép tạm. Khi duyệt từng việc, mọi phụ thuộc phải được nghiệm thu trước. Không bấm giao nhiều lần.",
       },
       {
         title: "Kiểm tra trước khi chạy bị lỗi",

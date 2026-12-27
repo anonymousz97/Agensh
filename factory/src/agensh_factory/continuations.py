@@ -234,6 +234,9 @@ def revision(db, settings, row, user, version, key):
         else row
     )
     author = implementation(db, author)
+    from .integration_repair import transfer
+
+    flow.update(transfer(author))
     if blocked := repairs.model_block(db, author, run):
         raise Rejected(blocked)
     child = enqueue(

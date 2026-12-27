@@ -41,10 +41,17 @@ function Conversation({
 }) {
   const [draft, write] = useState<{ id: string; value: string }>();
   const field = useRef<HTMLTextAreaElement>(null);
+  const [granted, grant] = useState("");
   const focused = useRef(false);
   const history = item.dialogue.filter((m) => m.answer);
   const question = pendingExchange(item);
   const answer = draft?.id === question?.attempt_id ? (draft?.value ?? "") : "";
+  const needsGrant = item.can_route_repair && item.phase === "qa";
+  const mayResume =
+    available &&
+    !busy &&
+    !!answer.trim() &&
+    (!needsGrant || granted === question?.attempt_id);
   const unsent =
     draft &&
     draft.id !== question?.attempt_id &&
@@ -85,10 +92,13 @@ function Conversation({
           className="form plan-question"
           onSubmit={(event) => {
             event.preventDefault();
-            if (available && !busy && answer.trim())
+            if (mayResume)
               void act("answers", {
                 attempt_id: question.attempt_id,
                 answer: answer.trim(),
+                ...(item.can_route_repair && granted === question.attempt_id
+                  ? { repair_integration: true }
+                  : {}),
               });
           }}
         >
@@ -115,13 +125,33 @@ function Conversation({
                 />
               </label>
               <small>
-                Factory sẽ mở lượt mới trên cùng run, kèm các câu trả lời đã
-                lưu. Thay đổi dở dang trong bản sao cũ không được chuyển sang.
+                {item.can_route_repair
+                  ? "Factory sẽ dùng đúng bản ghép mà Tester đã kiểm tra. Bạn vẫn duyệt kết quả cuối."
+                  : "Factory sẽ mở lượt mới trên cùng run, kèm các câu trả lời đã lưu. Thay đổi dở dang trong bản sao cũ không được chuyển sang."}
               </small>
-              <button
-                className="primary"
-                disabled={!available || busy || !answer.trim()}
-              >
+              {item.can_route_repair && (
+                <label className="form-check">
+                  <input
+                    type="checkbox"
+                    required={needsGrant}
+                    checked={granted === question.attempt_id}
+                    disabled={!available || busy}
+                    onChange={(e) =>
+                      grant(e.target.checked ? question.attempt_id : "")
+                    }
+                  />
+                  <span>
+                    Cho phép Developer của nhánh đã qua kiểm thử sửa lỗi trên
+                    bản ghép
+                    <small>
+                      {needsGrant
+                        ? "Cần xác nhận để tiếp tục. Nếu chưa đồng ý, bạn có thể để câu hỏi chờ."
+                        : "Bỏ chọn để tiếp tục với agent chỉ đọc."}
+                    </small>
+                  </span>
+                </label>
+              )}
+              <button className="primary" disabled={!mayResume}>
                 Trả lời và tiếp tục
               </button>
             </>
@@ -176,7 +206,19 @@ function Editor({ plan, busy, act }: Props) {
   const [editing, edit] = useState(false);
   const [confirm, ask] = useState(false);
   const [steps, set] = useState(plan.steps);
+  const [routeFix, setRouteFix] = useState(true);
   const inputs = integrationInputs(plan.workflow, steps);
+  const last = steps[steps.length - 1];
+  const parents =
+    plan.workflow === "integrated"
+      ? [steps.length - 1]
+      : (last?.depends_on ?? []);
+  const canRoute =
+    plan.delivery === "local" &&
+    combined(plan.workflow) &&
+    !inputs.length &&
+    plan.repair_readers?.includes(last?.role ?? "") &&
+    parents.some((n) => steps[n - 1]?.role === "developer");
   const total = steps.length + Number(inputs.length > 0);
   const [summary, setSummary] = useState(plan.summary ?? "");
   function update(i: number, change: Partial<Step>) {
@@ -386,6 +428,24 @@ function Editor({ plan, busy, act }: Props) {
           : ""}{" "}
         sẽ sử dụng token.
       </small>
+      {canRoute && (
+        <label className="form-check">
+          <input
+            type="checkbox"
+            checked={routeFix}
+            disabled={busy}
+            onChange={(e) => setRouteFix(e.target.checked)}
+          />
+          <span>
+            Cho phép Developer sửa lỗi tích hợp
+            <small>
+              Bước cuối chỉ đọc. Nếu Tester tìm thấy lỗi, Factory có thể giao
+              lại cho Developer của nhánh đã qua kiểm thử rồi kiểm tra độc lập.
+              Vẫn áp dụng giới hạn hai lượt tự sửa.
+            </small>
+          </span>
+        </label>
+      )}
       <GoalEstimate
         project={plan.project_id}
         run={plan.run_id}
@@ -424,6 +484,7 @@ function Editor({ plan, busy, act }: Props) {
                 summary,
                 steps,
                 ...(inputs.length > 0 ? { combine_leaves: true } : {}),
+                ...(canRoute && routeFix ? { repair_integration: true } : {}),
                 proposal_id: plan.proposal_id,
               })
             }
@@ -505,6 +566,8 @@ export function PlanReview(props: Props) {
           </h3>
           <small>
             Người duyệt · {plan.approved_by}
+            {plan.repair_integration &&
+              " · Đã cho phép Developer sửa lỗi tích hợp"}
             {plan.dispatch_by !== plan.approved_by
               ? " · Người tiếp quản " + plan.dispatch_by
               : ""}

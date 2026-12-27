@@ -44,6 +44,7 @@ export type PlanItem = {
   dialogue: Exchange[];
   repair?: Repair | null;
   phase?: string | null;
+  can_route_repair?: boolean;
 };
 
 export type PendingQuestion = {
@@ -92,6 +93,9 @@ export type PlanRow = PlanBase & {
   planner_status: string;
 };
 export type Plan = PlanBase & {
+  delivery?: "local" | "gitea";
+  repair_integration?: boolean;
+  repair_readers?: string[];
   proposal_id: string | null;
   summary: string | null;
   steps: Step[];

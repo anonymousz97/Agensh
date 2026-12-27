@@ -42,9 +42,14 @@ class Answer(Strict):
         return checked(value)
 
 
+class PlanAnswer(Answer):
+    repair_integration: bool = Field(default=False, strict=True)
+
+
 class Approval(Proposal):
     proposal_id: Id
     combine_leaves: bool = Field(default=False, strict=True)
+    repair_integration: bool = Field(default=False, strict=True)
 
 
 class Decision(Strict):
@@ -164,7 +169,12 @@ def pending_questions(db, user, admin):
 
 
 def detail(db, plan):
+    from .agents import routing_context
+    from .integration_repair import authorized, can_grant, reader_roles
+
+    run = scoped_run(db, plan.project_id, plan.run_id)
     can_operate = db.info.get("role") in ("operator", "owner")
+    delegated = bool(plan.steps and plan.steps[-1].get("repair_integration"))
     items = []
     query = (
         select(Task, Attempt)
@@ -173,6 +183,8 @@ def detail(db, plan):
         .order_by(Task.plan_step)
     )
     for task, attempt in db.execute(query):
+        if task.plan_step == len(plan.steps) and plan.steps:
+            delegated = authorized(plan, task)
         items.append(
             dict(
                 id=task.id,
@@ -186,13 +198,21 @@ def detail(db, plan):
                 dialogue=(task.plan_dialogue or []) if can_operate else [],
                 repair=attempt.repair if attempt else None,
                 phase=(attempt.flow or {}).get("kind") if attempt else None,
+                can_route_repair=can_operate and can_grant(run, plan, task, attempt),
             )
         )
     visible = can_operate or bool(plan.approved_by)
     return {
-        **overview(plan, scoped_run(db, plan.project_id, plan.run_id)),
+        **overview(plan, run),
+        "delivery": run.delivery,
+        "repair_integration": delegated,
+        "repair_readers": reader_roles(routing_context(db, plan.project_id), run)
+        if can_operate and plan.state == "review"
+        else [],
         "summary": plan.summary if visible else None,
-        "steps": plan.steps if visible else [],
+        "steps": [{k: v for k, v in s.items() if k != "repair_integration"} for s in plan.steps]
+        if visible
+        else [],
         "items": items,
         "usage": plan_totals(db, plan),
         "proposal_id": plan.proposal_id,
@@ -354,7 +374,7 @@ def register_plans(app, DB, USER, settings):
         return present(db, plan_recheck.request(db, settings, plan, payload, user))
 
     @router.post("/{plan_id}/answers", status_code=202)
-    def answer_question(project_id: str, plan_id: Id, payload: Answer, db=DB, user=USER):
+    def answer_question(project_id: str, plan_id: Id, payload: PlanAnswer, db=DB, user=USER):
         db.get(Control, 1, with_for_update=True)
         plan = plans.scoped_plan(db, project_id, plan_id, lock=True)
         plans.answer(db, settings, plan, payload, user)

@@ -191,6 +191,20 @@ chi tiết. Mỗi lần chạy lại toàn bộ checks và ghi bằng chứng th
 Nếu Tester tìm thấy lỗi, lượt sửa dùng chung hạn mức hai lượt này.
 Kết quả đạt tiếp tục theo quy trình của run.
 
+**Bước cuối chỉ đọc.** Nếu bạn dùng mirror nội bộ và duyệt toàn bản ghép
+một lần, hãy xem tùy chọn **Cho phép Developer sửa lỗi tích hợp** khi
+duyệt kế hoạch. Bước cuối phải được giao rõ cho Tester hoặc Reviewer
+chỉ đọc. Một trong các bước đầu vào trực tiếp phải do Developer có quyền
+ghi thực hiện. Khi Tester độc lập báo lỗi, Factory tìm Developer có hồ sơ
+còn khớp trên nhánh đã kiểm thử, mở phiên mới trên đúng bản ghép và giao
+Tester độc lập kiểm tra lại. Thứ tự ưu tiên theo số bước của các nhánh.
+Hạn mức tự sửa và yêu cầu nghiệm thu cuối giữ nguyên.
+
+Nếu bỏ chọn hoặc đã duyệt bằng phiên bản cũ, khi Tester báo lỗi hãy mở
+câu hỏi, xem báo cáo và đánh dấu ô cho phép chuyển lỗi nếu đồng ý. Chỉ
+nhập lời nhắn không cấp quyền ghi cho Tester. Nếu nhánh, kiểm thử hoặc
+hồ sơ đã đổi, hãy xem lý do chặn trong lượt chạy rồi đánh giá lại kế hoạch.
+
 Sau hai lượt sửa vẫn trượt, chuông đưa operator hoặc owner tới đúng bước
 và bản code cần xử lý. Xem trích đoạn theo từng kiểm tra rồi chọn
 **Trả lời và tiếp tục** để cấp một lượt theo chỉ dẫn. Trong khi chờ, bước

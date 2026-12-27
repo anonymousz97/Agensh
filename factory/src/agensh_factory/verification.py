@@ -13,7 +13,7 @@ from .activity import activity
 from .agents import Strict, requested_runtime, resolve_agent, routing_context
 from .continuations import green, implementation, source_for
 from .domain import Rejected, audit, enqueue
-from .models import Artifact, Event, Project, Run, Task
+from .models import Artifact, Attempt, Event, Project, Run, Task
 from .plan_protocol import Question, Text, checked, unique
 
 
@@ -97,7 +97,13 @@ def schedule(db, settings, project, task, run, previous, agent, flow, actor, key
         project.id,
         "verification.queued",
         "runner",
-        dict(previous_id=previous.id, role=role, round=flow["round"], assigned_by=actor),
+        dict(
+            previous_id=previous.id,
+            role=role,
+            round=flow["round"],
+            assigned_by=actor,
+            **{k: flow[k] for k in ("writer_id", "finding_id") if k in flow},
+        ),
         child.id,
     )
     return child
@@ -116,6 +122,8 @@ def automatic(db, row, task):
 
 
 def fix(db, settings, row, actor, *, continued=False, key=None):
+    from .integration_repair import route
+
     task, project = db.get(Task, row.task_id), db.get(Project, row.project_id)
     run = db.get(Run, row.run_id) if row.run_id else None
     source = source_for(db, settings, project, task, run, row.flow)
@@ -133,6 +141,7 @@ def fix(db, settings, row, actor, *, continued=False, key=None):
     )
     if row.flow.get("repeated_failure"):
         flow["repeated_failure"] = True
+    author = route(db, settings, project, task, run, author, flow)
     return schedule(
         db,
         settings,
@@ -148,8 +157,18 @@ def fix(db, settings, row, actor, *, continued=False, key=None):
 
 
 def failed(runner, db, row, task, reason):
+    from .integration_repair import needs_grant
+
     row.flow = {**row.flow, "verdict": "fail", "feedback": reason}
     row.error = "Independent verification found an issue"
+    source = db.get(Attempt, row.flow["source_id"])
+    if needs_grant(db, task, db.get(Run, row.run_id) if row.run_id else None, source):
+        question = (
+            "Bước kiểm tra cuối chỉ có quyền đọc. Bạn có cho phép Developer của nhánh đã qua kiểm thử "
+            "sửa lỗi trên bản ghép và chuyển lại cho Tester không?\n" + reason[:1200]
+        )
+        runner.finish(db, row, questions.store(db, task, row, question))
+        return
     if row.flow["round"] >= repairs.LIMIT:
         last = "lượt sửa theo chỉ dẫn" if row.flow.get("continued") else "hai lượt tự sửa"
         question = f"Tester vẫn phát hiện lỗi sau {last}. Bạn muốn agent xử lý thế nào?\n" + reason[:1300]
@@ -352,6 +371,11 @@ def resume_fix(db, settings, row, user, key):
         return repairs.followup(db, settings, project, task, run, row, user, plan, key=key)
     source = source_for(db, settings, project, task, run, plan)
     developer = implementation(db, source)
+    if plan.get("writer_id"):
+        from .integration_repair import validate
+
+        validate(db, settings, project, task, run, row, current=True)
+        developer = row
     if (developer.agent_role, developer.agent_profile) != (row.agent_role, row.agent_profile):
         raise Rejected("Agent profile changed after the verified report")
     return schedule(

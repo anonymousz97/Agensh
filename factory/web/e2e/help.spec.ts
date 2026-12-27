@@ -258,6 +258,7 @@ test("Help covers one-review parallel runs, quota waits and measured goals", asy
       "runs",
       [
         "Song song · Tester độc lập · Một lần duyệt cuối",
+        "Cho phép Developer sửa lỗi tích hợp",
         "Tự phục hồi",
         "chưa nhận lệnh",
         "Dự báo token",

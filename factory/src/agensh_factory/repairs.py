@@ -112,6 +112,8 @@ def verify_pin(settings, project, pinned):
 
 
 def followup(db, settings, project, task, run, row, actor, repair, *, key=None):
+    from .integration_repair import transfer
+
     if not run_open(run):
         raise Rejected("The run is no longer accepting continuations")
     if not can_assign(db, settings, project.id, actor):
@@ -129,7 +131,7 @@ def followup(db, settings, project, task, run, row, actor, repair, *, key=None):
         actor,
         row.run_id,
         from_plan=bool(task.plan_id),
-        repair={**repair, "previous_id": row.id},
+        repair={**repair, "previous_id": row.id, **transfer(row)},
         independent_qa=row.independent_qa,
         pinned_agent=(row.agent_role, row.agent_profile),
     )

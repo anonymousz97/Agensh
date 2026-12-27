@@ -402,6 +402,10 @@ class Runner:
 
                 if row.flow:
                     continuations.source_for(db, self.settings, project, task, run, row.flow)
+                if row.runtime in repairs.AGENTS and row.independent_qa and not verification.is_tester(row):
+                    from .integration_repair import validate
+
+                    validate(db, self.settings, project, task, run, row, current=True)
                 review_context = continuations.requirements(db, row)
                 if row.runtime in repairs.AGENTS:
                     self.authorize_agent(db, row, run)

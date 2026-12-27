@@ -130,6 +130,8 @@ test("Review UI preserves dependency order and never approves on Enter", async (
         state: "review",
         run_state: "running",
         workflow: "parallel",
+        delivery: "local",
+        repair_readers: ["tester"],
         summary: "Ba bước có thứ tự",
         proposal_id,
         steps,
@@ -149,6 +151,13 @@ test("Review UI preserves dependency order and never approves on Enter", async (
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Chỉnh sửa" }).click();
   const first = dialog.getByLabel("Tên công việc").first();
+  const routing = dialog.getByRole("checkbox", {
+    name: /Cho phép Developer sửa lỗi tích hợp/,
+  });
+  await expect(routing).toHaveCount(0);
+  await dialog.getByLabel("Vai trò").last().selectOption("tester");
+  await expect(routing).toBeChecked();
+  await routing.uncheck();
   await first.fill("Đọc nguồn");
   await first.press("Enter");
   await dialog.getByRole("button", { name: "Bỏ bước 2" }).click();
@@ -161,6 +170,7 @@ test("Review UI preserves dependency order and never approves on Enter", async (
   ).toBeEnabled();
   expect(approvals).toHaveLength(0);
   await dialog.getByRole("button", { name: "Xem trước" }).click();
+  await expect(routing).not.toBeChecked();
   await dialog.getByRole("button", { name: /Duyệt và tự giao 2/ }).click();
   await expect(dialog.getByRole("alert")).toBeInViewport();
   expect(approvals).toEqual([
@@ -169,18 +179,112 @@ test("Review UI preserves dependency order and never approves on Enter", async (
       summary: "Ba bước có thứ tự",
       steps: [
         { ...steps[0], title: "Đọc nguồn" },
-        { ...steps[2], depends_on: [1] },
+        { ...steps[2], role: "tester", depends_on: [1] },
       ],
     },
   ]);
   await dialog.getByRole("button", { name: "Chỉnh sửa" }).click();
+  await routing.check();
+  await dialog.getByRole("button", { name: /Duyệt và tự giao 2/ }).click();
+  await expect.poll(() => approvals.length).toBe(2);
+  expect(approvals[1]).toMatchObject({ repair_integration: true, proposal_id });
   await dialog.getByRole("checkbox", { name: /Đọc nguồn/ }).uncheck();
+  await expect(routing).toHaveCount(0);
   await expect(dialog.getByText(/Thêm bước 3/)).toContainText("bước 1, 2");
   const approve = dialog.getByRole("button", {
     name: "Duyệt và tự giao 3 việc",
   });
   await approve.click();
-  await expect.poll(() => approvals.length).toBe(2);
-  expect(approvals[1]).toMatchObject({ combine_leaves: true, proposal_id });
+  await expect.poll(() => approvals.length).toBe(3);
+  expect(approvals[2]).toMatchObject({ combine_leaves: true, proposal_id });
+  expect(approvals[2]).not.toHaveProperty("repair_integration");
+  expect((await (await page.request.get(path)).json()).state).toBe("planning");
+});
+
+test("A text reply alone cannot transfer an integration defect to a writer", async ({
+  page,
+}) => {
+  const { root, run, headers } = await openProject(page, "Routing consent");
+  const goal = "Xác nhận chuyển lỗi trên bản ghép";
+  const plan = await (
+    await page.request.post(root + "/plans", {
+      headers,
+      data: { run_id: run.id, goal, idempotency_key: "consent-ui-only" },
+    })
+  ).json();
+  const path = root + "/plans/" + plan.id;
+  const steps = ["developer", "tester"].map((role, i) => ({
+    title: ["Đọc dữ liệu", "Kiểm tra tích hợp"][i],
+    role,
+    description: "Báo cáo",
+    criteria: "Kiểm tra",
+    depends_on: i ? [1] : [],
+  }));
+  const planner = { ...plan.items[0], status: "planned" };
+  const first = {
+    ...planner,
+    id: "1".repeat(32),
+    position: 1,
+    title: steps[0].title,
+    status: "staged",
+  };
+  const attempt_id = "4".repeat(32);
+  const pending = {
+    ...planner,
+    id: "2".repeat(32),
+    position: 2,
+    title: steps[1].title,
+    status: "question",
+    phase: "qa",
+    can_route_repair: true,
+    attempt_id,
+    dependencies: [first.id],
+    dialogue: [
+      {
+        question: "Chuyển lỗi cho Developer?",
+        attempt_id,
+        asked_at: plan.created_at,
+      },
+    ],
+  };
+  // Simulate an existing plan pending the operator's grant. No execution on this server.
+  await page.route("**" + path, (route) =>
+    route.fulfill({
+      json: {
+        ...plan,
+        state: "running",
+        run_state: "running",
+        workflow: "parallel",
+        delivery: "local",
+        steps,
+        summary: goal,
+        approved_by: "operator",
+        dispatch_by: "operator",
+        items: [planner, first, pending],
+      },
+    }),
+  );
+  const answers: unknown[] = [];
+  await page.route("**" + path + "/answers", async (route) => {
+    answers.push(route.request().postDataJSON());
+    await route.fulfill({
+      status: 409,
+      json: { detail: "Hãy tải lại câu hỏi" },
+    });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: new RegExp(goal) }).click();
+  const dialog = page.getByRole("dialog");
+  const grant = dialog.getByRole("checkbox", { name: /Cho phép Developer/ });
+  await expect(grant).not.toBeChecked();
+  const answer = "Sửa phạm vi đã duyệt";
+  await dialog.getByLabel("Câu trả lời").fill(answer);
+  const resume = dialog.getByRole("button", { name: "Trả lời và tiếp tục" });
+  await expect(resume).toBeDisabled();
+  await grant.check();
+  await resume.click();
+  await expect
+    .poll(() => answers)
+    .toEqual([{ attempt_id, answer, repair_integration: true }]);
   expect((await (await page.request.get(path)).json()).state).toBe("planning");
 });

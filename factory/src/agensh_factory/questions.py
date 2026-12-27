@@ -142,6 +142,26 @@ def resume(db, settings, row, task, message, payload, user):
 def followup(db, settings, row, task, run, user):
     from . import verification
 
+    if (task.plan_dialogue or [{}])[-1].get("repair_integration"):
+        from .integration_repair import route
+
+        if verification.is_tester(row):
+            return verification.fix(db, settings, row, user, continued=row.flow["round"] >= repairs.LIMIT)
+        project = get_project(db, task.project_id)
+        flow = dict(row.flow)
+        developer = route(db, settings, project, task, run, row, flow)
+        return verification.schedule(
+            db,
+            settings,
+            project,
+            task,
+            run,
+            row,
+            (developer.agent_role, developer.agent_profile),
+            flow,
+            user,
+            "answer:" + row.id,
+        )
     if verification.is_tester(row) and row.flow.get("verdict") == "fail":
         return verification.fix(db, settings, row, user, continued=True)
     if row.repair:

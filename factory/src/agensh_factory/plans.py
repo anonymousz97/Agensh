@@ -218,14 +218,30 @@ def answer(db, settings, plan, payload, user):
     if not history or history[-1]["attempt_id"] != attempt.id:
         raise Rejected("Refresh the latest question")
     pending = history[-1]
+    allow_repair = getattr(payload, "repair_integration", False)
     if pending.get("kind") == "repair":
+        if allow_repair:
+            raise Rejected("Cannot change the agent for a test suite repair")
         return repairs.answer(db, settings, db.get(Project, plan.project_id), task, attempt, payload, user)
     if "answer" in pending:
-        if pending["answer"] == payload.answer and pending["answered_by"] == user:
+        if (
+            pending["answer"] == payload.answer
+            and pending["answered_by"] == user
+            and bool(pending.get("repair_integration")) == allow_repair
+        ):
             return
         raise Rejected("Another response was already recorded")
     questions.pending(db, attempt, task, pending)
     run = scoped_run(db, plan.project_id, plan.run_id, lock=True)
+    from .integration_repair import can_grant
+
+    eligible = can_grant(run, plan, task, attempt)
+    if allow_repair:
+        if not eligible:
+            raise Rejected("Only an outstanding read-only integration defect can be returned to a Developer")
+        pending = {**pending, "repair_integration": True}
+    elif eligible and attempt.flow["kind"] == "qa":
+        raise Rejected("Approve the Developer repair to proceed or stop the plan")
     task.plan_dialogue = [
         *history[:-1],
         {**pending, "answer": payload.answer, "answered_by": user, "answered_at": time.time()},
@@ -264,6 +280,12 @@ def approve(db, settings, plan, payload, user):
         raise Rejected("Confirm the additional integration step for independent branches")
     if join:
         steps.append(join)
+    if getattr(payload, "repair_integration", False):
+        from .integration_repair import eligible
+
+        if not eligible(run, steps):
+            raise Rejected("Integration repair requires a local final check and an approved Developer input")
+        steps[-1]["repair_integration"] = True
     if plan.approved_by:
         if (plan.approved_by, plan.summary, plan.steps) == (user, payload.summary, steps):
             return
@@ -275,6 +297,11 @@ def approve(db, settings, plan, payload, user):
     if run.workflow in staging.COMBINED:
         staging.current_proposal(db, settings, plan)
     context = routing_context(db, plan.project_id)
+    if steps[-1].get("repair_integration"):
+        from .integration_repair import reader_roles
+
+        if steps[-1]["role"] not in reader_roles(context, run):
+            raise Rejected("Require a writable Developer and a read-only integration role")
     tasks = []
     for n, step in enumerate(steps, 1):
         selection = {"role": step["role"]} if step["role"] else None

@@ -169,6 +169,8 @@ def stage(runner, db, project, run, task, row):
 
 def verified(db, settings, repo, project, task, run, qa):
     """Recheck both receipts and both immutable refs, including previously staged work."""
+    from .integration_repair import validate
+
     flow = qa.flow or {}
     author = db.get(Attempt, flow["source_id"]) if flow.get("source_id") else None
     developer = implementation(db, author) if author else None
@@ -178,7 +180,6 @@ def verified(db, settings, repo, project, task, run, qa):
         or flow.get("verdict") != "pass"
         or not author
         or author.status != "tested"
-        or (integrated(run, task) and (task.agent or {}).get("role") not in (None, author.agent_role))
         or qa.request_version is None
         or task.version != qa.request_version + 3
         or qa.agent_role != "tester"
@@ -191,6 +192,7 @@ def verified(db, settings, repo, project, task, run, qa):
         or any(flow.get(k) != v for k, v in pin(author).items())
     ):
         raise Rejected("Independent verification is missing or mismatched")
+    validate(db, settings, project, task, run, author, current=False)
     for row in (qa, author):
         delivery_checks(db, settings, row, run)
         if (

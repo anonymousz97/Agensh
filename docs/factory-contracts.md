@@ -164,6 +164,24 @@ khi không cần tích hợp đều bị từ chối. Mỗi đầu vào có mã 
 và SHA ghim trong `flow` của bước kế tiếp. Cổng duyệt cuối và nguyên tắc
 ghi nhận nghiệm thu giống `integrated`.
 
+Với delivery `local` trong `integrated` hoặc `parallel`, nếu bước cuối là
+`tester` hoặc `reviewer` chỉ đọc và có đầu vào trực tiếp do `developer` có
+quyền ghi phụ trách, người duyệt có thể gửi `repair_integration: true`
+trong `approve`. Mặc định của API là `false`. UI hiển thị lựa chọn đã bật
+cho đề xuất đủ điều kiện. Chi tiết đề xuất liệt kê các vai trò chỉ đọc phù
+hợp trong `repair_readers`. Cờ này nằm ngoài `steps` và Planner không được
+tự đặt. Giá trị sau khi duyệt nằm trong `repair_integration` của kế hoạch.
+
+Khi Tester độc lập báo lỗi, Factory mở một lượt sửa mới từ đúng SHA bản
+ghép. `flow.finding_id` trỏ đến báo cáo đầu tiên và `flow.writer_id` trỏ
+đến lượt Developer đã qua kiểm thử ở đầu vào. Quyền và cấu hình của
+Developer phải còn khớp. Tester giữ quyền đọc. Nếu chưa cho phép, mục
+đang hỏi có `can_route_repair: true`. Người dùng có thể xác nhận một lần
+bằng `repair_integration: true` trong `answers` cùng câu trả lời cho
+`attempt_id` đó. Câu trả lời dạng văn bản không cấp quyền. Gửi lại cùng
+yêu cầu không tạo thêm lượt. Lượt sửa giữ giới hạn chung hai lần, cần
+một Tester độc lập mới xác nhận và vẫn chờ chủ dự án duyệt bản ghép cuối.
+
 Với `verified`, `adaptive` hoặc `manual`, worker tự giao các bước backlog
 sau khi kiểm tra quyền và từng liên kết nghiệm thu đúng task, project và
 run. Hai chế độ đầu thêm Tester cho từng bản giao. `adaptive` có ngoại lệ
