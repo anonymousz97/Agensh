@@ -40,7 +40,26 @@ def create(client, folder, name):
     return f"/api/projects/{p.raise_for_status().json()['id']}", repo
 
 
-def request(client, root, repo, number):
+def run_state(client, root, run_id):
+    rows = client.get(root + "/runs").raise_for_status().json()
+    return next(r for r in rows if r["id"] == run_id)
+
+
+def transition(client, root, run_id, action, expected):
+    run = run_state(client, root, run_id)
+    command = dict(action=action, version=run["version"], idempotency_key=f"endurance-{action}")
+    client.post(root + "/runs/" + run_id + "/commands", json=command).raise_for_status()
+    until(lambda: run_state(client, root, run_id)["state"] == expected)
+
+
+def start_run(client, root):
+    record = dict(name="Endurance", runtime="checks", duration=604800, timeout=90, auto_recover=True)
+    result = client.post(root + "/runs", json=record).raise_for_status().json()
+    transition(client, root, result["id"], "start", "running")
+    return result["id"]
+
+
+def request(client, root, repo, number, run_id):
     key = f"delivery-{number}"
     if number % 2 == 1:
         (repo / "cycle").write_text(str(number))
@@ -49,12 +68,15 @@ def request(client, root, repo, number):
         revisions = client.get(root + "/source").raise_for_status().json()
         assert not revisions["integrated"]
         return root + "/sync", dict(
-            source_sha=revisions["source_sha"], base_sha=revisions["base_sha"], idempotency_key=key
+            source_sha=revisions["source_sha"],
+            base_sha=revisions["base_sha"],
+            idempotency_key=key,
+            run_id=run_id,
         )
     task = client.post(root + "/tasks", json=dict(title=key, criteria="Validate this checkout"))
     value = task.raise_for_status().json()
     return root + "/tasks/" + value["id"] + "/dispatch", dict(
-        runtime="checks", version=value["version"], idempotency_key=key
+        runtime="checks", version=value["version"], idempotency_key=key, run_id=run_id
     )
 
 
@@ -92,6 +114,10 @@ def audit(database, cycles):
         assert db.execute("pragma integrity_check").fetchone() == ("ok",)
         assert not db.execute("pragma foreign_key_check").fetchall()
         assert db.execute("select count(*) from usage").fetchone() == (0,)
+        assert db.execute(
+            """select count(*) from attempts a join runs r on a.run_id=r.id
+               where a.project_id=r.project_id and r.auto_recover=1"""
+        ).fetchone() == (cycles * 2,)
         expected = cycles * 2
         assert (
             db.execute(
@@ -135,7 +161,8 @@ def exercise(*, seconds, interval, restart_every):
         host.env.update(FACTORY_CODEX_BINARY="", FACTORY_AGY_BINARY="")
         start = time.monotonic()
         projects, batch, ids = [], [], []
-        cycles = overlaps = restarts = 0
+        cycles = overlaps = restarts = runs = 0
+        run_ids = {}
         slowest = 0
         done = False
         while True:
@@ -149,23 +176,36 @@ def exercise(*, seconds, interval, restart_every):
                 )
                 if not projects:
                     projects = [create(client, repos, name) for name in ("north", "south")]
+                    run_ids = {root: start_run(client, root) for root, _ in projects}
+                    runs += len(projects)
                 else:
                     assert ids == [submit(client, item) for item in batch]
                     assert client.get("/api/system").raise_for_status().json()["unknown_attempts"] == 0
                     for root, _ in projects:
                         assert client.get(root + "/progress").raise_for_status().json()["accepted"] == cycles
                     audit(database, cycles)
+                    for root, run_id in list(run_ids.items()):
+                        run = run_state(client, root, run_id)
+                        assert run["state"] == "running"
+                        if done or time.time() - run["started_at"] > run["duration"] - 18000:
+                            transition(client, root, run_id, "stop", "stopped")
+                            if not done:
+                                run_ids[root] = start_run(client, root)
+                                runs += 1
                     if done:
                         break
                 while True:
                     started = time.monotonic()
                     assert api.poll() is worker.poll() is None
-                    batch = [request(client, *p, cycles + 1) for p in projects]
+                    batch = [
+                        request(client, root, repo, cycles + 1, run_ids[root]) for root, repo in projects
+                    ]
                     ids = [submit(client, item) for item in batch]
                     assert ids == [submit(client, item) for item in batch]
                     a, b = [review(client, *p, aid) for p, aid in zip(projects, ids, strict=True)]
                     assert a["head_sha"] != b["head_sha"]
                     assert a["generation"] != b["generation"]
+                    assert [a["run_id"], b["run_id"]] == list(run_ids.values())
                     overlaps += int(max(a["started_at"], b["started_at"]) < min(a["ended_at"], b["ended_at"]))
                     cycles += 1
                     now = time.monotonic()
@@ -188,6 +228,7 @@ def exercise(*, seconds, interval, restart_every):
         assert overlaps, "Two worker slots never made progress together"
         return dict(
             projects=len(projects),
+            runs=runs,
             seconds=round(time.monotonic() - start, 2),
             cycles=cycles,
             accepted=cycles * 2,
