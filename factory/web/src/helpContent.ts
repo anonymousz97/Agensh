@@ -303,6 +303,11 @@ export const topics: Topic[] = [
         note: "Chế độ theo rủi ro chỉ bỏ qua phiên Tester cho một số báo cáo chỉ đọc và bản sửa tài liệu nhỏ. Mã nguồn, việc phức tạp hoặc ưu tiên cao vẫn cần Tester. Muốn đặt model riêng cho Tester, chọn hồ sơ Tester trong **Agents & Models** và để run Codex kế thừa model.",
       },
       {
+        title: "Tester thiếu bằng chứng hoặc cần kiểm tra lại",
+        body: "Khi Tester chỉ đọc không tạo được tệp tạm, hãy xem **Bằng chứng kiểm thử** của Runner. Với mirror nội bộ, nếu Tester yêu cầu thêm bằng chứng, Runner có thể chạy lại bộ lệnh đã duyệt trên đúng commit và gửi kết quả đạt cho một phiên Tester mới. Lượt này tốn token nhưng không tính là lượt sửa mã. Với Gitea, hãy kiểm tra CI khi Factory hỏi.",
+        note: "Nếu Tester báo lỗi và đang chờ chỉ dẫn, ghi rõ bằng chứng mới và chọn **Chỉ yêu cầu Tester kiểm tra lại cùng commit**. Factory giữ báo cáo cũ, chỉ giao phiên đọc và hỏi lại nếu còn lỗi. Kết quả vẫn cần duyệt cuối.",
+      },
+      {
         title: "Đặt thời gian chạy",
         body: "Để trống Timeout và Thời hạn run để xem gợi ý theo lịch sử dự án. Factory lấy thời gian dài nhất trong tối đa 30 lượt đã có kết quả, cộng 50% và 2 phút, tối thiểu 30 phút mỗi tiến trình. Thời hạn tự tính tối thiểu 6 giờ. Với kế hoạch dài hoặc cần chờ duyệt, nhập thời hạn phù hợp trước khi tạo run.",
       },

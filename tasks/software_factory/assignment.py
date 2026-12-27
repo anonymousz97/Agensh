@@ -201,7 +201,7 @@ def render_continuation(flow, *, provider=None):
             "Base your verdict on the files you actually inspected. "
             if provider == "antigravity" else
             "Use a read-only shell command to inspect the diff and relevant files. "
-            "Run focused, non-mutating tests where possible. "
+            "Prefer focused checks that need no temporary files. Do not retry blocked writes. "
         )
         retry = (
             "The previous verification lacked a valid final report or a successful tool observation. "
@@ -218,11 +218,15 @@ def render_continuation(flow, *, provider=None):
             "Check all material requirements together. Report all observed blockers in one pass. "
             "For each blocker, identify the affected requirement or regression and a realistic reproduction. "
             "Avoid imposing new requirements on unrelated tools or unsupported workflows. "
-            "Fail for concrete defects, missing required evidence or regressions in scope. "
+            "Fail for concrete defects, missing required implementation or regressions in scope. "
             "Distinguish optional enhancements from blockers and respect recorded operator decisions. "
-            "An inability to write test fixtures in this read-only sandbox is not by itself a defect. "
+            "The read-only sandbox cannot create fixtures, caches, builds or temporary files. "
+            "A sandbox restriction alone is never a code defect. Inspect the changed tests and "
+            "use the Factory runner receipts for configured commands. If missing execution evidence "
+            "alone prevents a judgment, use needs_checks. Never request code changes for that reason. "
             'Return ONLY {"verdict":"pass","summary":"concise result","evidence":["observed behavior"]} '
-            'or {"verdict":"fail","summary":"what needs fixing","evidence":["specific reproduction"]}. '
+            'or {"verdict":"fail","summary":"what needs fixing","evidence":["specific reproduction"]} '
+            'or {"verdict":"needs_checks","summary":"evidence needed","evidence":["what was blocked"]}. '
             "Include one to six pieces of evidence, each up to 500 characters, summary up to 1000. "
             'If a product decision is required, return only {"question":"..."}. No secrets, no extra fields.'
         )

@@ -13,7 +13,7 @@ import {
   type PlanAction,
 } from "./plans";
 import type { Project } from "./types";
-import { RepairQuestion, repairLabel } from "./RepairQuestion";
+import { RecheckChoice, RepairQuestion, repairLabel } from "./RepairQuestion";
 
 type Props = {
   plan: Plan;
@@ -41,17 +41,21 @@ function Conversation({
 }) {
   const [draft, write] = useState<{ id: string; value: string }>();
   const field = useRef<HTMLTextAreaElement>(null);
-  const [granted, grant] = useState("");
+  const [choice, choose] = useState<{
+    id: string;
+    action: "repair" | "reverify";
+  }>();
   const focused = useRef(false);
   const history = item.dialogue.filter((m) => m.answer);
   const question = pendingExchange(item);
   const answer = draft?.id === question?.attempt_id ? (draft?.value ?? "") : "";
-  const needsGrant = item.can_route_repair && item.phase === "qa";
+  const explicit = item.can_route_repair && item.phase === "qa";
+  const action =
+    choice?.id === question?.attempt_id ? choice?.action : undefined;
+  const reverify = item.can_reverify && action === "reverify";
+  const granted = item.can_route_repair && action === "repair";
   const mayResume =
-    available &&
-    !busy &&
-    !!answer.trim() &&
-    (!needsGrant || granted === question?.attempt_id);
+    available && !busy && !!answer.trim() && (!explicit || granted || reverify);
   const unsent =
     draft &&
     draft.id !== question?.attempt_id &&
@@ -96,9 +100,8 @@ function Conversation({
               void act("answers", {
                 attempt_id: question.attempt_id,
                 answer: answer.trim(),
-                ...(item.can_route_repair && granted === question.attempt_id
-                  ? { repair_integration: true }
-                  : {}),
+                ...(granted ? { repair_integration: true } : {}),
+                ...(reverify ? { reverify: true } : {}),
               });
           }}
         >
@@ -125,27 +128,53 @@ function Conversation({
                 />
               </label>
               <small>
-                {item.can_route_repair
-                  ? "Factory sẽ dùng đúng bản ghép mà Tester đã kiểm tra. Bạn vẫn duyệt kết quả cuối."
+                {item.can_route_repair || item.can_reverify
+                  ? explicit
+                    ? "Chọn cách tiếp tục trên bản ghép đã kiểm tra. Bạn vẫn duyệt kết quả cuối."
+                    : "Factory sẽ dùng đúng commit mà Tester đã kiểm tra. Bạn vẫn duyệt kết quả cuối."
                   : "Factory sẽ mở lượt mới trên cùng run, kèm các câu trả lời đã lưu. Thay đổi dở dang trong bản sao cũ không được chuyển sang."}
               </small>
+              {item.can_reverify && (
+                <RecheckChoice
+                  radio={explicit}
+                  checked={!!reverify}
+                  disabled={!available || busy}
+                  change={(checked) =>
+                    choose(
+                      checked
+                        ? { id: question.attempt_id, action: "reverify" }
+                        : undefined,
+                    )
+                  }
+                />
+              )}
+              {item.can_reverify && !explicit && (
+                <small>
+                  Bỏ chọn để giao một lượt sửa theo chỉ dẫn trên cùng commit.
+                </small>
+              )}
               {item.can_route_repair && (
                 <label className="form-check">
                   <input
-                    type="checkbox"
-                    required={needsGrant}
-                    checked={granted === question.attempt_id}
+                    type={explicit && item.can_reverify ? "radio" : "checkbox"}
+                    name="qa-response"
+                    required={explicit}
+                    checked={!!granted}
                     disabled={!available || busy}
                     onChange={(e) =>
-                      grant(e.target.checked ? question.attempt_id : "")
+                      choose(
+                        e.target.checked
+                          ? { id: question.attempt_id, action: "repair" }
+                          : undefined,
+                      )
                     }
                   />
                   <span>
                     Cho phép Developer của nhánh đã qua kiểm thử sửa lỗi trên
                     bản ghép
                     <small>
-                      {needsGrant
-                        ? "Cần xác nhận để tiếp tục. Nếu chưa đồng ý, bạn có thể để câu hỏi chờ."
+                      {explicit
+                        ? "Tester vẫn chỉ đọc và sẽ kiểm tra lại bản sửa."
                         : "Bỏ chọn để tiếp tục với agent chỉ đọc."}
                     </small>
                   </span>

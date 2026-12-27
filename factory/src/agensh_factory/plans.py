@@ -219,8 +219,9 @@ def answer(db, settings, plan, payload, user):
         raise Rejected("Refresh the latest question")
     pending = history[-1]
     allow_repair = getattr(payload, "repair_integration", False)
+    reverify = getattr(payload, "reverify", False)
     if pending.get("kind") == "repair":
-        if allow_repair:
+        if allow_repair or reverify:
             raise Rejected("Cannot change the agent for a test suite repair")
         return repairs.answer(db, settings, db.get(Project, plan.project_id), task, attempt, payload, user)
     if "answer" in pending:
@@ -228,6 +229,7 @@ def answer(db, settings, plan, payload, user):
             pending["answer"] == payload.answer
             and pending["answered_by"] == user
             and bool(pending.get("repair_integration")) == allow_repair
+            and bool(pending.get("reverify")) == reverify
         ):
             return
         raise Rejected("Another response was already recorded")
@@ -236,12 +238,16 @@ def answer(db, settings, plan, payload, user):
     from .integration_repair import can_grant
 
     eligible = can_grant(run, plan, task, attempt)
-    if allow_repair:
+    if reverify:
+        if allow_repair or not questions.can_reverify(attempt):
+            raise Rejected("A read-only recheck requires a failed Tester question and no repair grant")
+        pending = {**pending, "reverify": True}
+    elif allow_repair:
         if not eligible:
             raise Rejected("Only an outstanding read-only integration defect can be returned to a Developer")
         pending = {**pending, "repair_integration": True}
     elif eligible and attempt.flow["kind"] == "qa":
-        raise Rejected("Approve the Developer repair to proceed or stop the plan")
+        raise Rejected("Choose a read-only recheck or approve the Developer repair to proceed")
     task.plan_dialogue = [
         *history[:-1],
         {**pending, "answer": payload.answer, "answered_by": user, "answered_at": time.time()},

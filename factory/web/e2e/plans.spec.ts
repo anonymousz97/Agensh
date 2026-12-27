@@ -237,6 +237,7 @@ test("A text reply alone cannot transfer an integration defect to a writer", asy
     status: "question",
     phase: "qa",
     can_route_repair: true,
+    can_reverify: true,
     attempt_id,
     dependencies: [first.id],
     dialogue: [
@@ -275,16 +276,31 @@ test("A text reply alone cannot transfer an integration defect to a writer", asy
   await page.reload();
   await page.getByRole("button", { name: new RegExp(goal) }).click();
   const dialog = page.getByRole("dialog");
-  const grant = dialog.getByRole("checkbox", { name: /Cho phép Developer/ });
+  const grant = dialog.getByRole("radio", { name: /Cho phép Developer/ });
+  const recheck = dialog.getByRole("radio", { name: /Chỉ yêu cầu Tester/ });
   await expect(grant).not.toBeChecked();
+  await expect(recheck).not.toBeChecked();
   const answer = "Sửa phạm vi đã duyệt";
-  await dialog.getByLabel("Câu trả lời").fill(answer);
+  await dialog
+    .getByRole("textbox", { name: "Câu trả lời", exact: true })
+    .fill(answer);
   const resume = dialog.getByRole("button", { name: "Trả lời và tiếp tục" });
   await expect(resume).toBeDisabled();
   await grant.check();
+  await recheck.check();
+  await expect(grant).not.toBeChecked();
   await resume.click();
   await expect
     .poll(() => answers)
-    .toEqual([{ attempt_id, answer, repair_integration: true }]);
+    .toEqual([{ attempt_id, answer, reverify: true }]);
+  await grant.check();
+  await expect(recheck).not.toBeChecked();
+  await resume.click();
+  await expect
+    .poll(() => answers)
+    .toEqual([
+      { attempt_id, answer, reverify: true },
+      { attempt_id, answer, repair_integration: true },
+    ]);
   expect((await (await page.request.get(path)).json()).state).toBe("planning");
 });

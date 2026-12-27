@@ -45,6 +45,7 @@ export type PlanItem = {
   repair?: Repair | null;
   phase?: string | null;
   can_route_repair?: boolean;
+  can_reverify?: boolean;
 };
 
 export type PendingQuestion = {

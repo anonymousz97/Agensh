@@ -115,13 +115,35 @@ def available(db, settings, row):
     return run
 
 
+def can_reverify(row):
+    return bool(
+        row
+        and row.status == "question"
+        and row.independent_qa
+        and row.agent_role == "tester"
+        and row.native_session
+        and (row.agent_profile or {}).get("permissions") == "read-only"
+        and (row.flow or {}).get("kind") == "qa"
+        and row.flow.get("verdict") == "fail"
+    )
+
+
 def resume(db, settings, row, task, message, payload, user):
+    reverify = getattr(payload, "reverify", False)
     if "answer" in message:
-        if message["answer"] == payload.answer and message["answered_by"] == user:
+        if (
+            message["answer"] == payload.answer
+            and message["answered_by"] == user
+            and bool(message.get("reverify")) == reverify
+        ):
             return
         raise Rejected("Another response was already recorded")
     pending(db, row, task, message)
     run = available(db, settings, row)
+    if reverify:
+        if not can_reverify(row):
+            raise Rejected("A read-only recheck requires a failed Tester question")
+        message = {**message, "reverify": True}
     task.plan_dialogue = [
         *task.plan_dialogue[:-1],
         {**message, "answer": payload.answer, "answered_by": user, "answered_at": time.time()},
@@ -142,7 +164,10 @@ def resume(db, settings, row, task, message, payload, user):
 def followup(db, settings, row, task, run, user):
     from . import verification
 
-    if (task.plan_dialogue or [{}])[-1].get("repair_integration"):
+    response = (task.plan_dialogue or [{}])[-1]
+    if response.get("reverify"):
+        return verification.recheck_only(db, settings, task, run, row, user)
+    if response.get("repair_integration"):
         from .integration_repair import route
 
         if verification.is_tester(row):

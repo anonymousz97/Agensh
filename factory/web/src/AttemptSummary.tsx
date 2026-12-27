@@ -277,6 +277,7 @@ export function AttemptSummary({
             }
             {item.flow.verdict === "pass" && " · Đạt"}
             {item.flow.verdict === "fail" && " · Cần sửa"}
+            {item.flow.verdict === "needs_checks" && " · Cần thêm bằng chứng"}
             {item.flow.verdict === "inconclusive" && " · Chưa xác nhận"}
             {item.flow.kind === "qa_fix" &&
               (item.flow.continued
@@ -296,6 +297,30 @@ export function AttemptSummary({
               onClick={() => previous(item.flow!.tester_id!)}
             >
               Lượt Tester · {short(item.flow.tester_id)}
+            </button>
+          )}
+          {item.flow.recheck_id && (
+            <button
+              className="text-button"
+              onClick={() => previous(item.flow!.recheck_id!)}
+            >
+              Báo cáo cần kiểm tra lại · {short(item.flow.recheck_id)}
+            </button>
+          )}
+          {item.flow.evidence_retry_id && (
+            <button
+              className="text-button"
+              onClick={() => previous(item.flow!.evidence_retry_id!)}
+            >
+              Runner kiểm tra lại · {short(item.flow.evidence_retry_id)}
+            </button>
+          )}
+          {item.flow.writer_id && (
+            <button
+              className="text-button"
+              onClick={() => previous(item.flow!.writer_id!)}
+            >
+              Developer nhánh đầu vào · {short(item.flow.writer_id)}
             </button>
           )}
           <small>

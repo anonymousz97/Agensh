@@ -26,6 +26,9 @@ PASS = json.dumps(
     dict(verdict="pass", summary="Correct behavior", evidence=["Verified the Friday case in tests."])
 )
 FAIL = json.dumps(dict(verdict="fail", summary="Sunday still fails", evidence=["Sunday is not covered."]))
+NEEDS_CHECKS = json.dumps(
+    dict(verdict="needs_checks", summary="Cannot create test fixtures", evidence=["Temporary file denied"])
+)
 
 
 @pytest.fixture
@@ -100,7 +103,7 @@ def verify(db, worker, report=PASS, *, tool=True, disable_at_report=None):
     index(db, row, agent_text=report)
     db.flush()
     if not verification.consume(worker, db, row):
-        assert report == PASS
+        assert report in (PASS, NEEDS_CHECKS)
         row.head_sha = source.head_sha
         row.checks = list(source.checks)
         git(
@@ -242,14 +245,15 @@ def test_adaptive_verification_uses_actual_paths_and_priority(
     )
 
 
-def test_runner_rechecks_during_qa_cannot_be_overridden_by_a_pass(client, project, worker):
+@pytest.mark.parametrize("verdict", ["pass", "needs_checks"])
+def test_runner_rechecks_during_qa_cannot_be_overridden_by_a_pass(client, project, worker, verdict):
     from agensh_factory import verification
 
     start(client, project)
     with worker.sessions.begin() as db:
         dev = implement(db, worker)
         qa = Admission(db, 2).next()
-        qa.flow = {**qa.flow, "verdict": "pass"}
+        qa.flow = {**qa.flow, "verdict": verdict}
         qa.native_session = "tester-" + qa.id
         qa.head_sha = dev.head_sha
         qa.base_sha = dev.base_sha
@@ -850,3 +854,122 @@ def test_tester_new_failure_is_not_an_exact_repeat(client, project, worker):
         implement(db, worker, text="revision 1")
         verify(db, worker, FAIL.replace("Sunday is not covered.", "Monday fails on a public holiday."))
         assert not db.scalar(select(Event.id).where(Event.kind == "optimization.repeated_failure"))
+
+
+def test_tester_receives_only_sanitized_runner_facts_for_the_real_sha(client, project, worker):
+    from agensh_factory import continuations
+
+    start(client, project)
+    with worker.sessions.begin() as db:
+        dev = implement(db, worker)
+        qa = Admission(db, 2).next()
+        run = db.get(Run, qa.run_id)
+        commands = [["pytest", "private-internal.py"], ["echo", "SECRET-ARG"]]
+        run.checks = commands
+        dev.checks = [
+            dict(command=command, head_sha=dev.head_sha, exit_code=0, output="SECRET-OUTPUT")
+            for command in commands
+        ]
+        report = continuations.requirements(db, qa)
+        assert dev.head_sha in report and "2/2" in report and "test" in report
+        assert "private-internal" not in report and "SECRET" not in report and "echo" not in report
+        dev.checks = [{**item, "exit_code": 1} for item in dev.checks]
+        with pytest.raises(Rejected):
+            continuations.requirements(db, qa)
+
+
+def test_sandbox_only_obstacle_rechecks_configured_suite_then_fresh_tester(client, project, worker):
+    from agensh_factory import continuations
+    from agensh_factory.models import Event
+
+    start(client, project)
+    with worker.sessions.begin() as db:
+        dev = implement(db, worker)
+        report = verify(db, worker, NEEDS_CHECKS)
+        assert report.status == "failed" and report.flow.get("verdict") == "needs_checks"
+        assert report.checks and report.head_sha == dev.head_sha
+        [new] = db.scalars(select(Attempt).where(Attempt.status == "queued"))
+        assert new.agent_role == "tester" and new.agent_profile == report.agent_profile
+        assert new.flow["evidence_retry_id"] == report.id and "verdict" not in new.flow
+        assert new.flow["source_id"] == dev.id and new.flow["round"] == 0
+        context = continuations.requirements(db, new)
+        assert "separate checkout" in context and dev.head_sha in context
+        assert db.scalar(
+            select(Event.id).where(Event.attempt_id == new.id, Event.kind == "verification.evidence_retry")
+        )
+        verified = verify(db, worker)
+        assert verified.status == "review" and verified.flow["verdict"] == "pass"
+        assert verified.native_session != report.native_session
+        assert resolve(mirror_path(worker.settings, db.get(Project, project["id"])), "main") == dev.base_sha
+
+
+def test_unresolved_evidence_gap_asks_once_without_writing_or_incrementing_fixes(client, project, worker):
+    start(client, project)
+    with worker.sessions.begin() as db:
+        dev = implement(db, worker)
+        first = verify(db, worker, NEEDS_CHECKS)
+        assert first.checks and first.status == "failed"
+        second = verify(db, worker, NEEDS_CHECKS)
+        assert second.status == "question" and second.flow["verdict"] == "needs_checks"
+        assert "Cannot create test fixtures" in db.get(Task, dev.task_id).plan_dialogue[-1]["question"]
+        assert not Admission(db, 2).next()
+    response = client.post(
+        project_path(project) + "/attempts/" + second.id + "/question",
+        json=dict(attempt_id=second.id, answer="Use read-only inspection and the trusted report"),
+    )
+    assert response.status_code == 202
+    with worker.sessions.begin() as db:
+        qa = verify(db, worker)
+        assert qa.status == "review" and qa.flow["round"] == 0 and qa.head_sha == dev.head_sha
+        assert not db.scalar(
+            select(Attempt.id).where(Attempt.task_id == dev.task_id, Attempt.repair.is_not(None))
+        )
+
+
+def test_evidence_only_retry_requires_the_independent_suite_receipt(client, project, worker):
+    from agensh_factory import continuations
+
+    start(client, project)
+    with worker.sessions.begin() as db:
+        implement(db, worker)
+        qa = verify(db, worker, NEEDS_CHECKS)
+        child = Admission(db, 2).next()
+        assert child.flow.get("evidence_retry_id") == qa.id
+        qa.checks = []
+        with pytest.raises(Rejected):
+            continuations.requirements(db, child)
+
+
+def test_reproducible_defect_still_gets_two_fix_rounds_after_evidence_request(client, project, worker):
+    start(client, project)
+    with worker.sessions.begin() as db:
+        implement(db, worker)
+        verify(db, worker, NEEDS_CHECKS)
+        assert verify(db, worker, FAIL).status == "failed"
+        dev = implement(db, worker, "repair after a real finding")
+        assert dev.flow["round"] == 1 and dev.flow["kind"] == "qa_fix"
+        assert verify(db, worker).status == "review"
+
+
+def test_guided_tester_only_reply_keeps_the_failed_report_and_does_not_grant_another_fix(
+    client, project, worker
+):
+    start(client, project)
+    with worker.sessions.begin() as db:
+        for i in range(3):
+            dev = implement(db, worker, "test edit " + str(i))
+            qa = verify(db, worker, FAIL)
+        assert qa.status == "question"
+    url = project_path(project) + "/attempts/" + qa.id + "/question"
+    assert client.get(url).json()["can_reverify"]
+    decision = dict(attempt_id=qa.id, answer="Only reevaluate independent evidence", reverify=True)
+    for _ in range(2):
+        assert client.post(url, json=decision).status_code == 202
+    assert client.post(url, json={**decision, "reverify": False}).status_code == 409
+    with worker.sessions.begin() as db:
+        final = verify(db, worker)
+        assert final.status == "review"
+        assert final.flow["round"] == 2 and final.flow["recheck_id"] == qa.id
+        assert final.flow["source_id"] == dev.id and final.head_sha == dev.head_sha
+        assert db.get(Attempt, qa.id).flow["verdict"] == "fail"
+        assert not Admission(db, 2).next()

@@ -162,6 +162,77 @@ def implementation(db, row):
     return row
 
 
+def runner_receipt(db, row, source):
+    """Only share validated, positional facts. Commands and logs can contain secrets."""
+    from .check_quality import analyze
+
+    run = db.get(Run, row.run_id) if row.run_id else None
+    commands = run.checks if run else get_project(db, row.project_id).checks
+    if source.status != "tested" or not green(source, commands):
+        raise Rejected("Tester assignment requires complete runner receipts")
+    count = len(commands)
+    kinds = ", ".join(analyze(commands)["kinds"])
+    result = (
+        f"Factory runner at {source.head_sha}: {count}/{count} configured checks exited 0 "
+        f"(estimated command types in order: {kinds}). This proves only the configured checks."
+    )
+    if prior_id := row.flow.get("recheck_id"):
+        prior = db.get(Attempt, prior_id)
+        history = (prior.flow or {}) if prior else {}
+        if (
+            not prior
+            or prior.status != "question"
+            or not prior.independent_qa
+            or prior.agent_role != "tester"
+            or prior.agent_profile != row.agent_profile
+            or not prior.native_session
+            or prior.native_session == row.native_session
+            or history.get("round") != row.flow.get("round")
+            or row.flow.get("evidence_retry_id")
+            or not any(
+                item.get("attempt_id") == prior_id
+                and item.get("reverify") is True
+                and item.get("answered_by")
+                and item.get("answer")
+                for item in get_task(db, row.project_id, row.task_id).plan_dialogue or []
+            )
+        ):
+            raise Rejected("Missing the operator decision for a read-only recheck")
+        failed_report(db, source, {**history, "tester_id": prior.id})
+        result += (
+            " An operator requested a separate read-only reassessment on the unchanged revision. "
+            "Compare the original finding with the additional evidence in the operator's answer. "
+            "Independently inspect the relevant code and tests. Do not repeat sandbox-blocked commands."
+        )
+    if prior_id := row.flow.get("evidence_retry_id"):
+        prior = db.get(Attempt, prior_id)
+        history = (prior.flow or {}) if prior else {}
+        if (
+            not prior
+            or prior.status != "failed"
+            or prior.project_id != row.project_id
+            or prior.run_id != row.run_id
+            or prior.task_id != row.task_id
+            or prior.agent_role != "tester"
+            or not prior.independent_qa
+            or not prior.native_session
+            or prior.native_session == row.native_session
+            or (prior.agent_profile or {}).get("permissions") != "read-only"
+            or prior.base_sha != source.base_sha
+            or prior.head_sha != source.head_sha
+            or history.get("kind") != "qa"
+            or history.get("verdict") != "needs_checks"
+            or any(history.get(k) != v for k, v in repairs.pin(source).items())
+            or not green(prior, commands)
+        ):
+            raise Rejected("The independent runner evidence no longer matches this revision")
+        result += (
+            f" Factory also reran all {count} configured checks in a separate checkout at the "
+            "same SHA. All exited 0. Reassess by inspecting code and tests without writing files."
+        )
+    return result
+
+
 def requirements(db, row):
     """Keep the latest owner request across tester and check-fix handoffs in the same task."""
     current = row
@@ -186,6 +257,8 @@ def requirements(db, row):
             or any(link.get(k) != v for k, v in repairs.pin(source).items())
         ):
             raise Rejected("The review history no longer matches the assigned revision")
+        if current == row and link.get("kind") == "qa":
+            context.append(runner_receipt(db, row, source))
         if include_failure and link.get("kind") == "qa_fix":
             # A repair can itself need a check fix. Show only the latest prior
             # public findings and both sides of the change, never the transcript.

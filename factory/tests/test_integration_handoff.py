@@ -218,3 +218,33 @@ def test_grant_requires_eligible_approved_roles_and_permissions(client, project,
     payload["steps"][-1]["role"] = "developer"
     assert client.post(url + "/approve", json=payload).status_code == 409
     assert client.get(url).json()["state"] == "review"
+
+
+@pytest.mark.parametrize("still_failing", [False, True])
+def test_operator_can_recheck_a_pinned_findings_question_without_granting_write_access(
+    client, project, worker, still_failing
+):
+    url, mirror, source, _ = join_plan(client, project, worker)
+    with worker.sessions.begin() as db:
+        finding = verify(db, worker, FAIL)
+        assert finding.status == "question"
+    item = client.get(url).json()["items"][-1]
+    assert item["can_reverify"] and item["can_route_repair"]
+    body = dict(attempt_id=finding.id, answer="Evaluate the fresh independent evidence", reverify=True)
+    assert client.post(url + "/answers", json={**body, "repair_integration": True}).status_code == 409
+    for _ in range(2):
+        result = client.post(url + "/answers", json=body)
+        assert result.status_code == 202
+        assert not result.json()["repair_integration"]
+    assert client.post(url + "/answers", json={**body, "reverify": False}).status_code == 409
+    with worker.sessions.begin() as db:
+        [row] = db.scalars(select(Attempt).where(Attempt.status == "queued"))
+        assert row.flow["recheck_id"] == finding.id and row.flow["round"] == 0
+        assert row.flow["source_id"] == source.id and row.flow["head_sha"] == source.head_sha
+        assert row.agent_role == "tester" and row.agent_profile["permissions"] == "read-only"
+        assert row.agent_profile == finding.agent_profile and "verdict" not in row.flow
+        qa = verify(db, worker, FAIL) if still_failing else verify(db, worker)
+        assert qa.status == ("question" if still_failing else "review")
+        assert db.get(Attempt, finding.id).flow["verdict"] == "fail"
+        assert not Admission(db, 2).next()
+    assert resolve(mirror, "main") == source.base_sha

@@ -93,12 +93,16 @@ export type Attempt = {
   flow?: {
     kind: "revision" | "qa" | "qa_fix" | "stage";
     tester_id?: string;
+    evidence_retry_id?: string;
+    recheck_id?: string;
+    writer_id?: string;
+    finding_id?: string;
     source_id: string;
     head_sha: string;
     base_sha: string;
     round?: number;
     continued?: boolean;
-    verdict?: "pass" | "fail" | "inconclusive";
+    verdict?: "pass" | "fail" | "inconclusive" | "needs_checks";
   } | null;
   sync_run_name?: string | null;
   status: string;

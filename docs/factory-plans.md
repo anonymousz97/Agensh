@@ -101,11 +101,21 @@ code. Một kết luận đạt cần hoạt động kiểm tra thực tế, CI 
 đúng SHA. Mỗi lượt tính token theo số liệu của provider. Nếu Planner hoặc
 Tester gửi sai định dạng, Factory thử thêm một lần rồi yêu cầu hướng dẫn.
 
-Tester độc lập có quyền đọc. Nếu lệnh cần ghi thư mục tạm hoặc tạo cache,
-agent có thể chỉ kiểm tra diff, đọc test và nêu rõ điều chưa chạy. Xem
-**Bằng chứng kiểm thử** để biết chính xác runner đã chạy lệnh nào, trên
-commit nào, với kết quả gì. Nếu cần viết thêm test, giao một bước có
-quyền sửa mã trong kế hoạch.
+Tester độc lập có quyền đọc. Nếu lệnh cần tạo tệp tạm hoặc cache, Tester
+đối chiếu diff, đọc test và xem số lệnh Runner đã chạy đạt tại đúng SHA.
+Xem **Bằng chứng kiểm thử** để biết chính xác từng lệnh và kết quả.
+Nếu còn thiếu bằng chứng, Tester có thể yêu cầu kiểm tra lại. Với mirror
+nội bộ, Runner chạy lại các lệnh đã duyệt trên bản sao riêng. Khi đạt,
+Factory chuyển kết quả cho một phiên Tester mới. Lượt này tốn token và
+không trừ lượt sửa mã. Nếu bộ lệnh thực sự trượt, Factory xử lý theo
+luồng lỗi kiểm thử. Nếu vẫn chưa thể kết luận, Factory hỏi người giao việc.
+Gitea đã có CI riêng nên chuyển thẳng câu hỏi và chưa mở PR.
+
+Khi Tester báo lỗi và Factory đang chờ chỉ dẫn, bạn có thể chọn **Chỉ
+yêu cầu Tester kiểm tra lại cùng commit**. Ghi thêm bằng chứng và SHA
+trong câu trả lời. Phiên mới chỉ đọc, giữ báo cáo cũ và số lượt sửa đã
+dùng. Nếu vẫn còn lỗi, Factory hỏi lại. Lệnh nghiệm thu phải đạt trên đúng
+SHA và Tester phải xác nhận trước khi kết quả được đưa ra duyệt.
 
 ### Kiểm tra nhánh trước khi duyệt song song
 

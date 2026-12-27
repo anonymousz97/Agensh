@@ -101,7 +101,7 @@ biên nhận. `attempts.flow.kind` mang giá trị `revision`, `qa`, `qa_fix`
 hoặc `stage`. API công khai liên kết lượt gốc và SHA, loại bỏ phản hồi
 nội bộ. `tested` là kết quả đã qua lệnh kiểm tra và chờ xác minh độc lập.
 Tester chỉ đọc trong phiên khác, phải có hoạt động kiểm tra và trả đối tượng
-gồm `verdict` (`pass` hoặc `fail`), `summary` và 1–6 dòng `evidence`, hoặc
+gồm `verdict` (`pass`, `fail` hoặc `needs_checks`), `summary` và 1–6 dòng `evidence`, hoặc
 một `question`. Lỗi định dạng báo cáo hoặc đề xuất được thử lại một lần.
 Kết luận đạt vẫn cần CI đúng SHA và quyền duyệt.
 
@@ -181,6 +181,21 @@ bằng `repair_integration: true` trong `answers` cùng câu trả lời cho
 `attempt_id` đó. Câu trả lời dạng văn bản không cấp quyền. Gửi lại cùng
 yêu cầu không tạo thêm lượt. Lượt sửa giữ giới hạn chung hai lần, cần
 một Tester độc lập mới xác nhận và vẫn chờ chủ dự án duyệt bản ghép cuối.
+
+Khi chưa đủ bằng chứng, Tester có thể trả `verdict: "needs_checks"` kèm
+`summary` và `evidence`. Với mirror nội bộ, nếu chưa thử lại, Runner chạy
+lại bộ lệnh hiện tại trên cùng SHA rồi chuyển kết quả đạt sang một lượt
+Tester chỉ đọc (`flow.evidence_retry_id`). Không nhận lệnh do agent đề xuất.
+Lỗi định dạng và yêu cầu thêm bằng chứng dùng chung một lượt thử lại.
+Yêu cầu còn thiếu bằng chứng hoặc đang dùng Gitea sẽ chuyển sang câu hỏi.
+Chỉ `pass` cùng bằng chứng kiểm thử hợp lệ mới được chuyển sang duyệt.
+
+Khi `can_reverify` là `true` trên câu hỏi task đơn hoặc bước kế hoạch,
+operator có thể gửi `reverify: true` cùng `answer` và `attempt_id` cho
+`/question` hoặc `/answers`. Tùy chọn này loại trừ `repair_integration: true`,
+giữ nguyên bộ đếm sửa và tạo một phiên Tester chỉ đọc (`flow.recheck_id`).
+Nếu còn lỗi, hệ thống chờ chỉ dẫn mới. Đổi lựa chọn khi gửi lại cùng câu
+trả lời đã xử lý bị từ chối.
 
 Với `verified`, `adaptive` hoặc `manual`, worker tự giao các bước backlog
 sau khi kiểm tra quyền và từng liên kết nghiệm thu đúng task, project và

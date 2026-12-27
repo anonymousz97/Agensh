@@ -11,14 +11,14 @@ from sqlalchemy import select
 from . import questions, repairs, staging
 from .activity import activity
 from .agents import Strict, requested_runtime, resolve_agent, routing_context
-from .continuations import green, implementation, source_for
+from .continuations import green, implementation, runner_receipt, source_for
 from .domain import Rejected, audit, enqueue
 from .models import Artifact, Attempt, Event, Project, Run, Task
 from .plan_protocol import Question, Text, checked, unique
 
 
 class Verdict(Strict):
-    verdict: Literal["pass", "fail"]
+    verdict: Literal["pass", "fail", "needs_checks"]
     summary: Text = Field(max_length=1000)
     evidence: list[Annotated[Text, Field(max_length=500)]] = Field(min_length=1, max_length=6)
 
@@ -156,6 +156,45 @@ def fix(db, settings, row, actor, *, continued=False, key=None):
     )
 
 
+def recheck_only(db, settings, task, run, previous, actor):
+    """Preserve the original failure and allow one operator-requested read-only assessment."""
+    from .continuations import failed_report
+
+    if not questions.can_reverify(previous):
+        raise Rejected("Missing the original failed Tester question")
+    project = db.get(Project, task.project_id)
+    source = source_for(db, settings, project, task, run, previous.flow)
+    failed_report(db, source, {**previous.flow, "tester_id": previous.id})
+    flow = dict(
+        kind="qa",
+        **repairs.pin(source),
+        round=previous.flow["round"],
+        continued=bool(previous.flow.get("continued")),
+        recheck_id=previous.id,
+    )
+    child = schedule(
+        db,
+        settings,
+        project,
+        task,
+        run,
+        previous,
+        (previous.agent_role, previous.agent_profile),
+        flow,
+        actor,
+        "reverify:" + previous.id,
+    )
+    audit(
+        db,
+        project.id,
+        "verification.recheck",
+        actor,
+        dict(previous_id=previous.id, **repairs.pin(source)),
+        child.id,
+    )
+    return child
+
+
 def failed(runner, db, row, task, reason):
     from .integration_repair import needs_grant
 
@@ -169,8 +208,10 @@ def failed(runner, db, row, task, reason):
         )
         runner.finish(db, row, questions.store(db, task, row, question))
         return
-    if row.flow["round"] >= repairs.LIMIT:
+    if row.flow["round"] >= repairs.LIMIT or row.flow.get("recheck_id"):
         last = "lượt sửa theo chỉ dẫn" if row.flow.get("continued") else "hai lượt tự sửa"
+        if row.flow.get("recheck_id"):
+            last = "lượt kiểm tra lại"
         question = f"Tester vẫn phát hiện lỗi sau {last}. Bạn muốn agent xử lý thế nào?\n" + reason[:1300]
         runner.finish(db, row, questions.store(db, task, row, question))
         return
@@ -180,7 +221,7 @@ def failed(runner, db, row, task, reason):
 
 
 def consume(runner, db, row):
-    """A verdict is advisory. Only a pass proceeds to a fresh run of the trusted suite."""
+    """A request for evidence may run trusted checks but can never grant a pass."""
     task, project = db.get(Task, row.task_id), db.get(Project, row.project_id)
     run = db.get(Run, row.run_id) if row.run_id else None
     source = source_for(db, runner.settings, project, task, run, row.flow)
@@ -196,6 +237,8 @@ def consume(runner, db, row):
         or runner.stopping.is_set()
     ):
         raise Rejected("Expected a new, independent, read-only tester session")
+    if row.flow.get("evidence_retry_id") or row.flow.get("recheck_id"):
+        runner_receipt(db, row, source)
     final = db.scalar(
         select(Artifact.text).where(
             Artifact.attempt_id == row.id, Artifact.kind == "agent", Artifact.position == 0
@@ -207,7 +250,7 @@ def consume(runner, db, row):
         return True
     if not report or not inspected(db, runner.settings, row):
         row.error = "Missing independent tool observation or invalid verification report"
-        if row.flow.get("format_retry"):
+        if row.flow.get("format_retry") or row.flow.get("evidence_retry_id") or row.flow.get("recheck_id"):
             runner.finish(
                 db,
                 row,
@@ -242,6 +285,23 @@ def consume(runner, db, row):
         dict(verdict=report.verdict, round=row.flow["round"], **repairs.pin(source)),
         row.id,
     )
+    if report.verdict == "needs_checks":
+        row.flow = {**row.flow, "verdict": "needs_checks"}
+        # Local checks run under the runner, never under a writable tester. A Gitea
+        # review already has isolated CI and must not open a PR without a pass.
+        if (
+            (run and run.delivery == "gitea")
+            or row.flow.get("evidence_retry_id")
+            or row.flow.get("format_retry")
+            or row.flow.get("recheck_id")
+        ):
+            question = (
+                "Tester chưa đủ bằng chứng để kết luận. Bạn muốn kiểm tra thêm điều gì?\n"
+                + "\n".join([report.summary, *report.evidence])[:1300]
+            )
+            runner.finish(db, row, questions.store(db, task, row, question))
+            return True
+        return False
     if report.verdict == "fail":
         reason = "\n".join([report.summary, *report.evidence])
         prior = source.flow or {}
@@ -278,6 +338,47 @@ def assess(db, settings, row, project, task, run):
         )
 
 
+def recheck_evidence(runner, db, row, project, task, run):
+    """Permit one new read-only assessment on independently rerun local checks."""
+    if (
+        (run and run.delivery != "local")
+        or row.flow.get("evidence_retry_id")
+        or row.flow.get("recheck_id")
+        or row.flow.get("format_retry")
+        or row.agent_role != "tester"
+        or (row.agent_profile or {}).get("permissions") != "read-only"
+        or not row.independent_qa
+        or not row.native_session
+        or row.cancel_requested
+        or runner.stopping.is_set()
+    ):
+        raise Rejected("Cannot retry verification on this evidence")
+    row.error = "Tester requested runner evidence. The configured suite passed on the same revision"
+    runner.finish(db, row, "failed")
+    with automatic(db, row, task):
+        flow = {k: v for k, v in row.flow.items() if k != "verdict"}
+        child = schedule(
+            db,
+            runner.settings,
+            project,
+            task,
+            run,
+            row,
+            (row.agent_role, row.agent_profile),
+            {**flow, "evidence_retry_id": row.id},
+            row.requested_by,
+            "verify-evidence:" + row.id,
+        )
+        audit(
+            db,
+            project.id,
+            "verification.evidence_retry",
+            "runner",
+            dict(previous_id=row.id, head_sha=row.head_sha, checks=len(row.checks)),
+            child.id,
+        )
+
+
 def publish(runner, db, row, project, run):
     """Called after the exact revision was checked and pushed to its private ref."""
     task = db.get(Task, row.task_id)
@@ -285,7 +386,11 @@ def publish(runner, db, row, project, run):
         raise Rejected("The configured checks did not pass on this revision")
     if is_tester(row):
         source = source_for(db, runner.settings, project, task, run, row.flow)
-        if row.flow.get("verdict") != "pass" or source.head_sha != row.head_sha:
+        if source.head_sha != row.head_sha or source.base_sha != row.base_sha:
+            raise Rejected("Tester did not verify this revision")
+        if row.flow.get("verdict") == "needs_checks":
+            return recheck_evidence(runner, db, row, project, task, run)
+        if row.flow.get("verdict") != "pass":
             raise Rejected("Tester did not verify this revision")
         if staging.integrated(run, task):
             staging.stage(runner, db, project, run, task, row)

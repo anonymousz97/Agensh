@@ -4,7 +4,7 @@ import time
 
 from sqlalchemy import select
 
-from .continuations import delivery_checks, green, implementation
+from .continuations import delivery_checks, green, implementation, runner_receipt
 from .domain import Rejected, audit, get_project
 from .gitops import GitError, git, mirror_path, resolve
 from .models import Attempt, Task, WorkPlan
@@ -193,6 +193,8 @@ def verified(db, settings, repo, project, task, run, qa):
     ):
         raise Rejected("Independent verification is missing or mismatched")
     validate(db, settings, project, task, run, author, current=False)
+    if flow.get("evidence_retry_id") or flow.get("recheck_id"):
+        runner_receipt(db, qa, author)
     for row in (qa, author):
         delivery_checks(db, settings, row, run)
         if (

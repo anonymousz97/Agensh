@@ -14,11 +14,44 @@ export function repairLabel(repair: Repair, status?: string, waiting = false) {
 
 type Details = {
   title: string;
+  can_reverify?: boolean;
   question: string;
   head_sha: string | null;
   blocked: string | null;
   failures: { position: number; exit_code: number; excerpt: string }[];
 };
+
+export function RecheckChoice({
+  radio = false,
+  checked,
+  disabled,
+  change,
+}: {
+  radio?: boolean;
+  checked: boolean;
+  disabled: boolean;
+  change: (value: boolean) => void;
+}) {
+  return (
+    <label className="form-check">
+      <input
+        type={radio ? "radio" : "checkbox"}
+        name="qa-response"
+        required={radio}
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => change(event.target.checked)}
+      />
+      <span>
+        Chỉ yêu cầu Tester kiểm tra lại cùng commit
+        <small>
+          Ghi bằng chứng bổ sung ở trên. Một phiên chỉ đọc mới sẽ kiểm tra lại
+          và hỏi bạn nếu vẫn còn lỗi. Lượt này dùng token.
+        </small>
+      </span>
+    </label>
+  );
+}
 
 export function RepairQuestion({
   project,
@@ -41,6 +74,7 @@ export function RepairQuestion({
   const endpoint = path + (clarify ? "/question" : "/repair-question");
   const { data, error, reload } = useObserved<Details>(endpoint, observed);
   const [answer, write] = useState("");
+  const [testerOnly, recheck] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState("");
   const [failure, setFailure] = useState("");
@@ -62,6 +96,9 @@ export function RepairQuestion({
         await api(endpoint, {
           attempt_id: id,
           answer: answer.trim(),
+          ...(data?.can_reverify && testerOnly === id
+            ? { reverify: true }
+            : {}),
         });
       setSent(
         close
@@ -148,10 +185,19 @@ export function RepairQuestion({
               onChange={(event) => write(event.target.value)}
             />
           </label>
+          {data.can_reverify && (
+            <RecheckChoice
+              checked={testerOnly === id}
+              disabled={busy}
+              change={(checked) => recheck(checked ? id : "")}
+            />
+          )}
           <small>
-            {clarify
-              ? "Factory sẽ mở lượt mới kèm câu trả lời. Các thay đổi dở dang chưa lưu sẽ không được chuyển tiếp. Lượt mới sử dụng token."
-              : "Lượt tiếp theo dùng bản đã ghim và tính token như một lượt agent."}
+            {data.can_reverify
+              ? "Bỏ chọn để giao một lượt sửa theo chỉ dẫn trên cùng commit."
+              : clarify
+                ? "Factory sẽ mở lượt mới kèm câu trả lời. Các thay đổi dở dang chưa lưu sẽ không được chuyển tiếp. Lượt mới sử dụng token."
+                : "Lượt tiếp theo dùng bản đã ghim và tính token như một lượt agent."}
           </small>
         </>
       )}

@@ -16,6 +16,12 @@ const names: Record<string, string> = {
   "attempt.unknown": "Chưa rõ trạng thái lượt chạy",
   "attempt.recovered": "Đã đối soát lượt chạy",
   "repair.queued": "Đã xếp hàng lượt sửa",
+  "verification.queued": "Đã xếp hàng kiểm tra hoặc sửa theo Tester",
+  "verification.report": "Đã nhận báo cáo của Tester",
+  "verification.recheck": "Đã yêu cầu Tester kiểm tra lại cùng commit",
+  "verification.skipped": "Chưa thể giao lượt kiểm tra tiếp theo",
+  "verification.evidence_retry":
+    "Đã chạy lại bộ lệnh và chuyển bằng chứng cho Tester mới",
   "repair.skipped": "Đã chặn lượt sửa",
   "repair.question": "Chờ chỉ dẫn sau hai lượt sửa",
   "repair.answered": "Đã ghi nhận chỉ dẫn",
@@ -51,7 +57,10 @@ const names: Record<string, string> = {
 function source(kind: string) {
   if (/^(attempt|repair|source)\./.test(kind)) return "Giao việc";
   if (/^(delivery|integration|review)\./.test(kind)) return "Nghiệm thu";
-  if (/^(checks?|ci)\./.test(kind) || kind === "optimization.baseline")
+  if (
+    /^(checks?|ci|verification)\./.test(kind) ||
+    kind === "optimization.baseline"
+  )
     return "Kiểm thử";
   if (/^(acp\.|codex\.|antigravity\.)?tool\./.test(kind)) return "Công cụ";
   if (/^(acp|codex|antigravity|turn|agent)\./.test(kind)) return "Agent";

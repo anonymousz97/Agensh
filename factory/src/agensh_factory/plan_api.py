@@ -42,7 +42,11 @@ class Answer(Strict):
         return checked(value)
 
 
-class PlanAnswer(Answer):
+class Clarification(Answer):
+    reverify: bool = Field(default=False, strict=True)
+
+
+class PlanAnswer(Clarification):
     repair_integration: bool = Field(default=False, strict=True)
 
 
@@ -199,6 +203,7 @@ def detail(db, plan):
                 repair=attempt.repair if attempt else None,
                 phase=(attempt.flow or {}).get("kind") if attempt else None,
                 can_route_repair=can_operate and can_grant(run, plan, task, attempt),
+                can_reverify=can_operate and clarifications.can_reverify(attempt),
             )
         )
     visible = can_operate or bool(plan.approved_by)
@@ -245,12 +250,13 @@ def register_plans(app, DB, USER, settings):
             title=task.title,
             question=message["question"],
             blocked=blocked,
-            head_sha=None,
+            can_reverify=clarifications.can_reverify(row),
+            head_sha=row.flow["head_sha"] if clarifications.can_reverify(row) else None,
             failures=[],
         )
 
     @app.post(task_url, status_code=202, tags=["tasks"])
-    def answer_task_question(project_id: str, attempt_id: Id, payload: Answer, db=DB, user=USER):
+    def answer_task_question(project_id: str, attempt_id: Id, payload: Clarification, db=DB, user=USER):
         if payload.attempt_id != attempt_id:
             raise Rejected("Refresh the latest task question")
         db.get(Control, 1, with_for_update=True)
