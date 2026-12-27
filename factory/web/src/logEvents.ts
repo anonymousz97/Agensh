@@ -31,6 +31,7 @@ const names: Record<string, string> = {
   "model.usage": "Ghi nhận token",
   "model.usage_warning": "Cảnh báo số liệu token",
   "optimization.warning": "Cảnh báo hiệu suất",
+  "optimization.repeated_failure": "Lỗi kiểm thử lặp lại sau khi sửa",
   "optimization.baseline": "Kiểm tra bản gốc",
   "delivery.queued": "Chờ tích hợp",
   "delivery.published": "Đã gửi bản bàn giao",

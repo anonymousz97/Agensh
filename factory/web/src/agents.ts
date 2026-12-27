@@ -3,6 +3,8 @@ const notices: Record<string, string> = {
   failed: "Kiểm tra mã gốc thất bại, chưa gọi model",
   cancelled: "Đã hủy kiểm tra mã gốc",
   repeated_action: "3 lệnh liên tiếp cho cùng kết quả",
+  action_cycle: "Chuỗi 2–4 lệnh lặp 3 lần với cùng kết quả",
+  repeated_failure: "Cùng lỗi kiểm thử trên hai commit liên tiếp",
   no_file_change: "12 lệnh chưa ghi nhận chỉnh sửa file",
 };
 

@@ -212,6 +212,11 @@ def test_automatic_rounds_preserve_git_and_stop_at_review(client, target, worker
     assert client.get(root + "/progress").json()["accepted"] == 0
     assert dispatch(client, project, dependent).status_code == 409
     assert client.get(root + "/usage").json()["budget_tokens"] == 14 * required
+    alerts = [e for e in client.get(root + "/events").json() if e["kind"] == "optimization.repeated_failure"]
+    assert len(alerts) == required - 2
+    if alerts:
+        assert alerts[0]["attempt_id"] == rows[1]["id"]
+        assert alerts[0]["detail"] == {"status": "repeated_failure", "checks": [2]}
     assert client.get("/api/pending-plan-questions").json()["questions"] == []
     approval(client, root, rows[-1]).raise_for_status()
     assert dispatch(client, project, dependent).status_code == 202

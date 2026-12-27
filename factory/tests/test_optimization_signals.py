@@ -100,3 +100,37 @@ def test_acp_warning_is_a_valid_generation_event_without_new_usage(client, proje
             assert not db.scalar(select(Usage))
     finally:
         engine.dispose()
+
+
+def test_watch_identifies_two_to_four_action_cycles_without_retaining_output():
+    from agensh_factory.optimization import ToolWatch
+
+    for size in (2, 3, 4):
+        watch = ToolWatch({"detect_repeated_actions": True})
+        seq = [{**command(), "command": f"confidential-{i}"} for i in range(size)]
+        assert not any(watch.observe(tool) for tool in seq * 2)
+        assert not watch.observe({"type": "file_change", "status": "completed"})
+        assert not any(watch.observe(tool) for tool in (seq * 3)[:-1])
+        assert watch.observe(seq[-1]) == ["action_cycle"]
+        assert not any(watch.observe(tool) for tool in seq * 10)
+        assert "private" not in repr(vars(watch)) and "confidential" not in repr(vars(watch))
+
+
+def test_watch_does_not_treat_different_results_or_silent_policy_as_a_cycle():
+    from agensh_factory.optimization import ToolWatch
+
+    watch = ToolWatch({"detect_repeated_actions": True})
+    quiet = ToolWatch({"detect_repeated_actions": False})
+    for i in range(80):
+        name = f"query-{i % 2}"
+        assert not watch.observe({**command(str(i)), "command": name})
+        assert not quiet.observe({**command(), "command": name})
+
+
+def test_loop_warnings_are_default_for_new_codex_profiles_and_honor_override(client, project):
+    run = create_run(client, project, runtime="codex")
+    row = dispatch_run(client, project, run, task(client, project)).raise_for_status().json()
+    assert row["agent_profile"]["detect_repeated_actions"] is True
+    assert configure(client, project, profiles={"main": {"detect_repeated_actions": False}}).is_success
+    row = dispatch_run(client, project, run, task(client, project)).raise_for_status().json()
+    assert row["agent_profile"]["detect_repeated_actions"] is False

@@ -15,7 +15,12 @@ from .usage_queries import MEASURED, READ_MEASURED, TEAM, TOKENS, summed
 # Twice the credits per million tokens, preserving half-credit rates as integers.
 RATE_VERSION = "2026-12-25"
 STANDARD = {"gpt-6.3-astra": (400, 20, 2000), "gpt-6.2-sol": (100, 5, 500)}
-SIGNALS = ("optimization.baseline", "acp.optimization.warning", "codex.optimization.warning")
+SIGNALS = (
+    "optimization.baseline",
+    "acp.optimization.warning",
+    "codex.optimization.warning",
+    "optimization.repeated_failure",
+)
 
 
 def counters():
@@ -112,6 +117,8 @@ def signals(db, project_id, run_id, attempt_id, start, now):
     for at, aid, kind, detail in db.execute(query):
         status = detail.get("status")
         allowed = {"passed", "failed", "cancelled"} if kind == "optimization.baseline" else WARNINGS
+        if kind == "optimization.repeated_failure":
+            allowed = {"repeated_failure"}
         if isinstance(status, str) and status in allowed:
             items.append(dict(at=at, attempt_id=aid, status=status))
     return items
