@@ -12,6 +12,16 @@ export type CheckAdvice = {
   modules: number;
   warnings: string[];
 };
+type CheckPath = {
+  position: number;
+  present: number;
+  missing: number;
+  unverified: number;
+};
+type CheckAssessment = {
+  checks: CheckAdvice;
+  check_paths?: CheckPath[];
+};
 type Pair = {
   state: string;
   ahead: number | null;
@@ -25,7 +35,7 @@ type PolicyDiff = {
   other_kinds: string[];
   setup_changed: boolean;
 };
-type Snapshot = {
+type Snapshot = CheckAssessment & {
   observed_at: number;
   git: {
     warnings: string[];
@@ -40,7 +50,6 @@ type Snapshot = {
     pending_sync: { id: string; status: string } | null;
     local: boolean;
   };
-  checks: CheckAdvice;
   compared: PolicyDiff | null;
   scope_available: boolean;
 };
@@ -86,6 +95,32 @@ function messages(codes: string[]) {
         !codes.some((code) => ["missing_checks", "syntax_only"].includes(code)),
     )
     .map((k) => notes[k] ?? k);
+}
+
+function hasPathWarning(row: CheckPath) {
+  return row.missing > 0 || row.unverified > 0;
+}
+
+function CheckPaths({ rows }: { rows?: CheckPath[] }) {
+  if (!rows?.length) return null;
+  return (
+    <div className="check-paths">
+      <ul>
+        {rows.map((row) => (
+          <li
+            key={row.position}
+            className={hasPathWarning(row) ? "scope-warning" : undefined}
+          >
+            Lệnh {row.position} · {row.present} đường dẫn có trong cây Git ·{" "}
+            {row.missing} thiếu · {row.unverified} chưa xác minh
+          </li>
+        ))}
+      </ul>
+      <small className="muted">
+        Kết quả chỉ để tham khảo. Lệnh chuẩn bị có thể tạo thêm tệp.
+      </small>
+    </div>
+  );
 }
 
 export function ScopeNote({
@@ -139,9 +174,18 @@ export function ChangeScope({
       encodeURIComponent(attempt),
     0,
   );
-  if (error || data?.scope_available === false)
-    return <small>Không đủ dữ liệu để đối chiếu phạm vi diff.</small>;
-  return <ScopeNote checks={data?.checks} delivered />;
+  return (
+    <div role="status">
+      {data?.scope_available ? (
+        <ScopeNote checks={data.checks} delivered />
+      ) : (
+        (data || error) && (
+          <small>Không đủ dữ liệu để đối chiếu phạm vi diff.</small>
+        )
+      )}
+      <CheckPaths rows={data?.check_paths} />
+    </div>
+  );
 }
 
 function comparison(pair: Pair) {
@@ -181,13 +225,31 @@ export function useReadiness(
   );
 }
 
-export function Readiness({
-  state,
-  inspect,
-}: {
+type ReadinessProps = {
   state: ReturnType<typeof useReadiness>;
   inspect?: (id: string) => void;
-}) {
+};
+
+export function Readiness(props: ReadinessProps) {
+  const count =
+    props.state.data?.check_paths?.filter(hasPathWarning).length ?? 0;
+  const warning =
+    count > 0 ? count + " lệnh có đường dẫn thiếu hoặc chưa xác minh" : "";
+  return (
+    <>
+      <div className="readiness-announcement" role="status">
+        {warning}
+      </div>
+      <ReadinessPanel {...props} pathWarning={warning} />
+    </>
+  );
+}
+
+function ReadinessPanel({
+  state,
+  inspect,
+  pathWarning,
+}: ReadinessProps & { pathWarning: string }) {
   const { data, error, reload } = state;
   if (error)
     return (
@@ -232,6 +294,7 @@ export function Readiness({
             {alerts.length > 1 && " (+" + (alerts.length - 1) + ")"}
           </span>
         )}
+        {pathWarning && <span className="scope-warning"> · {pathWarning}</span>}
       </summary>
       <div className="readiness-body">
         {alerts.length > 0 && (
@@ -295,6 +358,7 @@ export function Readiness({
               .map((k, i) => i + 1 + ". " + (kinds[k] ?? k))
               .join(" · ") || "Chưa cấu hình"}
           </p>
+          <CheckPaths rows={data.check_paths} />
           {changed && (
             <>
               <p>
@@ -338,47 +402,64 @@ export function Readiness({
   );
 }
 
-export function PreviewChecks({
-  project,
-  run,
-  goal,
-  draft,
-}: {
+type PreviewProps = {
   project: string;
   run?: string;
   goal?: string;
   draft?: string;
-}) {
+};
+
+export function PreviewChecks(props: PreviewProps) {
+  const { project, run, goal, draft } = props;
+  const [busy, setBusy] = useState(false);
+  return (
+    <CheckPreview
+      key={JSON.stringify([project, run, goal, draft])}
+      {...props}
+      busy={busy}
+      setBusy={setBusy}
+    />
+  );
+}
+
+function CheckPreview({
+  project,
+  run,
+  goal,
+  draft,
+  busy,
+  setBusy,
+}: PreviewProps & { busy: boolean; setBusy: (busy: boolean) => void }) {
   const [result, show] = useState<{
-    input: string;
     message: string;
     warn: boolean;
+    checkPaths?: CheckPath[];
   }>();
-  const [busy, setBusy] = useState(false);
-  const input = JSON.stringify([project, run, goal, draft]);
   async function submit() {
     setBusy(true);
+    show({ message: "Đang đánh giá lệnh nghiệm thu…", warn: false });
     try {
       const checks = draft === undefined ? undefined : JSON.parse(draft);
       if (draft !== undefined && !Array.isArray(checks))
         throw new Error("JSON");
-      const response = await api<{ checks: CheckAdvice }>(
+      const response = await api<CheckAssessment>(
         "/projects/" + project + "/readiness/preview",
         { run_id: run, goal, checks },
       );
       const warnings = messages(response.checks.warnings);
       const info = goal ? response.checks.targets + " đường dẫn. " : "";
       show({
-        input,
         message:
           info +
           (warnings.join(" ") ||
-            "Chưa thấy bất thường từ đối số lệnh. Cần chạy kiểm thử để xác nhận."),
+            (response.check_paths?.length
+              ? ""
+              : "Đã phân tích đối số lệnh. Cần chạy kiểm thử để xác nhận.")),
         warn: warnings.length > 0,
+        checkPaths: response.check_paths,
       });
     } catch {
       show({
-        input,
         message:
           draft === undefined
             ? "Chưa đối chiếu được phạm vi."
@@ -398,14 +479,14 @@ export function PreviewChecks({
       >
         {draft === undefined ? "Kiểm tra phạm vi" : "Đánh giá lệnh"}
       </button>
-      {result?.input === input && (
-        <small
-          role="status"
-          className={result.warn ? "scope-warning" : "muted"}
-        >
-          {result.message}
-        </small>
-      )}
+      <div className="policy-preview-result" role="status">
+        {result?.message && (
+          <small className={result.warn ? "scope-warning" : "muted"}>
+            {result.message}
+          </small>
+        )}
+        <CheckPaths rows={result?.checkPaths} />
+      </div>
     </div>
   );
 }

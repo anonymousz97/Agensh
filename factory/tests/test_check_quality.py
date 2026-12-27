@@ -1,6 +1,6 @@
 import pytest
 
-from agensh_factory.check_quality import _classify, analyze
+from agensh_factory.check_quality import _classify, analyze, explicit_paths
 
 
 @pytest.mark.parametrize(
@@ -31,6 +31,7 @@ from agensh_factory.check_quality import _classify, analyze
         ),
         (["/opt/venv/bin/python3.13", "-m", "pytest"], "test", []),
         (["pytest"], "test", []),
+        (["python", "-m", "pytest", "factory"], "test", []),
         (["pytest", "-p", "no:cacheprovider", "tests"], "test", ["tests"]),
         (["pytest", "tests/test_api.py::test_one[case]"], "test", ["tests/test_api.py"]),
         (
@@ -135,6 +136,125 @@ def test_unknown_argv_does_not_count_as_a_test(argv):
         "kinds": ["unknown"],
         "warnings": ["no_tests", "unknown_checks"],
     }
+    assert explicit_paths(argv) == ([], 0)
+
+
+@pytest.mark.parametrize(
+    ("argv", "paths"),
+    [
+        (["pytest", "./tests//removed.py", "tests/removed.py"], ["tests/removed.py"]),
+        (["python", "-m", "pytest", "tests/"], ["tests"]),
+        (["python", "-m", "pytest", "factory"], ["factory"]),
+        (["pytest", "-k", "suite", "-m", "slow", "--", "smoke"], ["smoke"]),
+        (
+            ["uv", "run", "--directory", "libs/core", "python", "-m", "pytest", "-q", "tests"],
+            ["libs/core/tests"],
+        ),
+        (["npm", "--prefix", "dashboard", "run", "test"], ["dashboard"]),
+        (
+            ["uv", "run", "--directory=apps", "uv", "run", "--directory=web", "npm", "test", "--prefix=ui"],
+            ["apps/web/ui"],
+        ),
+        (["pytest", "-ktest/filter.py", "-m", "tags/slow", "--rootdir=work/tests", "--", "tests"], ["tests"]),
+        (["python", "-m", "unittest", "discover", "-s", "./suite", "-p", "test_*.py"], ["suite"]),
+        (["python", "-m", "unittest", "discover", "./suite", "test_*.py", "."], ["suite"]),
+        (["python", "-m", "unittest", "tests/test_example.py"], ["tests/test_example.py"]),
+        (["tsc", "--project=web/tsconfig.json"], ["web/tsconfig.json"]),
+        (["tsc", "--noEmit", "component.mts"], ["component.mts"]),
+        (["tsc", "--noEmit", "component.cts"], ["component.cts"]),
+        (["tsc", "--build", "frontend", "./backend"], ["frontend", "backend"]),
+        (["uv", "run", "--directory=apps", "tsc", "-b", "frontend", "frontend/"], ["apps/frontend"]),
+        (["ruff", "check", "--config", "pyproject.toml", "factory"], ["factory"]),
+        (["git", "diff", "HEAD", "--", "src"], ["src"]),
+        (["pytest", "."], ["."]),
+    ],
+)
+def test_explicit_paths_use_only_recognized_arguments(argv, paths):
+    assert explicit_paths(argv) == (paths, 0)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["pytest", "-k", "tests/selection.py"],
+        ["uv", "run", "--directory", "libs/core", "pytest"],
+        ["uv", "run", "--directory", "libs/core", "npm", "test"],
+        ["uv", "run", "--project", "libs/core", "pytest"],
+        ["npm", "ci", "--prefix", "dashboard"],
+        ["python", "-m", "unittest", "discover"],
+        ["python", "-m", "unittest", "-k", "tests/selection.py", "package.test_module.TestCase"],
+        ["git", "diff", "refs/heads/main"],
+        ["ruff", "check", "-"],
+        ["ruff", "format", "--check", "-"],
+    ],
+)
+def test_explicit_paths_exclude_defaults_and_non_targets(argv):
+    assert explicit_paths(argv) == ([], 0)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["discover", "-s", "collections"],
+        ["discover", "example.tests"],
+        ["discover", "-s", "./first", "./second"],
+        ["discover", "-s", "./first", "--start-directory=./second"],
+        ["factory_verification_pkg.py"],
+        ["tests"],
+    ],
+)
+def test_explicit_paths_leave_ambiguous_unittest_names_unverified(args):
+    assert explicit_paths(["python", "-m", "unittest", *args]) == ([], 1)
+
+
+def test_explicit_paths_preserve_other_unittest_file_operands():
+    argv = ["python", "-m", "unittest", "factory_verification_pkg.py", "./test_example.py"]
+    assert explicit_paths(argv) == (["test_example.py"], 1)
+
+
+def test_explicit_paths_reject_unsafe_tsc_build_targets():
+    assert explicit_paths(["tsc", "-b", "../frontend", "frontend*", "./backend"]) == (["backend"], 2)
+
+
+@pytest.mark.parametrize("target", ["./factory/web/src/main", "main"])
+def test_explicit_paths_leave_extensionless_tsc_sources_unverified(target):
+    assert explicit_paths(["tsc", "--noEmit", target]) == ([], 1)
+
+
+def test_explicit_paths_count_unverified_operands():
+    argv = [
+        "pytest",
+        "test_api.py::test_one[case]",
+        "tests/*.py",
+        "test*",
+        "https://example.com/tests",
+        "/outside/tests",
+        r"C:\outside\tests",
+        "..",
+        "tests/../other",
+        "tests/../other",
+        "config/signing-key.json",
+        "tests/.env",
+        "tests/ok.py",
+    ]
+    assert explicit_paths(argv) == (["tests/ok.py"], 11)
+
+
+@pytest.mark.parametrize("target", [".env", "factory::TestSuite", "token"])
+def test_explicit_paths_count_rejected_bare_pytest_targets(target):
+    assert explicit_paths(["pytest", target, "tests"]) == (["tests"], 1)
+
+
+def test_explicit_paths_do_not_replace_go_package_patterns_with_directories():
+    assert _classify(["go", "test", "./pkg/...", "./other"]) == ("test", ["pkg", "other"])
+    assert explicit_paths(["go", "test", "./pkg/...", "./pkg...", "./other"]) == (["other"], 2)
+
+
+@pytest.mark.parametrize("directory", ["../outside", "/outside", "safe/../outside", "private-key", "apps/*"])
+def test_explicit_paths_reject_unsafe_working_directories(directory):
+    assert explicit_paths(["uv", "run", f"--directory={directory}", "pytest", "tests"]) == ([], 1)
+    assert explicit_paths(["npm", f"--prefix={directory}", "test"]) == ([], 1)
+    assert explicit_paths(["uv", "run", f"--directory={directory}", "npm", "--prefix=web", "test"]) == ([], 1)
 
 
 @pytest.mark.parametrize(

@@ -12,6 +12,7 @@ _SENSITIVE_PATH = re.compile(
 _SHA = re.compile(r"[0-9a-fA-F]{7,64}")
 _PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
 _PYTEST_ESSENTIAL_PLUGINS = {"mark", "main", "runner", "fixtures", "helpconfig"}
+_TSC_SOURCE_SUFFIXES = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 _UNKNOWN = ("unknown", [])
 _NPM_SCRIPTS = {
     "test": "test",
@@ -72,18 +73,25 @@ def _scopes(base, targets=()):
     return [path for target in targets or (".",) if (path := _join(base, target))]
 
 
-def _path_operands(operands):
-    """Ignore bare selectors and other tokens without a conventional path shape."""
-    return [
-        operand
-        for operand in operands
-        if "/" in operand
+def _explicit_path(base, target):
+    path = _join(base, target) if target else None
+    return "." if path == "" else path
+
+
+def _target_paths(base, targets, *, explicit):
+    return [_explicit_path(base, target) for target in targets] if explicit else _scopes(base, targets)
+
+
+def _looks_like_path(operand, *, explicit):
+    return (
+        "/" in operand
         or operand in {".", "src", "test", "tests", "checks", "spec", "specs", "lib", "libs", "app"}
         or operand.endswith((".py", ".pyi", ".ts", ".tsx", ".js", ".jsx"))
-    ]
+        or (explicit and (operand == ".." or any(char in operand for char in "\\*?[]")))
+    )
 
 
-def _npm(args, base):
+def _npm(args, base, *, explicit):
     # Forwarded script arguments can change whether the script runs any tests.
     if "--" in args:
         return _UNKNOWN
@@ -102,23 +110,28 @@ def _npm(args, base):
         return _UNKNOWN
     if kind == "unknown" or "--ignore-scripts" in options:
         return _UNKNOWN
+    if explicit:
+        targets = [options["--prefix"]] if "--prefix" in options else []
+        return kind, _target_paths(base, targets, explicit=True)
     return kind, _scopes(_join(base, options.get("--prefix", ".")))
 
 
-def _tool(exe, args, base):
+def _tool(exe, args, base, *, explicit):
     if exe == "npm":
-        return _npm(args, base)
+        return _npm(args, base, explicit=explicit)
     if exe == "go" and args[:1] == ["test"]:
         parsed = _parse(args[1:], "-v -race -short -failfast", "-count -run -timeout")
         if parsed is not None:
             targets = parsed[1]
             if all(path.startswith("./") or path == "." for path in targets):
+                if explicit:
+                    return "test", [None if "..." in path else _explicit_path(base, path) for path in targets]
                 return "test", _scopes(base, [path.removesuffix("/...") for path in targets])
         return _UNKNOWN
     if exe == "cargo" and args[:1] == ["test"]:
         parsed = _parse(args[1:], "--workspace --all --all-targets --all-features --locked -q --quiet")
         if parsed is not None and not parsed[1]:
-            return "test", _scopes(base)
+            return "test", _target_paths(base, [], explicit=explicit)
         return _UNKNOWN
     if exe == "git" and args[:1] == ["diff"]:
         diff_args = args[1:]
@@ -140,6 +153,8 @@ def _tool(exe, args, base):
             )
         ):
             return "frozen", []
+        if explicit and "--" in diff_args:
+            return "diff", _target_paths(base, diff_args[diff_args.index("--") + 1 :], explicit=True)
         return "diff", []
 
     discover = exe == "unittest" and args[:1] == ["discover"]
@@ -193,27 +208,47 @@ def _tool(exe, args, base):
     if exe == "ruff" and args[0] == "format" and not options.keys() & {"--check", "--diff"}:
         return _UNKNOWN
     if discover:
-        start = next(
-            (value for flag, value in reversed(flags) if flag in {"-s", "--start-directory"}),
-            operands[0] if operands else ".",
-        )
-        targets = [start]
+        start_options = [value for flag, value in flags if flag in {"-s", "--start-directory"}]
+        if explicit and len(start_options) + bool(operands) > 1:
+            return kind, [None]
+        start = start_options[-1] if start_options else (operands[0] if operands else None)
+        # Discovery also accepts importable packages as start directories.
+        if explicit and start is not None and start != "." and "/" not in start:
+            return kind, [None]
+        targets = [start] if start is not None else []
+    elif explicit and exe == "unittest":
+        # A bare .py name can also be resolved as a dotted import name.
+        return kind, [
+            _explicit_path(base, operand) if "/" in operand and operand.lower().endswith(".py") else None
+            for operand in operands
+            if operand.lower().endswith(".py") or _looks_like_path(operand, explicit=True)
+        ]
     elif exe == "tsc" and (
         project := next((value for flag, value in reversed(flags) if flag in {"--project", "-p"}), None)
     ):
         targets = [project]
-    elif exe in {"ruff", "compileall"}:
+    elif explicit and exe == "tsc":
+        if not options.keys() & {"--build", "-b"}:
+            # TypeScript can append a source extension when resolving an input.
+            return kind, [
+                _explicit_path(base, operand) if operand.endswith(_TSC_SOURCE_SUFFIXES) else None
+                for operand in operands
+            ]
+        targets = operands
+    elif explicit and exe == "ruff":
+        targets = [operand for operand in operands if operand != "-"]
+    elif exe in {"ruff", "compileall"} or (explicit and exe == "pytest"):
         targets = operands
     else:
         if exe == "pytest":
             operands = [operand.split("::", 1)[0] for operand in operands]
-        targets = _path_operands(operands)
+        targets = [operand for operand in operands if _looks_like_path(operand, explicit=explicit)]
         if operands and not targets:
             return kind, []
-    return kind, _scopes(base, targets)
+    return kind, _target_paths(base, targets, explicit=explicit)
 
 
-def _classify(argv):
+def _inspect(argv, *, explicit):
     if not isinstance(argv, list) or any(not isinstance(arg, str) or "\x00" in arg for arg in argv):
         return _UNKNOWN
     base = ""
@@ -241,10 +276,22 @@ def _classify(argv):
                 args = args[1:]
             if args[:1] != ["-m"] or len(args) < 2 or args[1] not in {"pytest", "unittest", "compileall"}:
                 return _UNKNOWN
-            return _tool(args[1], args[2:], base)
+            return _tool(args[1], args[2:], base, explicit=explicit)
+        elif exe not in {"unittest", "compileall"}:
+            return _tool(exe, args, base, explicit=explicit)
         else:
-            return _tool(exe, args, base) if exe not in {"unittest", "compileall"} else _UNKNOWN
+            return _UNKNOWN
     return _UNKNOWN
+
+
+def _classify(argv):
+    return _inspect(argv, explicit=False)
+
+
+def explicit_paths(argv):
+    """Return unique normalized Git candidates and the count of rejected path operands."""
+    _, paths = _inspect(argv, explicit=True)
+    return list(dict.fromkeys(path for path in paths if path is not None)), paths.count(None)
 
 
 def _summary(kinds):

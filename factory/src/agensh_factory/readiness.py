@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from . import check_quality
+from .check_path_tree import observe_paths
 from .domain import Rejected, get_project, get_task
 from .git_read import SHA, read
 from .gitops import mirror_path, resolve, safe_check
@@ -71,6 +72,47 @@ def git_status(settings, project):
     if not graph["mirror_sha"]:
         warnings.append("mirror_unknown")
     return dict(**graph, local=local, warnings=warnings)
+
+
+def mirror_base_sha(mirror, base_branch):
+    ref = f"refs/heads/{base_branch}"
+    try:
+        data = read(
+            mirror,
+            "--git-dir=.",
+            "for-each-ref",
+            "--count=1",
+            "--format=%(refname)%09%(objectname)",
+            "--",
+            ref,
+            limit=1024,
+            timeout=2,
+            env={"GIT_ALLOW_PROTOCOL": ""},
+        )
+    except (ValueError, OSError):
+        return None
+    name, _, raw_sha = data.removesuffix(b"\n").partition(b"\t")
+    sha = raw_sha.decode("ascii", errors="replace")
+    if name == ref.encode() and SHA.fullmatch(sha):
+        return sha
+    return None
+
+
+def check_paths(mirror, sha, commands):
+    candidates = []
+    for position, command in commands:
+        paths, unverified = check_quality.explicit_paths(command)
+        if paths:
+            candidates.append((position, paths, unverified))
+
+    observed = observe_paths(mirror, sha, (path for _, paths, _ in candidates for path in paths))
+    rows = []
+    for position, paths, unverified in candidates:
+        counts = dict(position=position, present=0, missing=0, unverified=unverified)
+        for path in paths:
+            counts[observed[path]] += 1
+        rows.append(counts)
+    return rows
 
 
 def difference(db, project, run):
@@ -167,10 +209,22 @@ def register_readiness(app, DB, USER, settings):
         graph["pending_sync"] = current_sync(db, project_id)
         if graph["pending_sync"]:
             graph["warnings"].append("sync_pending")
+        sha = graph["mirror_sha"]
+        commands = enumerate(checks, 1)
+        if attempt_id:
+            sha = row.head_sha
+            # Scope advice retains its existing policy fallback. Tree observations require evidence
+            # for this head, and positions refer to the original check records.
+            commands = (
+                (position, item["command"])
+                for position, item in enumerate(row.checks, 1)
+                if sha and item.get("head_sha") == sha and item.get("command")
+            )
         return dict(
             observed_at=time.time(),
             git=graph,
             checks=check_quality.assess(checks, paths or ()),
+            check_paths=check_paths(mirror_path(settings, project), sha, commands),
             run_id=run_id,
             mode=mode,
             scope_available=paths is not None,
@@ -186,4 +240,10 @@ def register_readiness(app, DB, USER, settings):
             raise Rejected("A run uses the policy saved at creation")
         policy = scoped_run(db, project_id, payload.run_id) if payload.run_id else project
         checks = policy.checks if payload.checks is None else payload.checks
-        return dict(checks=check_quality.assess(checks, check_quality.mentioned(payload.goal)))
+        mirror = mirror_path(settings, project)
+        return dict(
+            checks=check_quality.assess(checks, check_quality.mentioned(payload.goal)),
+            check_paths=check_paths(
+                mirror, mirror_base_sha(mirror, project.base_branch), enumerate(checks, 1)
+            ),
+        )
