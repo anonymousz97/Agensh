@@ -13,6 +13,26 @@ import {
 import type { ViewProps } from "./Views";
 import type { SessionHistory } from "./useSessionHistory";
 
+function nativeLabels(items: SessionHistory["items"]) {
+  // Concurrent provider sessions can share a timestamp prefix. Recheck the
+  // loaded history when paging in case even the abbreviated ends coincide.
+  const labels = new Map<string, string>();
+  const first = new Map<string, string>();
+  for (const { native_session: id } of items) {
+    if (!id || labels.has(id)) continue;
+    const label = id.length > 15 ? `${id.slice(0, 8)}…${id.slice(-6)}` : id;
+    const other = first.get(label);
+    if (other) {
+      labels.set(other, other);
+      labels.set(id, id);
+    } else {
+      first.set(label, id);
+      labels.set(id, label);
+    }
+  }
+  return labels;
+}
+
 export function SessionsView({
   project,
   system,
@@ -23,6 +43,7 @@ export function SessionsView({
   run,
 }: ViewProps & { history: SessionHistory; capacity: Capacity | null }) {
   const waiting = new Map(capacity?.waiting.map((q) => [q.id, q.reason]));
+  const sessions = nativeLabels(history.items);
   return (
     <>
       <CapacityPanel data={capacity} filtered={!!run} open={inspect} />
@@ -97,8 +118,8 @@ export function SessionsView({
                         a.runtime
                       )}
                       {a.native_session && (
-                        <p className="cell-note mono">
-                          Native: {short(a.native_session)}
+                        <p className="cell-note mono" title={a.native_session}>
+                          Native: {sessions.get(a.native_session)}
                         </p>
                       )}
                     </td>

@@ -114,6 +114,45 @@ async function holdNext(page: Page, path: string, cursor: boolean) {
   };
 }
 
+test("parallel native sessions stay distinct across history pages", async ({
+  page,
+}) => {
+  const fixture = await setup(page);
+  const history = await expectedIds(page, fixture);
+  const first = "01a2b75a-0001-7000-8000-000000a1b2c3";
+  const second = "01a2b75a-0002-7000-8000-000000d4e5f6";
+  const older = "01a2b75a-0000-7000-8000-000000a1b2c3";
+  const native = new Map([
+    [history[0], first],
+    [history[1], second],
+    [history[2], "short-id"],
+    [history[50], older],
+  ]);
+  // Keep the real page boundaries and order, substituting only the provider IDs.
+  await page.route(
+    `**/api/projects/${fixture.project_id}/attempts/page?*`,
+    async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      for (const item of data.items)
+        item.native_session = native.get(item.id) ?? null;
+      await route.fulfill({ response, json: data });
+    },
+  );
+  await manualRefresh(page).click();
+  await expect(rows(page).nth(0)).toContainText("01a2b75a…a1b2c3");
+  await expect(rows(page).nth(1).getByTitle(second)).toHaveText(
+    "Native: 01a2b75a…d4e5f6",
+  );
+  await expect(rows(page).nth(2)).toContainText("Native: short-id");
+  await expect(rows(page).nth(3)).not.toContainText("Native:");
+  await more(page).click();
+  await expect(rows(page)).toHaveCount(100);
+  await expect(rows(page).nth(0)).toContainText(first);
+  await expect(rows(page).nth(50)).toContainText(older);
+  await expect(rows(page).nth(1)).toContainText("01a2b75a…d4e5f6");
+});
+
 test("Sessions pages past 100, preserves and refreshes the loaded horizon, retries atomically", async ({
   page,
 }) => {

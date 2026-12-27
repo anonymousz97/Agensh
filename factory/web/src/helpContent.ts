@@ -410,6 +410,7 @@ export const topics: Topic[] = [
       {
         title: "Đọc đúng phạm vi",
         body: "Chọn dự án và run trước khi so sánh. Slot là vị trí chạy đồng thời, session là phiên làm việc của agent, turn là một lượt trao đổi trong phiên. Mở **Chi tiết** để xem lệnh, generation, heartbeat, check, model đã giao và model ghi nhận. Kết nối lại giao diện không tạo session mới.",
+        note: "Hai phiên chạy cùng lúc có thể trùng phần đầu của mã. Nhãn **Native** hiển thị cả đầu và đuôi mã dài. Nếu vẫn trùng trong lịch sử đã tải, Factory hiện mã đầy đủ. Bấm mã lượt chạy để xem **Native session** trong chi tiết.",
       },
       {
         title: "Xác định chỗ nghẽn",
