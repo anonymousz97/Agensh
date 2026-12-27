@@ -152,6 +152,7 @@ def consume(runner, db, row, *, unchanged):
                         from_plan=True,
                         pinned_agent=(row.agent_role, row.agent_profile),
                     )
+                    child.base_sha = row.base_sha
                     audit(
                         db,
                         row.project_id,

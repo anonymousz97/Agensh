@@ -107,7 +107,9 @@ def requeue(runner, db, row, reason):
     if type(count) is not int or not 0 <= count < MAX_HANDOFFS or not untouched(db, runner.settings, row):
         return False
     task = db.get(Task, row.task_id, with_for_update=True)
-    key = "recover:" + row.id
+    # The planner's one formatting retry is part of the assignment. A lost
+    # handoff must preserve both its correction prompt and its retry limit.
+    key = ("format:recover:" if row.idempotency_key.startswith("format:") else "recover:") + row.id
     if (
         not task
         or not leases.valid_task(task, row)

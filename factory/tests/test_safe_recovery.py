@@ -191,6 +191,33 @@ def test_restart_preserves_planner_role_model_and_plan(worker, client, project):
         assert not Admission(db, 1, worker.settings).next()
 
 
+def test_restart_cannot_reset_the_single_planner_format_retry(worker, client, project, settings):
+    from agensh_factory.assignment import instructions
+    from agensh_factory.evidence import index
+    from agensh_factory.plans import consume
+
+    run = open_run(client, project, runtime="auto", workflow="parallel", auto_recover=True, model="account-a")
+    client.post(project_path(project) + "/plans", json=request(run)).raise_for_status()
+    with worker.sessions.begin() as db:
+        sample(db)
+        row = Admission(db, 1, settings).next()
+        row.base_sha = "b" * 40
+        index(db, row, agent_text="malformed")
+        assert consume(worker, db, row, unchanged=True)
+    retry_id, _ = claim(worker)
+    worker.recover()
+    with worker.sessions.begin() as db:
+        sample(db)
+        row = Admission(db, 1, settings).next()
+        assert row.recovery["previous_id"] == retry_id
+        prompt = instructions(settings, row, db.get(Task, row.task_id))
+        assert "previous proposal used an invalid format" in prompt
+        assert row.base_sha == "b" * 40
+        index(db, row, agent_text="still malformed")
+        assert consume(worker, db, row, unchanged=True)
+    assert [row.status for row in attempts(worker)] == ["failed", "failed", "question"]
+
+
 @pytest.mark.parametrize("boundary", ["execute", "process"])
 def test_sigkill_on_either_side_of_receipt(settings, worker, client, project, boundary):
     """Freeze the actual receiver at an exact boundary, then SIGKILL its entire worker."""
