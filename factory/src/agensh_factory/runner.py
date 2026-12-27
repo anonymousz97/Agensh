@@ -19,7 +19,17 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from . import baseline, maintenance, parallel, plans, preparation, redelivery, repairs, verification
+from . import (
+    availability,
+    baseline,
+    maintenance,
+    parallel,
+    plans,
+    preparation,
+    redelivery,
+    repairs,
+    verification,
+)
 from .activity import Recorder
 from .assignment import direct_command, identity, instructions, verify_read_only
 from .budget import interrupt_if_exhausted
@@ -114,20 +124,16 @@ class Runner:
             else:
                 samples["models"] = discover(self.settings.codex_binary)
         with self.sessions.begin() as db:
-            db.merge(
-                WorkerSnapshot(
-                    id=3,
-                    observed_at=time.time(),
-                    samples=samples,
-                )
-            )
+            availability.publish(db, availability.CODEX, samples)
+            if "quota" in samples:
+                self.refresh_harness.clear()
 
     def observe_antigravity(self):
         from .antigravity import discover
 
         samples = discover(self.settings)
         with self.sessions.begin() as db:
-            db.merge(WorkerSnapshot(id=4, observed_at=time.time(), samples=samples))
+            availability.publish(db, availability.ANTIGRAVITY, samples)
 
     def controls(self):
         advance(self.sessions, self.settings)

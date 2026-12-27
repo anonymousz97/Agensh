@@ -198,7 +198,7 @@ def resolve_agent(context, task_agent, run, runtime, *, planning=False, verifyin
             no_progress_warning=False,
         )
     else:
-        select_model(catalog, spec, factory.disabled_models)
+        select_model(catalog, spec, factory.disabled_models, wait=getattr(run, "auto_recover", False))
     # Opt-in comparison protects a browser preview against concurrent edits and new fallback decisions.
     decision = (
         spec["versions"],
@@ -219,7 +219,7 @@ def requested_runtime(row):
     return (row.agent_profile or {}).get("requested_runtime", row.runtime)
 
 
-def select_model(catalog, spec, disabled):
+def select_model(catalog, spec, disabled, *, wait=False):
     """Use positive worker evidence for fallback, never replay an interrupted turn."""
     models = {m["id"]: m for m in catalog["models"]}
     # Pin a known default too. A later catalog refresh must not change queued work.
@@ -235,6 +235,11 @@ def select_model(catalog, spec, disabled):
     if reason:
         fallback = spec.get("fallback_model")
         if fallback not in models or fallback in disabled:
+            if reason == "not_listed" and wait:
+                # An opted-in run can queue this exact model, including a
+                # mandatory Tester whose author has already delivered a commit.
+                spec["await_model"] = True
+                return
             raise Rejected(
                 "Requested model unavailable. Choose a model listed by the worker or a valid fallback"
             )

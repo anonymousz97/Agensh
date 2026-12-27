@@ -50,7 +50,11 @@ def worker(settings):
 
 def sample(db, *, models=("account-a",), codex=True, allowed=True, reset=None, age=0, checked=True):
     db.get(Control, 1).runner_heartbeat = time.time()
-    samples = {"codex": codex, "version": "1.0", "models": [{"id": model} for model in models]}
+    samples = {
+        "codex": codex,
+        "version": "1.0",
+        "models": [{"id": model, "default": False, "efforts": ["high"]} for model in models],
+    }
     if checked:
         samples["quota"] = {"allowed": allowed, "reset_at": reset}
     db.merge(WorkerSnapshot(id=3, samples=samples, observed_at=time.time() - age))
@@ -129,6 +133,99 @@ def test_legacy_runs_and_unsupported_quota_do_not_require_a_positive_signal(work
         assert Admission(db, 2, worker.settings).next().id == opt_out["id"]
         sample(db, allowed=None)
         assert Admission(db, 2, worker.settings).next().id == unknown["id"]
+
+
+def test_tester_waits_if_model_disappears_while_developer_runs(worker, client, project):
+    from test_plans import open_run
+    from test_revision import candidate
+    from test_verification import verify
+
+    from agensh_factory import verification
+    from agensh_factory.models import Project
+
+    run = open_run(client, project, auto_recover=True, workflow="verified", model="account-a", effort="high")
+    item = task(client, project)
+    dispatch_run(client, project, run, item).raise_for_status()
+    with worker.sessions.begin() as db:
+        sample(db)
+        author = Admission(db, 2).next()
+        author.native_session = "author-" + author.id
+        candidate(db, worker.settings, author, "tested change", "deployment.txt")
+        sample(db, models=("other",))
+        verification.publish(worker, db, author, db.get(Project, project["id"]), db.get(Run, run["id"]))
+        db.flush()
+        assert not author.error
+        tester = db.scalars(select(Attempt).where(Attempt.status == "queued")).one()
+        assert tester.flow["head_sha"] == author.head_sha
+        assert tester.agent_profile["model"] == "account-a"
+        assert Admission(db, 2).next() is None
+        assert tester.waiting["reason"] == "model_unavailable"
+        sample(db, models=())
+        assert Admission(db, 2).next() is None
+        sample(db)
+        snapshot = db.get(WorkerSnapshot, 3)
+        snapshot.samples = {**snapshot.samples, "models": [{"id": "account-a", "efforts": ["low"]}]}
+        assert Admission(db, 2).next() is None
+        sample(db)
+        assert verify(db, worker).status == "review"
+
+
+def test_denied_quota_is_not_forgotten_while_all_slots_are_in_use(worker, client, project):
+    from agensh_factory import availability
+
+    item = queue(worker, client, project)
+
+    def publish(db, allowed):
+        sample(db, allowed=allowed)
+        availability.publish(db, 3, db.get(WorkerSnapshot, 3).samples)
+        db.flush()
+
+    with worker.sessions.begin() as db:
+        publish(db, False)
+        # No Admission was possible before the worker disappeared.
+        assert db.get(Attempt, item["id"]).waiting is None
+    worker.recover()
+    with worker.sessions.begin() as db:
+        publish(db, None)
+        assert Admission(db, 1).next() is None
+        row = db.get(Attempt, item["id"])
+        assert row.waiting["reason"] == "quota_exhausted"
+        publish(db, True)
+        assert Admission(db, 1).next().id == row.id
+
+
+def test_antigravity_requires_recovery_for_each_previously_denied_window(worker, client, project):
+    from agensh_factory import availability
+
+    item = queue(worker, client, project)
+    with worker.sessions.begin() as db:
+        sample(db)
+        row = db.get(Attempt, item["id"])
+        run = db.get(Run, row.run_id)
+        run.runtime = run.harness = row.runtime = "antigravity"
+        run.model = "gemini-pro"
+        run.mgy_profile = "work"
+        row.agent_profile = {**row.agent_profile, "model": run.model, "mgy_profile": "work"}
+        db.flush()
+
+        def publish(**windows):
+            profile = {
+                "name": run.mgy_profile,
+                "models": [{"id": run.model}],
+                "quotas": [
+                    {"group": "Gemini Models", "window": window, "remaining": n}
+                    for window, n in windows.items()
+                ],
+            }
+            availability.publish(db, 4, {"profiles": [profile]})
+            db.flush()
+
+        for windows in (dict(day=0, week=0), dict(day=50), dict(hour=100, day=60)):
+            publish(**windows)
+            assert Admission(db, 1).next() is None
+            assert row.waiting["reason"] == "quota_exhausted"
+        publish(week=100)
+        assert Admission(db, 1).next().id == row.id
 
 
 def test_antigravity_resumes_only_the_original_profile_and_model_group(worker, client, project):
