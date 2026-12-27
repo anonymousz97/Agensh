@@ -187,3 +187,30 @@ Checkout nguồn vẫn ở commit ban đầu. Trình duyệt đầu tiên nhận
 thái đã nghiệm thu, API ghi nhận 1 task hoàn tất, 1 phiên đã đóng,
 0 slot đang giữ và 66.114 token. Worker xác nhận run đã dừng.
 Lượt này được đo riêng với năm ca ở bảng trên.
+
+## Chạy song song tới một PR thử nghiệm
+
+Bài [test_live_parallel_plan.py](../factory/tests/test_live_parallel_plan.py)
+dùng Codex thật, worker chạy độc lập, Gitea tạm và CI Docker. Chỉ chạy
+khi đã đăng nhập Codex và sẵn sàng dùng token. Từ thư mục gốc Agensh,
+với các image Gitea và CI đã chuẩn bị như trong phần vận hành, chạy
+
+```bash
+FACTORY_LIVE_CODEX=1 FACTORY_TEST_GITEA=1 \
+  uv run --project factory --locked pytest -c factory/pyproject.toml \
+  factory/tests/test_live_parallel_plan.py -qs --tb=short
+```
+
+Một mục tiêu yêu cầu hai tiện ích độc lập. Bài thử xác nhận hai nhánh
+thực sự chạy đồng thời, đủ hai commit trong bản ghép, Tester có phiên
+riêng và chỉ PR cuối mở để duyệt. Tài khoản giao việc bị từ chối tự duyệt.
+Một chủ dự án khác trong fixture nghiệm thu. Kiểm tra sau cùng đối chiếu
+SHA trên Gitea và mirror, repo nguồn phải giữ nguyên. Không dùng bài này
+để phê duyệt thay đổi đang chờ trên hệ thống đang vận hành.
+
+Ngày 27/12/2026, kế hoạch `b188a008` dùng `gpt-6.2-sol` đã nghiệm thu
+đúng `835d9e6ec600eee41d98213cf98d3f7ea6d5b111` trên Gitea tạm và
+mirror. Thời gian bài thử là 133,21 giây. Có 7 lượt, trong đó có 3
+Tester, không hỏi lại và không tự sửa. Tổng 374.818 token đã gồm
+296.108 token đọc cache. Đây là phép thử có phạm vi nhỏ và tiêu chí
+xác định trước, không đại diện cho chi phí sửa một repo lớn.
