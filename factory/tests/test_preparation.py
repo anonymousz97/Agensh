@@ -136,7 +136,7 @@ def test_per_project_measured_timings_and_no_setup_commands_to_nonowners(client,
         assert db.get(Run, run["id"]).setup == PREP
 
 
-@pytest.mark.parametrize("policy", ["manual", "integrated", "setup"])
+@pytest.mark.parametrize("policy", ["manual", "integrated", "setup", "recovery", "parallel"])
 def test_schema_upgrade_keeps_legacy_runs_and_prevents_loss_of_new_policies(
     client, project, settings, worker, policy
 ):
@@ -149,7 +149,12 @@ def test_schema_upgrade_keeps_legacy_runs_and_prevents_loss_of_new_policies(
 
     # The migration must work for a database full of legacy runs, and refuse
     # to drop the first column if a newer run or project relies on it.
-    run = open_run(client, project, workflow="integrated" if policy == "integrated" else "manual")
+    run = open_run(
+        client,
+        project,
+        workflow=policy if policy in ("integrated", "parallel") else "manual",
+        auto_recover=policy == "recovery",
+    )
     if policy == "setup":
         set_policy(client, project)
     config = Config()
@@ -163,12 +168,18 @@ def test_schema_upgrade_keeps_legacy_runs_and_prevents_loss_of_new_policies(
             assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0025"
         migrate(settings.database_url)
         migrate(settings.database_url)
+    elif policy in ("parallel", "recovery"):
+        with pytest.raises(RuntimeError, match="Cannot discard recovery"):
+            command.downgrade(config, "0026")
     else:
+        command.downgrade(config, "0026")
         with pytest.raises(RuntimeError, match="Cannot discard existing workflow history"):
             command.downgrade(config, "0025")
+        migrate(settings.database_url)
     with worker.sessions.begin() as db:
-        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0026"
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0027"
         restored = db.get(Run, run["id"])
+        assert restored.auto_recover is (policy == "recovery")
         assert restored.workflow == run["workflow"] and restored.setup is None
         assert restored.checks == run["checks"] and restored.runtime == run["runtime"]
         assert db.get(Project, project["id"]).setup == (PREP if policy == "setup" else None)

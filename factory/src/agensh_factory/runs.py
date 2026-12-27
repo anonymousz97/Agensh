@@ -76,6 +76,8 @@ def request_action(db, project_id, run_id, action, version, key, actor):
     )
     if updated.rowcount != 1:
         raise Rejected("Concurrent run command; refresh")
+    if row.prepare_token is None and (row.checkpoint or {}).get("phase") == "provider_retry":
+        row.prepare_until = None
     command = RunCommand(run_id=run_id, action=action, idempotency_key=key, version=version + 1, actor=actor)
     db.add(command)
     db.flush()

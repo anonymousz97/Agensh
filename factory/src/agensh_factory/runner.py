@@ -1,7 +1,7 @@
 """Single-host, separate-process runner. A queued Attempt is the durable command outbox.
 
 Local runtime executes trusted repositories only. No upstream push or merge occurs.
-After an unclean runner shutdown, running attempts become unknown and remain fenced.
+On restart, fence every uncertain receiver. Only untouched local handoffs can be redelivered.
 """
 
 import fcntl
@@ -19,7 +19,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from . import baseline, maintenance, parallel, plans, preparation, repairs, verification
+from . import baseline, maintenance, parallel, plans, preparation, redelivery, repairs, verification
 from .activity import Recorder
 from .assignment import direct_command, identity, instructions, verify_read_only
 from .budget import interrupt_if_exhausted
@@ -67,6 +67,7 @@ class Runner:
         self.settings = settings
         self.engine, self.sessions = connect(settings.database_url)
         self.stopping = threading.Event()
+        self.refresh_harness = threading.Event()
         self.pool = ThreadPoolExecutor(max_workers=settings.max_workers)
         self.futures = set()
         self.owners = {}
@@ -79,24 +80,45 @@ class Runner:
             maintenance.writable(db)
             db.execute(delete(WorkerSnapshot).where(WorkerSnapshot.id.in_((3, 4))))
             list(db.scalars(select(Project).order_by(Project.id).with_for_update()))
-            for row in db.scalars(select(Attempt).where(Attempt.status == "running")):
+            for row in db.scalars(select(Attempt).where(Attempt.status == "running").with_for_update()):
+                if redelivery.requeue(self, db, row, "worker_restart"):
+                    continue
                 fence(db, row, "Runner restarted; inspect archived process state before retry")
 
     def observe_harness(self):
         from .model_registry import discover
 
+        self.refresh_harness.clear()
         # Never block cancellation or slot renewals on an external CLI.
         try:
             version = harness(self.settings, "codex")
         except Rejected:
             version = None
-        models = discover(self.settings.codex_binary) if version else None
+        samples = {"codex": bool(version), "version": version, "models": None}
+        if version:
+            with self.sessions() as db:
+                active = db.scalar(
+                    select(Run.id)
+                    .where(
+                        Run.auto_recover.is_(True),
+                        Run.runtime.in_(("codex", "agensh", "auto")),
+                        Run.state.in_(("running", "starting")),
+                    )
+                    .limit(1)
+                )
+            if active:
+                from .model_registry import quota_snapshot
+
+                samples["quota"] = quota_snapshot(None)
+                samples["models"] = discover(self.settings.codex_binary, quota=samples["quota"])
+            else:
+                samples["models"] = discover(self.settings.codex_binary)
         with self.sessions.begin() as db:
             db.merge(
                 WorkerSnapshot(
                     id=3,
                     observed_at=time.time(),
-                    samples={"codex": bool(version), "version": version, "models": models},
+                    samples=samples,
                 )
             )
 
@@ -144,6 +166,8 @@ class Runner:
                 )
                 .with_for_update()
             ):
+                if row.id in broken and redelivery.requeue(self, db, row, "lost_ack"):
+                    continue
                 expired = row.lease_until is not None and row.lease_until <= time.time()
                 reason = (
                     "Assignment lease expired" if expired else "Executor failed before confirming completion"
@@ -161,11 +185,14 @@ class Runner:
             if not state.paused:
                 plans.advance(db, self.settings)
             if not state.paused and len(self.futures) < self.settings.max_workers:
-                queued = Admission(db, self.settings.max_workers, self.settings).next()
+                scheduler = Admission(db, self.settings.max_workers, self.settings)
+                queued = scheduler.next()
+                if scheduler.needs_probe:
+                    self.refresh_harness.set()
             if queued:
                 attempt_id, generation = queued.id, queued.generation
                 # If COMMIT succeeds but the ACK is lost, the next tick sees
-                # an ownerless assignment and fences it before any new dispatch.
+                # an ownerless assignment and reconciles it before any new dispatch.
                 self.reconcile_ids.add(attempt_id)
         self.reconcile_ids.difference_update(broken)
         if not queued:
@@ -755,7 +782,9 @@ class Runner:
                         if time.monotonic() >= next_sample and completed(sampler, "container sampling"):
                             sampler = lifecycle.submit(observe_containers, self.sessions)
                             next_sample = time.monotonic() + 8
-                        if time.monotonic() >= next_harness and completed(capability, "harness availability"):
+                        if (time.monotonic() >= next_harness or self.refresh_harness.is_set()) and completed(
+                            capability, "harness availability"
+                        ):
                             capability = lifecycle.submit(self.observe_harness)
                             next_harness = time.monotonic() + 60
                         if time.monotonic() >= next_agy and completed(agy, "Antigravity availability"):

@@ -18,6 +18,10 @@ GITEA_IMAGE = "docker.gitea.com/gitea:1.22.6"
 CI_IMAGE = "python:3.13-slim-bookworm"
 
 
+class ProviderUnavailable(Rejected):
+    """Only a read-only provider probe may be retried during run startup."""
+
+
 def output(args, failure, *, cwd=None):
     try:
         result = subprocess.run(
@@ -180,13 +184,16 @@ def probe(settings, project, run):
         disk_free_bytes=disk.free,
         at=time.time(),
     )
-    if run.runtime == "antigravity":
-        from .antigravity import preflight
+    try:
+        if run.runtime == "antigravity":
+            from .antigravity import preflight
 
-        _, _, result["harness_version"] = preflight(settings, run)
-        result["transport"] = "agy-stream-json"
-    elif run.runtime != "checks":
-        result["harness_version"] = harness(settings, run.runtime)
+            _, _, result["harness_version"] = preflight(settings, run)
+            result["transport"] = "agy-stream-json"
+        elif run.runtime != "checks":
+            result["harness_version"] = harness(settings, run.runtime)
+    except Rejected as error:
+        raise ProviderUnavailable(str(error)) from None
     if run.delivery == "gitea":
         result["docker"] = docker_host()
     return result

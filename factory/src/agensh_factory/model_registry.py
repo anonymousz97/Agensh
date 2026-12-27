@@ -31,7 +31,39 @@ def summarize(item):
     )
 
 
-def list_models(process):
+def quota_snapshot(reply):
+    """Keep explicit permission only. Percentages and timestamps are never proof of recovery."""
+    unknown = {"allowed": None, "reset_at": None}
+    if not isinstance(reply, dict):
+        return unknown
+    allowed = reply.get("ordinaryUsageAllowed")
+    if type(allowed) is not bool:
+        allowed = None
+    buckets = reply.get("rateLimitsByLimitId")
+    bucket = buckets.get("codex") if isinstance(buckets, dict) else reply.get("rateLimits")
+    if not isinstance(bucket, dict) or bucket.get("limitId") not in (None, "codex"):
+        bucket = {}
+    if bucket.get("spendControlReached") is True or bucket.get("rateLimitReachedType"):
+        allowed = False
+    resets = []
+    if allowed is False:
+        for key in ("primary", "secondary", "individualLimit"):
+            window = bucket.get(key)
+            if not isinstance(window, dict):
+                continue
+            used, reset = window.get("usedPercent"), window.get("resetsAt")
+            full = type(used) is int and used == 100
+            remaining = window.get("remainingPercent")
+            if (
+                (full or (type(remaining) is int and remaining == 0))
+                and type(reset) is int
+                and 0 < reset < 2**34
+            ):
+                resets.append(reset)
+    return {"allowed": allowed, "reset_at": max(resets, default=None)}
+
+
+def list_models(process, quota=None):
     deadline = time.monotonic() + 12
     pending = bytearray()
     with selectors.DefaultSelector() as selector:
@@ -73,11 +105,18 @@ def list_models(process):
                     models[model["id"]] = model
             cursor = result.get("nextCursor")
             if not cursor and len(models) <= 500:
+                if quota is not None:
+                    # Older and API-key clients may not support account limits.
+                    # A failure must not erase a successfully read model catalog.
+                    try:
+                        quota.update(quota_snapshot(request(7, "account/rateLimits/read", {})))
+                    except (KeyError, TypeError, ValueError, AttributeError, OSError):
+                        quota.update(quota_snapshot(None))
                 return list(models.values())
         raise ValueError("Incomplete catalog")
 
 
-def discover(binary):
+def discover(binary, *, quota=None):
     try:
         with subprocess.Popen(
             [binary, "app-server", "--listen", "stdio://", "--strict-config"],
@@ -87,7 +126,7 @@ def discover(binary):
             env={k: v for k, v in os.environ.items() if not k.startswith(("FACTORY_", "GIT_"))},
         ) as process:
             try:
-                return list_models(process)
+                return list_models(process, quota)
             finally:
                 process.stdin.close()
                 try:

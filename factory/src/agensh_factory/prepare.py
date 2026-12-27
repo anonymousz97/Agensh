@@ -9,10 +9,11 @@ from .db import write
 from .domain import Rejected, audit
 from .execution import private_json
 from .models import Attempt, Project, Run, identifier
-from .preflight import probe
+from .preflight import ProviderUnavailable, probe
 from .runs import settle
 
 LEASE_SECONDS = 300
+RETRY_DELAYS = (15, 60)
 
 
 class Superseded(Exception):
@@ -41,6 +42,8 @@ def policy(settings, run, project, report):
             "reservation_tokens",
         )
     }
+    if run.auto_recover or run.workflow == "parallel":
+        snapshot.update(auto_recover=run.auto_recover, workflow=run.workflow)
     if run.runtime == "antigravity":
         snapshot["mgy_profile"] = run.mgy_profile
     if run.effort:
@@ -82,7 +85,7 @@ def claim(sessions, run_id):
             .where(
                 Run.id == run_id,
                 Run.state.in_(["starting", "checking", "stopping", "blocked"]),
-                or_(Run.prepare_token.is_(None), Run.prepare_until <= now),
+                or_(Run.prepare_until.is_(None), Run.prepare_until <= now),
             )
             .values(prepare_token=token, prepare_until=now + LEASE_SECONDS)
         )
@@ -106,7 +109,10 @@ def claim(sessions, run_id):
                 run.prepare_token = run.prepare_until = None
                 return None
         phase = "shutdown" if run.desired_state == "stopped" else "preflight"
+        prior = run.checkpoint or {}
         run.checkpoint = {"phase": phase, "at": now, "version": run.version}
+        if prior.get("version") == run.version and "round" in prior:
+            run.checkpoint["round"] = prior["round"]
         return run, db.get(Project, run.project_id)
 
 
@@ -122,6 +128,7 @@ def execute(sessions, settings, run, project):
     finished = False
     report = None
     error = None
+    unavailable = False
     checked = run.state == "checking"
     stop = run.desired_state == "stopped"
     try:
@@ -142,6 +149,7 @@ def execute(sessions, settings, run, project):
     except Superseded:
         return
     except Rejected as failure:
+        unavailable = isinstance(failure, ProviderUnavailable)
         error = str(failure)[:500]
     except Exception as failure:
         error = f"Run operation failed ({type(failure).__name__}). Check host permissions and runtime availability"
@@ -162,10 +170,10 @@ def execute(sessions, settings, run, project):
                 )
                 current.prepare_token = current.prepare_until = None
                 if valid and (error or finished):
-                    complete(db, current, checked, stop, error, report)
+                    complete(db, current, checked, stop, error, report, unavailable=unavailable)
 
 
-def complete(db, run, checked, stop, error, report):
+def complete(db, run, checked, stop, error, report, *, unavailable=False):
     now = time.time()
     if stop:
         phase = "stop_unknown" if error else "offline"
@@ -175,6 +183,19 @@ def complete(db, run, checked, stop, error, report):
     else:
         run.reason = error
         run.preflight = report or {"ok": False, "at": now, "runtime": run.runtime}
+        count = (run.checkpoint or {}).get("round", 0)
+        if unavailable and run.auto_recover and not checked and count < len(RETRY_DELAYS):
+            # No outstanding preparation lease. A pause or stop supersedes this delay immediately.
+            run.prepare_until = now + RETRY_DELAYS[count]
+            run.checkpoint = dict(
+                phase="provider_retry",
+                at=now,
+                version=run.version,
+                round=count + 1,
+                retry_at=run.prepare_until,
+            )
+            audit(db, run.project_id, "run.provider_retry", "runner", {"run_id": run.id, **run.checkpoint})
+            return
         if error:
             phase = "failed"
             run.state = "draft" if checked else "failed"
@@ -201,6 +222,7 @@ def advance(sessions, settings):
                 select(Run.id)
                 .where(
                     Run.prepare_token.is_(None),
+                    Run.prepare_until.is_(None),
                     or_(
                         Run.state.in_(["starting", "checking"]),
                         (Run.delivery == "gitea")
