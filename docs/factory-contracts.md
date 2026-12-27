@@ -9,7 +9,7 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
 
 | Đối tượng | Nơi xác nhận | Khi thiếu bằng chứng |
 | --- | --- | --- |
-| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0026 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0027 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
 | Cấu hình agent | Phiên bản chung, phiên bản dự án và bản chụp tại lúc dispatch | Giữ mặc định runtime nếu không có lựa chọn. Không dùng cấu hình để suy ra usage |
 | Git và nhánh tích hợp | Bare mirror riêng theo project | Dừng tích hợp khi base hoặc head đổi |
 | Checkout của worker | Quan sát theo attempt và thời điểm | Giữ lần quan sát cuối hoặc báo thiếu dữ liệu |
@@ -72,11 +72,19 @@ Các đường dẫn sau dùng tiền tố `/api/projects/{project_id}`. Alembic
 `0026` bổ sung tùy chọn chuẩn bị, trạng thái ghép tạm và liên kết giữa
 các lượt. Run cũ giữ `manual`. Downgrade từ chối nếu làm mất dữ liệu mới.
 
+`0027` thêm `Run.auto_recover`, `Attempt.waiting` và `Attempt.recovery`.
+Không hạ schema khi đã có run dùng `parallel`, bật tự phục hồi hoặc
+còn bản ghi chờ và cấp lại. Nâng cấp API, worker, web và mã tác vụ cùng lúc.
+
 | Yêu cầu | Hành vi |
 | --- | --- |
 | `GET /workspace` | Trả `timeout`, `duration`, `samples` của dự án và gợi ý từ lockfile cho owner. Không chạy lệnh |
 | `PUT /checks` | Owner gửi `checks` và tùy chọn `setup` dạng mảng argv. Bỏ trường `setup` để giữ nguyên, gửi `[]` để xóa. Run local chụp cả hai khi tạo |
-| `POST /runs` | Chọn `workflow` lúc tạo. API mặc định `manual`. Có thể bỏ hoặc gửi null cho `timeout` và `duration` để tự tính. Run chỉ chạy checks dùng `manual` |
+| `POST /runs` | Chọn `workflow` lúc tạo. API mặc định `manual` và `auto_recover: false`. Có thể bỏ hoặc gửi null cho `timeout` và `duration` để tự tính. Run chỉ chạy checks dùng `manual` |
+| `GET /readiness` | So Git và đánh giá bộ lệnh hiện có. Có thể lọc `run_id`, `task_id` hoặc `attempt_id`. Nếu có attempt thì đối chiếu cùng task, run và dự án, dùng phạm vi diff khi đọc được. Không liên hệ remote hay khởi chạy lệnh |
+| `POST /readiness/preview` | Xem trước theo `goal`, tùy chọn `run_id`. Chỉ owner được gửi mảng `checks` dự kiến và không kèm `run_id`. Không ghi cấu hình hoặc trả lại argv |
+| `GET /autonomy` | Tối đa 200 mục tiêu gần nhất. Tham số `limit` từ 1 đến 200 và `run_id` tùy chọn. Trả `summary`, `goals` và `truncated`. Không tính sync và task chỉ chạy lệnh |
+| `GET /goal-estimate` | Cần `run_id` dùng agent. Tùy chọn `plan_id` của run và `steps` từ 1 đến 21. Trả trung vị, P90 khi đủ mẫu, số đã dùng và dự báo. Giá trị chưa biết là null. Không đặt trước token |
 | `POST /tasks/{id}/dispatch` | Ngoài run, Codex hỗ trợ `independent_qa: true`. Mặc định API là false. Trong run dùng quy trình cố định |
 | `GET /attempts/{id}/question` | Operator hoặc owner đọc câu hỏi của task đơn khi còn hiệu lực. Chuông chung `GET /api/pending-plan-questions` ghi `kind=clarify` cho các task này |
 | `POST /attempts/{id}/question` | Gửi `attempt_id` cùng `answer`. Lặp cùng người và nội dung trả thành công, không tạo thêm lượt. Đóng bằng `POST /attempts/{id}/cancel` |
@@ -104,7 +112,12 @@ kiểm tra tiếp. Nếu `delivery.retry_requires_fresh` là `true`, chỉ giao
 lại từ nhánh gốc. Cần có `command.retry_version` hợp lệ trước khi gọi
 `/retry`. Nếu yêu cầu đã đổi sau khi Tester gián đoạn, người giao phải
 chọn `fresh: true` để làm lại. Khi đổi run cho task đang chờ Tester,
-hãy dùng `verified` hoặc `integrated` để giữ kiểm tra độc lập.
+hãy dùng `verified`, `integrated` hoặc `parallel` để giữ kiểm tra độc lập.
+
+`POST /tasks/{id}/dispatch` và `POST /plans` nhận `expected_base_sha`
+của mirror đã xem trước. Nếu sai, API từ chối. Worker đối chiếu lần nữa
+trước khi chuẩn bị checkout. Cảnh báo về bản ghi upstream có thể dựa trên
+dữ liệu cũ. Thời điểm ref đổi không phải thời điểm fetch.
 
 ## Kế hoạch trong một Project Run
 
@@ -137,6 +150,14 @@ bước cuối, Factory kiểm tra lại đề xuất, phụ thuộc, SHA, quan 
 bằng chứng, người duyệt và nhánh gốc. Sau khi tích hợp mới chuyển tất cả
 các bước sang `done` với `integration_id` chung. Với Gitea, chỉ PR cuối
 qua cổng duyệt độc lập. Các lượt đã ghép vào PR có biên nhận `included`.
+
+Với `parallel`, các bước chỉ chờ phụ thuộc đã khai báo. Mỗi nhánh phải
+được Tester xác nhận trước khi tham gia bước sau. Khi có nhiều bước cuối
+độc lập, gửi `combine_leaves: true` trong yêu cầu duyệt. Factory tự thêm
+một bước tích hợp sau danh sách đã duyệt. Thiếu xác nhận hoặc xác nhận
+khi không cần tích hợp đều bị từ chối. Mỗi đầu vào có mã nguồn, nhánh
+và SHA ghim trong `flow` của bước kế tiếp. Cổng duyệt cuối và nguyên tắc
+ghi nhận nghiệm thu giống `integrated`.
 
 Với `verified`, `adaptive` hoặc `manual`, worker tự giao các bước backlog
 sau khi kiểm tra quyền và từng liên kết nghiệm thu đúng task, project và
@@ -183,6 +204,13 @@ giới hạn. Giao lại với cùng idempotency key vẫn trả kết quả ban
 Retry tạo một lệnh mới. Lượt chỉ kiểm tra và đồng bộ không lấy hồ sơ.
 
 ## Run, session và worker
+
+Với `auto_recover`, `waiting.reason` có thể là `provider_check`,
+`harness_unavailable`, `model_unavailable` hoặc `quota_exhausted`.
+Lệnh vẫn `queued`, chưa chiếm slot. `reset_at` chỉ là gợi ý. Sau sự cố
+trước khi nhận lệnh, `recovery` của lệnh mới ghi `origin_id`,
+`previous_id`, `round` và `reason`. Dùng khóa cũ vẫn truy ra lệnh gốc.
+Xem [giới hạn tự phục hồi](factory-recovery.md).
 
 Run giữ cấu hình lúc tạo, gồm runtime, model, số slot, thời gian chờ,
 lệnh kiểm tra, thời hạn và kiểu bàn giao.

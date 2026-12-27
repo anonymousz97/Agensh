@@ -22,12 +22,16 @@ Planner đọc repo, đặt câu hỏi nếu cần và đề xuất những ph�
   Khi dùng cấu hình theo vai trò, để trống model của run nếu Planner và
   Developer cần dùng hai model khác nhau. Với Antigravity, quản trị viên
   chọn profile mgy và model cho run. Xem [Agents & Models](factory-agents.md).
-- Để hai việc chạy song song, chọn một quy trình duyệt từng việc,
-  cấu hình ít nhất hai worker cho run và kiểm
+- Để hai việc chạy song song và duyệt bản cuối một lần, chọn **Song song ·
+  Tester độc lập · Một lần duyệt cuối**. Chế độ duyệt từng việc cũng
+  cho phép song song. Cấu hình ít nhất hai worker cho run và kiểm
   tra slot trống trong **Sessions**. Chính sách của instance, project và
   agent vẫn áp dụng. Chọn thời hạn đủ cho các lần trao đổi và review.
 - Bấm **Phân tích repo**. Với run nháp, bấm **Xếp hàng phân tích** rồi
   **Start run**. Với run tạm dừng, kiểm tra nguyên nhân và tiếp tục run.
+- Đọc **Kiểm tra trước khi giao** và **Dự báo token**. Kiểm tra phạm vi
+  test của run và commit nguồn trước khi phát sinh token. Dự báo theo
+  lịch sử có thể chưa đủ mẫu ở dự án vừa kết nối.
 
 ## 2. Trao đổi với agent
 
@@ -71,7 +75,12 @@ thể phụ thuộc bước đứng trước để tránh vòng lặp. Ví dụ 
 Factory giữ lịch sử phân tích và không tạo task con. Luồng tiếp theo
 phụ thuộc lựa chọn **Quy trình** khi tạo run.
 
-- **Một lần duyệt cuối** cho bước 1 chạy trước. Sau khi CI và Tester
+- **Song song · Tester độc lập · Một lần duyệt cuối** cho bước 1 và 2
+  dùng hai clone riêng từ cùng bản gốc. Bước 3 chỉ bắt đầu khi cả hai
+  nhánh đã qua Tester. Agent của bước 3 nhận bản ghép và tiêu chí đã
+  duyệt. Các bước độc lập khác không cần đợi bước 3. Bản cuối phải qua
+  đủ lệnh nghiệm thu và một Tester trong phiên riêng.
+- **Tester độc lập · Một lần duyệt cuối** cho bước 1 chạy trước. Sau khi CI và Tester
   xác nhận, bước 1 ở trạng thái **Đã ghép tạm**. Bước 2 nhận commit của
   bước 1. Bước 3 tiếp nối bước 2. Bạn duyệt diff tổng hợp của ba bước.
   Mirror chỉ tiến tới SHA cuối sau quyết định này. Trên Gitea, một chủ dự
@@ -98,7 +107,22 @@ agent có thể chỉ kiểm tra diff, đọc test và nêu rõ điều chưa ch
 commit nào, với kết quả gì. Nếu cần viết thêm test, giao một bước có
 quyền sửa mã trong kế hoạch.
 
-### Ví dụ với chế độ một lần duyệt cuối
+### Kiểm tra nhánh trước khi duyệt song song
+
+Nếu bỏ bước 3 trong ví dụ trên, kế hoạch có hai nhánh cuối. Factory
+hiển thị thêm bước tích hợp trước khi bạn duyệt. Bước này có agent,
+Tester và chi phí riêng. Khi có 20 bước do Planner đề xuất, có thể có
+tối đa 21 bước thực thi tính cả bước tích hợp. Nếu bước 3 đã khai báo
+phụ thuộc cả hai, Factory dùng chính bước 3 để tích hợp.
+
+Hãy thêm phụ thuộc khi hai bước cần chung thay đổi, ví dụ một bước dùng
+API mà bước trước mới tạo. Với xung đột văn bản, agent tích hợp có thể
+xử lý trong clone tạm. Mở **Conflicts** để xem xung đột giữa hai nhánh.
+Khi cần quyết định, mở câu hỏi để xem các đầu vào trước khi trả lời.
+Factory kiểm tra lại nhánh, commit và kết quả Tester trước khi duyệt.
+Nếu nhánh gốc đổi, cần phân tích lại trên nền mới.
+
+### Ví dụ với chế độ tuần tự và một lần duyệt cuối
 
 ```mermaid
 flowchart TD

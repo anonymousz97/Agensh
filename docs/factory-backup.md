@@ -91,6 +91,12 @@ Factory vẫn tạm dừng. Nhánh đích giữ nguyên. Cần xem lại các b�
 và tạo run mới nếu muốn tiếp tục. Không thể hạ schema khi việc đó làm
 mất cấu hình hoặc lịch sử mới.
 
+Từ `0027`, archive giữ `auto_recover` của run và `waiting`, `recovery`
+của attempt. Quan sát của worker về tài khoản, model và quota không
+nằm trong archive. Sau restore, cần kiểm tra lại công cụ, profile, quyền
+và tình trạng run. Việc bật tự phục hồi không cấp quyền chạy lại các lệnh
+được khôi phục từ bản sao lưu.
+
 ## Kiểm chứng
 
 `factory/tests/test_backup.py`, `test_maintenance.py`, `test_restore.py` và

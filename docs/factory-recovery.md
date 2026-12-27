@@ -1,5 +1,26 @@
 # Phục hồi sau khi mất kết nối hoặc dừng đột ngột
 
+## Khi bật tự phục hồi
+
+Giao diện chọn sẵn **Tự phục hồi** cho run mới. API yêu cầu gửi
+`auto_recover: true`. Tùy chọn cố định theo run và không thay đổi các
+run đang có. Trong **Sessions**, mở lượt chờ và xem lý do trước khi
+quyết định có cần can thiệp.
+
+| Sự cố | Factory làm gì | Người vận hành cần kiểm tra |
+| --- | --- | --- |
+| Công cụ chưa sẵn sàng lúc Start | Hẹn thêm hai lượt sau 15 và 60 giây. Lỗi lệnh nghiệm thu không dùng nhánh thử lại này | Nếu vẫn lỗi, kiểm tra cài đặt, đăng nhập và quyền chạy của worker |
+| Model hoặc mức reasoning đã ghim không còn dùng được | Giữ lệnh trong hàng đợi khi có bằng chứng model hoặc mức đã chọn vắng mặt. Giữ nguyên hồ sơ | Kiểm tra **Agents & Models** và chính sách cấm model. Nếu cần đổi cấu hình, dùng run mới |
+| Hết quota | Chờ tín hiệu cho phép mới từ Codex hoặc các cửa sổ quota liên quan của đúng profile và nhóm model Antigravity. Không tự đổi tài khoản | Kiểm tra nhà cung cấp. Thời gian reset, phần trăm đã dùng của Codex hoặc một lần đọc thiếu dữ liệu không tự xóa trạng thái bị từ chối |
+| Worker ngắt trước biên nhận | Khi đủ bằng chứng, cấp mã lệnh mới, tối đa hai lần cho một lần bàn giao. Lệnh cũ mất quyền thực thi | Mở attempt mới để kiểm tra liên kết tới lệnh trước. Chỉ áp dụng run local đang chạy, không áp dụng sync hoặc PR |
+| Đã có biên nhận, dấu vết thực thi hoặc trạng thái chưa rõ | Giữ `unknown` và slot cũ để đối soát | Dùng quy trình bên dưới, kể cả khi lease đã hết hạn |
+
+Hàng đợi vẫn chịu thời hạn, ngân sách, quyền và hạn mức của Factory.
+Không suy ra provider đã từ chối chỉ từ một lần không đọc được quota.
+Sau khi nhận lệnh, lỗi giữa phiên không tự cấp quyền chạy lại. Hai lần
+giao lại kỹ thuật và hai lượt tự sửa mã là hai giới hạn riêng. Dù có
+giao lại, giới hạn sửa định dạng đề xuất vẫn là một lượt.
+
 ## Khi chưa chạy xong Tester
 
 1. Trong **Giao việc**, tìm dòng **Chờ Tester**. Chọn **Tiếp tục bước
@@ -12,8 +33,8 @@
    theo tình trạng. Mỗi lượt mới dùng token.
 3. Nếu task, nhánh đích hoặc lệnh kiểm tra đã đổi, xem lại yêu cầu
    trước khi chọn **Làm lại từ nhánh gốc**. Với task đơn có run cũ
-   đã dừng hẳn, chọn một run khác có Tester bắt buộc (`verified` hoặc
-   `integrated`). Với kế hoạch, tạo run mới cho phần việc còn lại.
+   đã dừng hẳn, chọn một run khác có Tester bắt buộc (`verified`,
+   `integrated` hoặc `parallel`). Với kế hoạch, tạo run mới cho phần việc còn lại.
    Với trạng thái `unknown`, đối soát
    tiến trình theo hướng dẫn bên dưới trước khi giao tiếp.
 

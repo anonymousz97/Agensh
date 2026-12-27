@@ -21,7 +21,7 @@ cần Tester, worker giữ commit của Developer trong mirror ở trạng thái
 `tested`. Tester đọc đúng SHA trong phiên riêng. Bản duyệt vẫn cần đủ
 kết quả CI của base và head, đúng image, generation và lệnh của run.
 
-Với kế hoạch `integrated`, các bước giữa nằm trên nhánh riêng. Chủ dự án
+Với kế hoạch `integrated` hoặc `parallel`, các bước giữa nằm trên nhánh riêng. Chủ dự án
 độc lập duyệt một PR tổng hợp cuối cùng, bao gồm việc xác nhận thay đổi
 đường dẫn bảo vệ. Các bước trước chỉ được ghi nhận đã nghiệm thu sau khi
 xác minh Gitea đã merge đúng SHA và mirror cập nhật thành công.

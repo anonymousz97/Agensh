@@ -219,6 +219,33 @@ factory/deploy/stack.sh start
 Việc nhận lệnh vẫn tạm dừng. Cấp lại mật khẩu thành viên, kiểm tra budget,
 cấu hình Codex, run và nguồn trước khi chủ động mở lại.
 
+## Kiểm thử chạy bền
+
+Chạy trên máy kiểm thử đã cài Git và môi trường Factory. Từ gốc repo,
+ví dụ sau chạy trong 48 giờ. Đặt `SOAK_SECONDS=604800` cho bảy ngày.
+Giữ máy hoạt động và theo dõi dung lượng thư mục tạm.
+
+```bash
+make -C factory setup
+make -C factory endurance SOAK_SECONDS=172800 SOAK_INTERVAL=25
+```
+
+`tests/endurance.py` tạo DB SQLite, API, worker và hai repo Git riêng
+trong thư mục tạm. Hai repo luân phiên giữa đồng bộ nguồn ở chu kỳ
+lẻ và kiểm tra trên mirror ở chu kỳ chẵn. Mỗi chu kỳ đều gửi lại cùng
+mã lệnh, đối chiếu kết quả, nghiệm thu trong mirror thử và xác nhận
+không nhầm dữ liệu dự án. Theo mặc định, sau mỗi 60 chu kỳ, bài thử ngắt
+tiến trình giữa các lượt, khởi động lại và đối chiếu lịch sử. Có thể
+đổi tần suất bằng `--restart-every` khi chạy script trực tiếp.
+
+Đọc dòng JSON cuối khi lệnh thoát thành công. So sánh `cycles` với
+`overlaps` để biết có bao nhiêu chu kỳ hai repo chạy đồng thời.
+`accepted` và `generations` phải bằng hai lần số chu kỳ. `replays` là
+số lần gửi lại lệnh, không phải số lần chạy lại agent. Phép thử này
+đo hàng đợi, Git, DB và bằng chứng qua HTTP, không gọi model hay Gitea.
+Kiểm tra ngắt ngay trước và sau khi nhận lệnh nằm riêng ở
+[test_safe_recovery.py](../factory/tests/test_safe_recovery.py).
+
 ## Diễn tập đã thực hiện
 
 Ngày 2026-12-23, `factory/tests/test_compose.py` dựng cụm riêng trên Docker

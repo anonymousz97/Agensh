@@ -11,6 +11,7 @@ mã đã duyệt về repository nguồn.
 | Thử trên máy cá nhân | [Chạy cục bộ](#chạy-cục-bộ) với SQLite và một worker |
 | Làm theo từng bước trong giao diện | [Help trên máy cá nhân](http://127.0.0.1:8787/#/help) sau khi khởi động |
 | Chọn model cho Main, Helper và từng repo | [Agents & Models](../docs/factory-agents.md) |
+| Giao mục tiêu lớn, chạy song song và duyệt một bản cuối | [Kế hoạch và phụ thuộc](../docs/factory-plans.md) |
 | Kiểm tra mã gốc, giảm công cụ và theo dõi token | [Tối ưu token theo vai trò](../docs/factory-token-optimization.md) |
 | Vận hành nhóm | [Compose, MySQL, phân quyền và nâng cấp](../docs/factory-operations.md) |
 | Xem quy tắc nghiệm thu | [PR, CI và review độc lập](../docs/factory-delivery.md) |
@@ -62,6 +63,18 @@ nhóm, xem [hướng dẫn Compose](../docs/factory-operations.md) trước khi 
 quyền truy cập. Cấu hình TLS và `FACTORY_SECURE_COOKIE=1` khi dùng HTTPS.
 
 ## Giao một công việc
+
+Ở **Kiểm tra trước khi giao**, đối chiếu SHA của mirror với nhánh nguồn
+và bản ghi upstream trên máy. Factory không tự fetch. Cập nhật repo nguồn
+nếu cần, sau đó kiểm tra và nghiệm thu bản đồng bộ trong **Git tree**.
+Giao việc từ giao diện sẽ kiểm tra lại SHA đã xem trước. Khi mirror đổi,
+hãy làm mới để xem diff trước khi giao lại.
+
+Kiểm tra cả phạm vi lệnh nghiệm thu. Chẳng hạn, nếu task sửa dashboard
+và API, cần kiểm thử cho cả hai. Một lệnh kiểm tra cú pháp hoặc so Git
+có thể chạy thành công mà chưa kiểm tra hành vi. Cảnh báo dựa trên tên
+lệnh, tham số và đường dẫn nhận diện được. Hãy chạy baseline để kiểm
+chứng trên clone sạch. Khi đã đổi lệnh, tạo run mới để nhận cấu hình mới.
 
 1. Chọn **Kết nối dự án**, nhập đường dẫn repository, nhánh cơ sở có commit
    và danh sách lệnh nghiệm thu. Dùng đường dẫn dưới `FACTORY_REPOSITORY_ROOT`
@@ -137,11 +150,12 @@ một lượt mới. Mỗi lượt agent có thể phát sinh token.
 | Quy trình lúc tạo run | Điều kiện giao và nghiệm thu |
 | --- | --- |
 | `integrated` · Tester độc lập, một lần duyệt cuối | Mặc định cho run dùng agent mới trên UI. Mỗi kế hoạch chạy lần lượt. Bước đã kiểm tra chuyển sang **Đã ghép tạm**. Chủ dự án nghiệm thu bản ghép cuối một lần cho cả kế hoạch |
+| `parallel` · Song song, một lần duyệt cuối | Bước độc lập có thể chạy đồng thời khi đủ slot. Sau Tester, các nhánh phụ thuộc được ghép trong clone riêng. Nếu cần thêm bước tích hợp, xem và xác nhận trước khi duyệt kế hoạch |
 | `verified` · Tester độc lập, duyệt từng việc | Các bước độc lập có thể chạy song song. Mỗi việc có Tester. Việc phụ thuộc chờ nghiệm thu |
 | `adaptive` · Tester theo rủi ro | Duyệt từng việc. Chỉ một số báo cáo chỉ đọc và thay đổi tài liệu nhỏ được miễn Tester |
 | `manual` · Không thêm Tester | Duyệt từng việc với bộ lệnh nghiệm thu. Dùng cho run chỉ chạy checks, run cũ và API khi bỏ qua `workflow` |
 
-Với task đơn, `integrated` cũng yêu cầu Tester và duyệt kết quả riêng.
+Với task đơn, `integrated` và `parallel` đều yêu cầu Tester và duyệt kết quả riêng.
 **Đã ghép tạm** chưa tăng tiến độ hoàn tất và chưa thay đổi nhánh đích.
 Với Gitea, một kế hoạch tích hợp đạt có một PR cuối cần chủ dự án độc lập
 duyệt. Các chế độ giữ nguyên chính sách kiểm soát đường dẫn và CI.
@@ -174,7 +188,7 @@ chưa dùng token. Sau khi khắc phục, chọn **Chạy Tester trên commit đ
 rồi chọn **Chạy lại Tester** hoặc **Giao sửa theo Tester** theo tình trạng.
 Khi yêu cầu, nhánh đích hoặc bộ lệnh đã đổi, kiểm tra lại trước khi chọn
 **Làm lại từ nhánh gốc**. Nếu run cũ đã dừng hẳn, với task đơn hãy chọn
-run mới có Tester bắt buộc (`verified` hoặc `integrated`).
+run mới có Tester bắt buộc (`verified`, `integrated` hoặc `parallel`).
 
 Nếu vẫn trượt, task chờ trả lời và nhường slot. Mở chuông để đọc lỗi của
 bản cuối và chọn **Trả lời và tiếp tục**. Lựa chọn này cấp một lượt theo
@@ -265,6 +279,12 @@ một host; chưa hỗ trợ hai runner khác data directory cùng điều khi�
 
 ## Recovery và bàn giao
 
+**Tự phục hồi** được chọn sẵn khi tạo run trên UI. API dùng
+`auto_recover: true` để bật. Các run cũ giữ nguyên. **Sessions** cho
+biết lệnh nào đang đợi model, công cụ hoặc quota. Run local có thể giao
+lại tối đa hai lần nếu worker dừng trước khi nhận lệnh và Factory xác
+minh được chưa có thực thi. Mỗi lần có mã lệnh và generation riêng.
+
 Khi worker khởi động lại, một attempt đang chạy có thể chuyển sang
 `unknown`. Factory giữ slot và chặn cấp việc cho project bị ảnh hưởng.
 Kiểm tra metadata, nhóm tiến trình, CI, Git và PR theo
@@ -312,6 +332,12 @@ khởi động lại cả worker và API từ cùng bản phát hành.
   giới hạn 1 MiB khi tệp còn khớp với bằng chứng.
 
 ## Usage từ Agensh
+
+**Tiến độ → Mức tự chủ của Factory** tách số mục tiêu tự đến bước duyệt
+khỏi số cần trợ giúp. Trong **Token burn**, chọn toàn kỳ và bỏ lọc theo
+attempt để xem token từng mục tiêu. Khi tạo việc lớn, xem **Dự báo token**
+trước và sau lúc có đề xuất. Mẫu gồm cả công sức của Tester và các lượt
+tự sửa. [Cách tính và giới hạn](../docs/factory-token-optimization.md).
 
 Với runtime Agensh ACP, EventTap lifecycle và native Codex tokenUsage được thu
 trực tiếp vào đúng project/run/attempt/generation. Counter cộng dồn được đổi
@@ -387,6 +413,9 @@ Runtime chưa bảo đảm được trần input sẽ từ chối strict. Xem th
 [chính sách proxy riêng](../core/proxy/README.md#dedicated-factory-proxy).
 
 ## Kiểm tra
+
+Để kiểm tra nhiều repo trong thời gian dài, xem
+[hướng dẫn chạy bền](../docs/factory-operations.md#kiểm-thử-chạy-bền).
 
 ```bash
 make -C factory setup check test

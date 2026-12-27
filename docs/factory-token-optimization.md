@@ -112,3 +112,51 @@ toàn bộ lịch sử. Đọc `efficiency` cùng `coverage`, `missing_usage` v�
 Nâng cấp web, API, worker và `tasks/software_factory` cùng bản. Các trường
 tối ưu dùng snapshot JSON có từ schema 0022. Với Antigravity, dùng schema 0023
 và xem [quy tắc tính cache, model và hạn mức theo profile](factory-agents.md#antigravity-và-mgy).
+
+## Mức tự chủ và chi phí theo mục tiêu
+
+**Tiến độ** và **Token burn** dùng cùng nhóm tối đa 200 mục tiêu có
+hoạt động agent gần nhất trong dự án hoặc run đang chọn. Một kế hoạch
+gồm Planner và tất cả các bước chỉ chiếm một dòng. Một task giao riêng
+có agent cũng chiếm một dòng. Đồng bộ Git và task chỉ chạy lệnh được
+loại khỏi mẫu. Để xem chi phí theo mục tiêu, chọn toàn kỳ và bỏ bộ lọc
+theo attempt.
+
+| Chỉ số | Cách đọc |
+| --- | --- |
+| Tự đến bước duyệt | Số mục tiêu đã nghiệm thu hoặc đang chờ duyệt cuối mà không hỏi hoặc cần trợ giúp, chia cho tổng đã nghiệm thu, chờ duyệt cuối và bị chặn |
+| Tự chủ trong số đã nghiệm thu | Cùng tiêu chí, chỉ xét các mục tiêu đã nghiệm thu |
+| Cần trợ giúp | Gồm câu trả lời, thao tác đóng câu hỏi, đối soát thủ công, giao lại hoặc tiếp tục kế hoạch bị chặn và các quyết định nghiệm thu trung gian. Bỏ qua duyệt kế hoạch ban đầu và duyệt cuối |
+| Tự sửa | Lượt agent đã nhận yêu cầu sửa tự động từ lỗi kiểm thử hoặc phản hồi Tester. Tách riêng việc giao lại trước biên nhận và lượt do người dùng chỉ dẫn |
+| Token | Tổng đầu vào và đầu ra đo được của Planner, tác giả, Tester và các lần sửa. Cache đã nằm trong đầu vào. Dấu * cho biết còn thiếu dữ liệu |
+
+Đang xử lý, đang chờ duyệt đề xuất và đã bỏ đề xuất được tách riêng.
+Tỷ lệ có thể đổi sau khi trả lại bản giao cho agent hoặc khi bổ sung
+chứng cứ. Không thể suy ra kết quả nghiệm thu từ một lượt kiểm thử xanh.
+
+## Dự báo trước khi giao
+
+**Giao việc lớn** dùng số liệu đã đo ở chính dự án này. Trước khi có đề
+xuất, xem trung vị của các kế hoạch đã đến bước duyệt và có đầy đủ dữ
+liệu. Khi biết số bước, dự báo phần cần thêm bằng trung vị chi phí mỗi
+bước nhân với số bước thực hiện, kể cả bước tích hợp nếu có. Tổng cộng
+phần Planner đã dùng đúng một lần. Ví dụ, với ba bước, trung vị 80.000
+token mỗi bước và Planner đã dùng 30.000, phần cần thêm là 240.000
+và tổng dự kiến là 270.000 token.
+
+Mỗi tập mẫu ưu tiên cùng provider, quy trình và model đã chọn ở run.
+Nếu chưa có, lần lượt xét cùng quy trình và cùng provider. P90 chỉ xuất
+hiện từ năm mẫu. Khi nhân P90 mỗi bước với số bước, đó là mốc tham khảo
+cho kế hoạch. Lịch sử ít mẫu, công việc khác độ khó và thay đổi cấu hình
+đều có thể dẫn đến sai số lớn. Dự báo thiếu dữ liệu được để trống. Phép
+tính này không gọi agent và không tạo hạn mức token.
+
+## Phát hiện vòng lặp
+
+Với Codex, `detect_repeated_actions` phát hiện cùng một lệnh, hoặc chuỗi
+2–4 lệnh, lặp ba lượt với cùng thư mục, kết quả và mã thoát. Bộ phát hiện
+giữ tối đa 12 dấu vân tay trong RAM và cảnh báo mỗi loại một lần trong
+lượt. Không tự hủy tác vụ chỉ vì thấy lặp. Khi lỗi kiểm tra lặp lại trên
+hai bản liên tiếp, Factory ghi nhận và nhắc agent đổi cách xử lý trong
+lượt sửa tiếp theo. Cảnh báo có thể xuất hiện khi chủ động chạy lại test,
+nên xem thêm hoạt động gần nhất và thay đổi Git trước khi dừng.

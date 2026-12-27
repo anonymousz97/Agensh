@@ -69,6 +69,10 @@ Không cần khởi động Mattermost, board-service hoặc toàn bộ cụm be
 
 ## Giao việc lớn
 
+Từ `0027`, chế độ `parallel` cho phép ghép nhiều nhánh đã qua Tester
+và nghiệm thu một lần. Xem [quyết định thiết kế](decisions/ADR-001-factory-plan-handoff.md)
+và [các tình huống Git](../factory/tests/test_parallel_plan.py).
+
 Từ schema `0026`, [quy trình](factory-plans.md) có thể ghép tạm
 các bước trên nhánh riêng và yêu cầu chủ dự án duyệt đúng một bản cuối.
 Các kiểm tra tập trung ở [verification.py](../factory/src/agensh_factory/verification.py)

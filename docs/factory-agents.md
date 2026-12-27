@@ -99,6 +99,13 @@ uv run --locked --project factory python -m pytest -c factory/pyproject.toml \
 
 ## Cấu hình Main và Helper
 
+Với run bật [tự phục hồi](factory-recovery.md), Factory chờ công cụ,
+model và quota của cấu hình được cấp. Lựa chọn dự phòng hợp lệ theo hồ
+sơ có thể áp dụng khi giao lần đầu. Sau khi đã cấp lệnh, Factory không
+đổi model hoặc profile mgy để vượt trạng thái chờ. Model bị quản trị viên
+vô hiệu hóa vẫn bị chặn. Đối với Antigravity, cửa sổ quota được đối chiếu
+theo profile và mã model hoặc nhóm model nhận diện được.
+
 1. Trong **Hồ sơ agent**, chọn **Toàn Factory**. Tài khoản quản trị ban đầu
    có thể sửa cấu hình này. Chọn **Cấu hình** ở dòng **Main Agent**, chọn
    một model trong danh sách và mức reasoning phù hợp. Lưu hồ sơ.
