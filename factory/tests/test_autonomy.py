@@ -2,7 +2,7 @@
 
 import time
 
-from sqlalchemy import event
+from sqlalchemy import event, insert
 from test_auth import member
 from test_runs import create_run
 
@@ -296,6 +296,68 @@ def test_recovered_revision_does_not_count_a_second_user_request(client, project
     [row] = read(client, project)["goals"]
     assert row["outcome"] == "review"
     assert row["manual_retries"] == row["interventions"] == row["requeues"] == 1
+
+
+def test_recent_window_includes_timestamp_ties_and_older_costs(client, project):
+    with client.app.state.sessions.begin() as db:
+        tasks = sorted([work(db, project) for _ in range(15)], key=lambda t: t.id, reverse=True)
+        attempt(db, tasks[0], None, "failed", created_at=1.0, tokens=9, flags=["attempt.waiting"])
+        # The two highest goal IDs have the lowest attempt IDs at the cutoff.
+        for index, item in enumerate(tasks):
+            attempt(db, item, None, "review", id=f"{index + 1:032x}", created_at=2.0, tokens=3)
+    result = read(client, project, limit=2)
+    assert result["truncated"]
+    first, second = result["goals"]
+    assert [first["id"], second["id"]] == [t.id for t in tasks[:2]]
+    assert first["tokens"] == 12 and first["attempts"] == 2 and first["provider_waits"] == 1
+    assert second["tokens"] == 3 and second["attempts"] == 1
+
+
+def test_busy_plan_cannot_hide_older_goals_or_its_own_planner(client, project):
+    run = create_run(client, project, runtime="codex", workflow="parallel")
+    with client.app.state.sessions.begin() as db:
+        plan = goal(db, project, run)
+        attempt(db, work(db, project, plan=plan, index=0), run, "planned", created_at=1.0, tokens=11)
+        attempt(db, work(db, project), run, "accepted", created_at=2.0)
+        prior = work(db, project)
+        attempt(db, prior, run, "accepted", created_at=3.0)
+        for position in range(1, 16):
+            step = work(db, project, plan=plan, index=position)
+            attempt(db, step, run, "staged" if position < 15 else "review", created_at=4.0 + position)
+        attempt(db, work(db, project), None, "review")
+    result = read(client, project, run_id=run["id"], limit=2)
+    assert result["truncated"]
+    first, second = result["goals"]
+    assert first["id"] == plan.id and first["steps"] == 15
+    assert first["attempts"] == 16 and first["tokens"] == 11 + 15 * 50
+    assert second["id"] == prior.id
+
+
+def test_large_cohort_keeps_older_charges_when_attempt_ids_exceed_lookup_limit(client, project):
+    with client.app.state.sessions.begin() as db:
+        item = work(db, project)
+        attempt(db, item, None, "failed", created_at=1, tokens=11)
+        db.execute(
+            insert(Attempt),
+            [
+                dict(
+                    task_id=item.id,
+                    project_id=item.project_id,
+                    idempotency_key=identifier(),
+                    runtime="codex",
+                    status="cancelled",
+                    created_at=2 + i,
+                    requested_by="operator",
+                )
+                for i in range(500)
+            ],
+        )
+        attempt(db, item, None, "review", created_at=1000, tokens=13)
+        attempt(db, work(db, project), None, "review", created_at=500, tokens=2000)
+    result = read(client, project, limit=1)
+    assert result["truncated"]
+    [row] = result["goals"]
+    assert row["id"] == item.id and row["tokens"] == 24 and row["attempts"] == 502
 
 
 def test_counted_window_and_query_count_remain_bounded(client, project):

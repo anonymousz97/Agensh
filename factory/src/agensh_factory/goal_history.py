@@ -122,20 +122,39 @@ def cohort(db, project_id, run_id, limit):
         )
 
     # A plan competes for one position, regardless of how many branches it has.
-    ids = db.scalars(
+    ranked = (
         query(key)
         .where(Attempt.runtime.in_(AGENTS))
         .group_by(key)
         .order_by(func.max(Attempt.created_at).desc(), key.desc())
         .limit(limit + 1)
-    ).all()
+    )
+    # Seek on the project/time index before joining the whole history. Keep
+    # ties and fall back to full ranking if repeated attempts fill the window.
+    recent = select(Attempt.created_at).where(Attempt.project_id == project_id)
+    if run_id:
+        recent = recent.where(Attempt.run_id == run_id)
+    cutoff = db.scalar(
+        recent.order_by(Attempt.created_at.desc(), Attempt.id.desc()).offset(4 * limit).limit(1)
+    )
+    ids = db.scalars(ranked.where(Attempt.created_at >= cutoff)).all() if cutoff is not None else []
+    if len(ids) <= limit:
+        ids = db.scalars(ranked).all()
     truncated = len(ids) > limit
     goals = {k: Goal(k) for k in ids[:limit]}
     if not goals:
         return goals, truncated
+    # Only selection is time bounded. Count older attempts too. Separate the
+    # two disjoint task sets so each lookup can use its own index.
+    targets = (
+        select(Task.id)
+        .where(Task.plan_id.in_(goals.keys()))
+        .union_all(select(Task.id).where(Task.id.in_(goals.keys()), Task.plan_id.is_(None)))
+        .subquery()
+    )
     scope.extend(
         [
-            key.in_(goals.keys()),
+            Attempt.task_id == targets.c.id,
             or_(Attempt.runtime.in_(AGENTS), and_(Attempt.runtime == "checks", Task.plan_id.is_not(None))),
         ]
     )
@@ -285,6 +304,10 @@ def attach_costs(db, project_id, owners, assigned):
         .where(Usage.project_id == project_id, TEAM)
         .group_by(Usage.attempt_id)
     )
+    # Bound parameters on large plans. The scoped join always checks the run
+    # and generation, even when looking up a small cohort by attempt ID.
+    if len(owners) <= 500:
+        ledger = ledger.where(Usage.attempt_id.in_(owners.keys()))
     for row in db.execute(ledger):
         if row.attempt_id not in owners:
             continue

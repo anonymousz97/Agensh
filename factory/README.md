@@ -502,7 +502,8 @@ Thay đổi chưa commit không đi vào mirror. Nghiệm thu cập nhật mirro
 Operator xem lại SHA và tích hợp vào checkout phát triển trong bước riêng.
 
 Đo trên DB thử nghiệm với 20.000 attempt. Lệnh thứ nhất đo tuần tự
-theo phạm vi, lệnh thứ hai đo 10 API với bốn operator đồng thời. Mặc định
+theo phạm vi, lệnh thứ hai đo [12 API](../docs/factory-performance.md)
+với bốn operator đồng thời, gồm mức tự chủ và dự báo token. Mặc định
 dùng SQLite tạm. Khi chỉ định MySQL, dùng riêng schema `factory_test`.
 
 ```bash

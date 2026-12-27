@@ -1,4 +1,4 @@
-"""Four concurrent local operators. Target p95 <250 ms per 50-item page at 20k rows.
+"""Four concurrent operators. Target p95 <250 ms per page, <1 s per token or goal report.
 
 SQLite is temporary. Setting FACTORY_TEST_MYSQL_URL explicitly resets only the
 disposable factory_test schema, just like the integration test fixtures.
@@ -212,6 +212,7 @@ def benchmark(settings, project_id):
     pages = ("tasks", "runs", "attempts", "events", "progress", "conflicts")
     paths = {name: name + "/page" for name in pages}
     paths.update(counts="progress", claims="conflicts/claims", capacity="capacity", usage="usage")
+    paths.update(autonomy="autonomy", forecast="goal-estimate")
 
     def measure(client):
         cursors = {}
@@ -224,6 +225,10 @@ def benchmark(settings, project_id):
                     params["with_delivery"] = True
                 if kind == "usage":
                     params["include_efficiency"] = "true"
+                if kind == "autonomy":
+                    params = {"limit": 200}
+                if kind == "forecast":
+                    params = {"run_id": f"{ROWS - 1:032x}", "steps": 3}
                 if cursors.get(kind):
                     params["cursor"] = cursors[kind]
                 start = time.perf_counter()
@@ -242,6 +247,15 @@ def benchmark(settings, project_id):
                     assert detail["tokens"] == ROWS * 600 and len(detail["top_tasks"]) == 5
                     assert detail["top_projects"][0]["id"] == project_id
                     assert len(page["groups"]) == 100 and page["groups_truncated"]
+                elif kind == "autonomy":
+                    assert page["truncated"] and len(page["goals"]) == 200
+                    assert page["summary"]["accepted_autonomous"] == 200
+                    assert page["goals"][0]["run_id"] == f"{ROWS - 1:032x}"
+                    assert sum(goal["tokens"] for goal in page["goals"]) == 200 * 600
+                elif kind == "forecast":
+                    assert page["truncated"] and page["step"]["samples"] == 200
+                    assert page["step"]["median"] == page["step"]["p90"] == 600
+                    assert page["expected"] == page["upper"] == 1800
                 else:
                     assert len(page["items"]) == 50 and page["next_cursor"]
                 if sample >= 0:
@@ -266,7 +280,7 @@ def benchmark(settings, project_id):
             "samples": len(times),
             "p50_ms": round(statistics.median(times), 2),
             "p95_ms": round(times[94], 2),
-            "target_ms": 1000 if kind == "usage" else TARGET,
+            "target_ms": 1000 if kind in ("usage", "autonomy", "forecast") else TARGET,
         }
     result = {
         "platform": platform.platform(),

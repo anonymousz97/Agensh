@@ -157,3 +157,29 @@ ngưỡng trên MySQL. Với nhiều dự án lớn hoặc tải ghi cao, cần 
 kết nối từ máy người dùng. Dữ liệu tải mô phỏng có một dự án, một bản ghi
 mỗi lượt và một bảng giá. Kiểm thử chức năng riêng kiểm tra dữ liệu nhiều
 dự án, nhiều agent trong một lượt và các phần bị thiếu.
+
+## Báo cáo theo mục tiêu
+
+Ngày 27-12-2026, bổ sung hai API vào `benchmark_workspace.py`. Cả hai đo
+trên lịch sử 20.000 lượt với bốn tài khoản như trên, mỗi API có 100 mẫu
+và mục tiêu p95 dưới một giây. Script kiểm tra cả kết quả trả về. Với
+600 token mỗi lượt, 200 mục tiêu gần nhất phải có tổng 120.000 token và
+dự báo cho ba bước là 1.800 token. Bài thử dùng dữ liệu tạo sẵn, không
+gọi model. Đơn vị trong bảng là mili giây.
+
+| API | SQLite p95 | MySQL 8.4 p95 |
+| --- | ---: | ---: |
+| Mức tự chủ | 185,73 | 301,32 |
+| Dự báo token | 129,97 | 270,72 |
+| Token và chi phí | 381,73 | 911,45 |
+
+Factory dùng chỉ mục thời gian để tìm các mục tiêu gần nhất. Nếu nhiều
+lượt thuộc cùng một kế hoạch và chưa đủ mục tiêu để phân trang, Factory
+xét toàn bộ lịch sử trong phạm vi yêu cầu. Các lượt ở cùng mốc thời gian
+được xét chung. Sau khi chọn mục tiêu, Factory truy vấn lại cả lượt cũ
+để tính đủ chi phí, câu hỏi và các lần can thiệp.
+
+Trong lần đo trước khi tối ưu truy vấn, khi có các bộ kiểm thử khác cùng
+chạy, p95 trên MySQL là 1.616,73 ms cho mức tự chủ và 1.459,07 ms cho dự
+báo. Tải máy khác nhau giữa các lần đo. Cần đo lại trên máy vận hành,
+đặc biệt khi báo cáo Token burn đã gần ngưỡng một giây.
