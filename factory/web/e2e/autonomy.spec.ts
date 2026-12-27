@@ -1,5 +1,29 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function waitForHandoff(page: Page, project: string, child: string) {
+  // HTTP 202 precedes the work. A retry (including its follow-up Tester)
+  // can still occupy the same worker slots needed by the next fixture.
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(
+          `/api/projects/${project}/attempts`,
+        );
+        expect(response.ok()).toBeTruthy();
+        const attempts: { id: string; status: string }[] =
+          await response.json();
+        return (
+          attempts.some((a) => a.id === child) &&
+          !attempts.some((a) =>
+            ["queued", "running", "unknown"].includes(a.status),
+          )
+        );
+      },
+      { timeout: 20000 },
+    )
+    .toBe(true);
+}
+
 test("operator can configure independent verification, setup and automatic timing", async ({
   page,
 }) => {
@@ -257,6 +281,7 @@ test("a blocked Tester handoff keeps the checked commit and resumes only Tester"
       memberDialog.getByText("Kiểm thử độc lập", { exact: true }),
     ).toBeVisible();
     await expect(memberDialog).not.toContainText("Phiên bản công việc đã đổi");
+    await waitForHandoff(page, project, child.id);
   } finally {
     await other.close();
     expect(
@@ -560,7 +585,8 @@ for (const [interruption, edited, verdict] of [
     expect(response.status()).toBe(202);
     expect(mutations).toEqual([path + "/retry"]);
     expect(response.request().postDataJSON()).toMatchObject({ fresh: edited });
-    expect(await response.json()).toMatchObject(
+    const child = await response.json();
+    expect(child).toMatchObject(
       edited
         ? { agent_role: "developer", flow: null }
         : {
@@ -572,5 +598,6 @@ for (const [interruption, edited, verdict] of [
             },
           },
     );
+    await waitForHandoff(page, project, child.id);
   });
 }
