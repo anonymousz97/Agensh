@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { roleNames, runtimeName } from "./agents";
 import { AssignmentDetail } from "./AssignmentInfo";
+import { providerWait } from "./CapacityPanel";
 import { Badge, date, short } from "./components";
 import { DispatchStatus } from "./DispatchStatus";
 import type { Attempt, DispatchCommand, Usage } from "./types";
@@ -319,6 +320,25 @@ export function AttemptSummary({
             <code title={item.repair.head_sha}>
               {short(item.repair.head_sha)}
             </code>
+          </small>
+        </div>
+      )}
+      {providerWait(item) && (
+        <p className="warning">
+          {providerWait(item)}. Factory kiểm tra lại tự động, chưa giữ slot.
+        </p>
+      )}
+      {item.recovery && (
+        <div className="plan-actions">
+          <strong>Tự giao lại {item.recovery.round}/2</strong>
+          <button
+            className="text-button"
+            onClick={() => previous(item.recovery!.previous_id)}
+          >
+            Lượt trước · {short(item.recovery.previous_id)}
+          </button>
+          <small>
+            Worker gián đoạn khi chưa nhận lệnh. Giữ nguyên cấu hình và quyền.
           </small>
         </div>
       )}

@@ -3,6 +3,9 @@ import type { LogEvent } from "./useTaskLogs";
 
 const names: Record<string, string> = {
   "attempt.queued": "Đã xếp hàng",
+  "attempt.waiting": "Đang chờ công cụ của agent",
+  "attempt.resumed": "Đã sẵn sàng giao lại",
+  "attempt.requeued": "Đã tạo lệnh mới sau gián đoạn",
   "attempt.granted": "Đã cấp slot",
   "attempt.received": "Runner đã nhận việc",
   "attempt.retried": "Đã yêu cầu chạy lại",

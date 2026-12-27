@@ -32,6 +32,12 @@ test("operator can configure independent verification, setup and automatic timin
     exact: true,
   });
   await expect(workflow).toHaveValue("integrated");
+  const recover = dialog.getByRole("checkbox", { name: /Tự phục hồi/ });
+  await expect(recover).toBeChecked();
+  await expect(dialog).toContainText("chưa nhận lệnh");
+  await recover.uncheck();
+  await expect(recover).not.toBeChecked();
+  await recover.check();
   await expect(dialog).toContainText("duyệt cuối");
   await expect(dialog).toContainText("1 lệnh chuẩn bị");
   await expect(
@@ -46,6 +52,7 @@ test("operator can configure independent verification, setup and automatic timin
     exact: true,
   });
   await delivery.selectOption("gitea");
+  await expect(dialog).toContainText("không tự giao lại lệnh Gitea");
   await expect(workflow).toHaveValue("verified");
   await expect(dialog).toContainText("Một chủ dự án khác phải duyệt PR");
   await delivery.selectOption("local");
@@ -66,6 +73,7 @@ test("operator can configure independent verification, setup and automatic timin
   expect(runs).toHaveLength(1);
   expect(runs[0]).toMatchObject({
     setup: project.setup,
+    auto_recover: true,
     workflow: "verified",
     timeout: 1800,
     duration: 21600,
@@ -73,6 +81,7 @@ test("operator can configure independent verification, setup and automatic timin
   await expect(
     page.getByText("Tester độc lập · Duyệt từng việc", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("Tự phục hồi", { exact: true })).toBeVisible();
 });
 
 test("a blocked Tester handoff keeps the checked commit and resumes only Tester", async ({

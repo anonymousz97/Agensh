@@ -187,6 +187,7 @@ export function RunBar({
         <>
           <div className="run-facts">
             <Badge status={run.state} />
+            {run.auto_recover && <span>Tự phục hồi</span>}
             {run.runtime !== "checks" && (
               <span>{workflows[run.workflow ?? "manual"]}</span>
             )}
@@ -309,6 +310,7 @@ export function RunForm({
         ...(antigravity ? { mgy_profile: f.get("mgy_profile") } : {}),
         workers: Number(f.get("workers")),
         workflow: agentRun ? workflow : "manual",
+        auto_recover: f.has("auto_recover"),
         timeout: Number(f.get("timeout")) || null,
         duration: Number(f.get("duration")) || null,
         grace_seconds: Number(f.get("grace_seconds")),
@@ -400,6 +402,18 @@ export function RunForm({
             </small>
           </>
         )}
+        <label className="form-check">
+          <input type="checkbox" name="auto_recover" defaultChecked />
+          <span>
+            Tự phục hồi
+            <small>
+              {agentRun && "Chờ đúng model và quota, giữ nguyên tài khoản. "}
+              {delivery === "local"
+                ? "Khi worker gián đoạn, chỉ giao lại tối đa 2 lần nếu chắc chắn worker chưa nhận lệnh."
+                : "Để tránh tạo trùng PR, Factory không tự giao lại lệnh Gitea."}
+            </small>
+          </span>
+        </label>
         <Readiness state={verification} />
         <small className="muted">
           {delivery === "local" && advice && (
@@ -510,6 +524,7 @@ export function RunForm({
 
 const phases: Record<string, string> = {
   preflight: "Kiểm tra môi trường",
+  provider_retry: "Chờ kết nối lại với công cụ của agent",
   render: "Lưu cấu hình",
   provision: "Khởi động Gitea",
   seed: "Đưa mã nguồn lên Gitea",
@@ -531,7 +546,14 @@ function RunProbe({ run }: { run: RunRecord }) {
     <details className="run-probe">
       <summary>
         {phases[title] ?? "Kết quả kiểm tra"}
-        {checkpoint && <time> · {date(checkpoint.at)}</time>}
+        {checkpoint?.retry_at ? (
+          <time>
+            {" "}
+            · Thử lại {checkpoint.round}/2 lúc {date(checkpoint.retry_at)}
+          </time>
+        ) : (
+          checkpoint && <time> · {date(checkpoint.at)}</time>
+        )}
       </summary>
       <div className="run-facts">
         <span>Thời gian chờ khi pause {run.grace_seconds}s</span>

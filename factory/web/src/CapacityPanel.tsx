@@ -1,5 +1,5 @@
 import { Metric, date, short, focusAttemptTrigger } from "./components";
-import type { Capacity, Slot } from "./types";
+import type { Attempt, Capacity, Slot } from "./types";
 
 const reasons: Record<string, string> = {
   cancelling: "Đang hủy",
@@ -9,7 +9,10 @@ const reasons: Record<string, string> = {
   project_capacity: "Dự án đã đầy slot",
   role_capacity: "Vai trò đã đủ số lượt song song",
   run_inactive: "Run chưa sẵn sàng",
-  harness_unavailable: "Chờ worker xác nhận Codex",
+  harness_unavailable: "Chờ kết nối công cụ của agent",
+  provider_check: "Đang kiểm tra hạn mức",
+  model_unavailable: "Chờ model đã chọn khả dụng",
+  quota_exhausted: "Chờ cấp lại quota",
   run_capacity: "Run đã đầy slot",
   project_budget: "Chờ ngân sách dự án",
   factory_budget: "Chờ ngân sách toàn xưởng",
@@ -18,6 +21,17 @@ const reasons: Record<string, string> = {
   offline: "Chờ kết nối worker",
 };
 export const queueReason = (code: string) => reasons[code] ?? code;
+
+export function providerWait(item: Attempt) {
+  if (item.status !== "queued" || !item.waiting) return null;
+  const { reason, reset_at } = item.waiting;
+  return (
+    queueReason(reason) +
+    (reset_at && reset_at * 1000 > Date.now()
+      ? " · Dự kiến " + date(reset_at)
+      : "")
+  );
+}
 
 function LiveSlot({ slot, open }: { slot: Slot; open: (id: string) => void }) {
   const r = slot.resources;

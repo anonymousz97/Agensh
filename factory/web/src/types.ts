@@ -64,6 +64,13 @@ export type Repair = {
   continued: boolean;
 };
 export type Attempt = {
+  waiting?: { reason: string; reset_at?: number | null } | null;
+  recovery?: {
+    reason: "worker_restart" | "lost_ack";
+    origin_id: string;
+    previous_id: string;
+    round: number;
+  } | null;
   agent_role?: string | null;
   agent_profile?: AgentSnapshot | null;
   delivery?: Delivery | null;
@@ -148,6 +155,7 @@ export type RunRecord = {
   project_id: string;
   name: string;
   workflow?: "manual" | "verified" | "integrated" | "parallel" | "adaptive";
+  auto_recover?: boolean;
   setup?: string[][] | null;
   runtime: "checks" | "codex" | "agensh" | "auto" | "antigravity";
   mgy_profile?: string | null;
@@ -170,7 +178,13 @@ export type RunRecord = {
   delivery: "local" | "gitea";
   grace_seconds: number;
   grace_until: number | null;
-  checkpoint: { phase: string; at: number; version: number } | null;
+  checkpoint: {
+    phase: string;
+    at: number;
+    version: number;
+    round?: number;
+    retry_at?: number;
+  } | null;
   preflight: {
     ok?: boolean;
     transport?: string;

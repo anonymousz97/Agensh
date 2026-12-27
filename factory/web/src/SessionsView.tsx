@@ -1,5 +1,5 @@
 import { AssignmentInfo } from "./AssignmentInfo";
-import { CapacityPanel, queueReason } from "./CapacityPanel";
+import { CapacityPanel, queueReason, providerWait } from "./CapacityPanel";
 import type { Capacity } from "./types";
 import { api } from "./api";
 import {
@@ -104,9 +104,18 @@ export function SessionsView({
                     </td>
                     <td>
                       <Badge status={a.status} />
-                      {a.status === "queued" && waiting.has(a.id) && (
+                      {a.status === "queued" &&
+                        (waiting.has(a.id) || a.waiting) && (
+                          <p className="cell-note">
+                            {waiting.has(a.id) &&
+                            waiting.get(a.id) !== a.waiting?.reason
+                              ? queueReason(waiting.get(a.id)!)
+                              : providerWait(a)}
+                          </p>
+                        )}
+                      {a.recovery && (
                         <p className="cell-note">
-                          {queueReason(waiting.get(a.id)!)}
+                          Tự giao lại {a.recovery.round}/2
                         </p>
                       )}
                       {a.status === "running" &&

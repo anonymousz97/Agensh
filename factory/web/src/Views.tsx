@@ -17,6 +17,7 @@ import {
   taskRecovery,
 } from "./AttemptRecovery";
 import { AssignmentInfo } from "./AssignmentInfo";
+import { providerWait } from "./CapacityPanel";
 import { runtimeName } from "./agents";
 import {
   Badge,
@@ -339,6 +340,14 @@ export function TasksView({
                           </small>
                         )}
                         {unavailable && <small>{unavailable}</small>}
+                        {attempt && providerWait(attempt) && (
+                          <small>{providerWait(attempt)}</small>
+                        )}
+                        {attempt?.recovery && (
+                          <small>
+                            Đã tự giao lại {attempt.recovery.round}/2
+                          </small>
+                        )}
                         {attempt?.flow?.kind === "qa" && (
                           <small>Tester độc lập</small>
                         )}
