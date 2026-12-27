@@ -20,6 +20,7 @@ import {
   type PlanRow,
 } from "./plans";
 import { PlanReview } from "./PlanReview";
+import { PreviewChecks, Readiness, useReadiness } from "./Readiness";
 
 function rowSummary(plan: PlanRow) {
   if (plan.state === "completed" || plan.state === "discarded")
@@ -157,6 +158,7 @@ function Goal({
     [error, setError] = useState("");
   const options = runs.filter(canPlan);
   const run = options.find((r) => r.id === id);
+  const preview = useReadiness(project, run);
   if (creating)
     return (
       <RunForm
@@ -178,6 +180,7 @@ function Goal({
       const plan = await api<Plan>("/projects/" + project.id + "/plans", {
         run_id: run.id,
         goal: value.trim(),
+        expected_base_sha: preview.data?.git.mirror_sha,
         idempotency_key: key,
       });
       open(plan.id);
@@ -235,6 +238,10 @@ function Goal({
             <small>Chọn run có Codex hoặc Antigravity.</small>
           )}
         </div>
+        <Readiness state={preview} />
+        {run && (
+          <PreviewChecks project={project.id} run={run.id} goal={value} />
+        )}
         <small>
           Lượt phân tích chỉ đọc và có sử dụng token. Không nhập mật khẩu, token
           hay khóa truy cập.

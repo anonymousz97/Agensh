@@ -6,6 +6,7 @@ import selectors
 import subprocess
 import tempfile
 import time
+from contextlib import nullcontext
 from functools import lru_cache
 
 from .domain import Rejected
@@ -38,9 +39,11 @@ def bounded(repository, *args, limit=2**20, timeout=8, stdin=b"", truncate=False
         **(env or {}),
     }
     started = time.monotonic()
-    with tempfile.TemporaryFile() as input_file, selectors.DefaultSelector() as readers:
-        input_file.write(stdin)
-        input_file.seek(0)
+    stream = tempfile.TemporaryFile() if stdin else nullcontext(subprocess.DEVNULL)
+    with stream as input_file, selectors.DefaultSelector() as readers:
+        if stdin:
+            input_file.write(stdin)
+            input_file.seek(0)
         with subprocess.Popen(
             command, stdin=input_file, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment
         ) as child:

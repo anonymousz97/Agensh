@@ -138,7 +138,15 @@ def integrate(settings, project, attempt):
 
 def workspace(settings, project, attempt, *, conflicts=None):
     repository = mirror_path(settings, project)
-    base = resolve(repository, project.base_branch)
+    base = resolve(repository, "refs/heads/" + project.base_branch)
+    if (
+        getattr(attempt, "base_sha", None)
+        and attempt.base_sha != base
+        and not getattr(attempt, "source_sha", None)
+    ):
+        from .domain import Rejected
+
+        raise Rejected("The previewed base changed before execution. Review the new revision")
     start = base
     if pinned := attempt.repair or getattr(attempt, "flow", None):
         from .repairs import verify_pin

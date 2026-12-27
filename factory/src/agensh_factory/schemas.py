@@ -55,6 +55,7 @@ class TaskEdit(TaskInput):
 
 
 class Dispatch(BaseModel):
+    expected_base_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
     independent_qa: bool = Field(default=False, strict=True)
     version: int = Field(ge=1)
     runtime: Runtime

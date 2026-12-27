@@ -167,8 +167,11 @@ def probe(settings, project, run):
         mirror = resolve(mirror_path(settings, project), "refs/heads/" + project.base_branch)
     except (ValueError, OSError, subprocess.SubprocessError):
         raise Rejected("Check the registered repository, branch, mirror and credential permissions") from None
+    from .check_quality import analyze
+
     result = dict(
         ok=True,
+        check_warnings=analyze(run.checks)["warnings"],
         runtime=run.runtime,
         transport={"agensh": "agensh-acp-stdio", "auto": "per-role"}.get(run.runtime, "local"),
         checks=len(run.checks),

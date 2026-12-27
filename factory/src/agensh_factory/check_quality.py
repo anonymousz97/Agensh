@@ -108,6 +108,18 @@ def _npm(args, base):
 def _tool(exe, args, base):
     if exe == "npm":
         return _npm(args, base)
+    if exe == "go" and args[:1] == ["test"]:
+        parsed = _parse(args[1:], "-v -race -short -failfast", "-count -run -timeout")
+        if parsed is not None:
+            targets = parsed[1]
+            if all(path.startswith("./") or path == "." for path in targets):
+                return "test", _scopes(base, [path.removesuffix("/...") for path in targets])
+        return _UNKNOWN
+    if exe == "cargo" and args[:1] == ["test"]:
+        parsed = _parse(args[1:], "--workspace --all --all-targets --all-features --locked -q --quiet")
+        if parsed is not None and not parsed[1]:
+            return "test", _scopes(base)
+        return _UNKNOWN
     if exe == "git" and args[:1] == ["diff"]:
         diff_args = args[1:]
         parsed = _parse(diff_args, "--quiet --exit-code --check --no-index --cached --staged")
@@ -119,9 +131,13 @@ def _tool(exe, args, base):
             options
             and options.keys() <= {"--quiet", "--exit-code"}
             and ("--" not in diff_args or diff_args.index("--") == len(diff_args) - 1)
-            and len(operands) == 2
-            and "HEAD" in operands
-            and any(map(_SHA.fullmatch, operands))
+            and (
+                len(operands) == 2
+                and "HEAD" in operands
+                and any(map(_SHA.fullmatch, operands))
+                or len(operands) == 1
+                and re.fullmatch(r"[0-9a-fA-F]{7,64}\.{2,3}HEAD", operands[0])
+            )
         ):
             return "frozen", []
         return "diff", []
@@ -231,12 +247,10 @@ def _classify(argv):
     return _UNKNOWN
 
 
-def analyze(checks: list[list[str]]) -> dict[str, list[str]]:
-    """Summarize checks in input order, keeping argv-derived scopes private."""
-    kinds = [_classify(argv)[0] for argv in checks]
+def _summary(kinds):
     seen = set(kinds)
     warnings = []
-    if not checks:
+    if not kinds:
         warnings.append("missing_checks")
     if "syntax" in seen and seen <= {"syntax", "diff", "setup"}:
         warnings.append("syntax_only")
@@ -246,4 +260,77 @@ def analyze(checks: list[list[str]]) -> dict[str, list[str]]:
         warnings.append("frozen_tree")
     if "unknown" in seen:
         warnings.append("unknown_checks")
-    return {"kinds": kinds, "paths": [], "warnings": warnings}
+    return {"kinds": kinds, "warnings": warnings}
+
+
+_EXPLICIT = re.compile(
+    r"(?<![\w./:@-])(?:\./)?([A-Za-z0-9_][\w.-]*(?:/[A-Za-z0-9_][\w.-]*)+)"
+    r"(?![\w/-])",
+    re.ASCII,
+)
+_SOURCE_FILE = re.compile(
+    r"(?<![\w./:@-])[\w-]+\.(?:py|[jt]sx?|rs|go|rb|java|kt|swift|c|cpp|cs|php|vue|svelte)(?![\w.-])",
+    re.ASCII,
+)
+
+
+def mentioned(*texts):
+    """Only count explicit relative targets. Never resolve or return input paths over HTTP."""
+    paths = set()
+    for text in texts:
+        for match in _EXPLICIT.finditer(text):
+            value = match[1].rstrip(".")
+            if len(value) <= 240 and len(value) > 3 and _join("", value):
+                paths.add(value)
+        paths.update(m[0] for m in _SOURCE_FILE.finditer(text) if len(m[0]) <= 240)
+    return paths
+
+
+def _module(target):
+    parts = target.split("/")
+    for i, part in enumerate(parts):
+        if part in {"tests", "test", "specs", "spec", "checks", "src", "__tests__"}:
+            return "/".join(parts[:i])
+    if "." in parts[-1]:
+        parts.pop()
+    return "/".join(parts)
+
+
+class Suite:
+    """A conservative path comparison. This never claims actual code coverage."""
+
+    def __init__(self, checks):
+        details = [_classify(argv) for argv in checks]
+        self.kinds = [kind for kind, _ in details]
+        relevant = {"test"} if "test" in self.kinds else {"syntax", "build", "lint"}
+        groups = [paths for kind, paths in details if kind in relevant]
+        self.modules = {_module(path) for paths in groups for path in paths}
+        self.uncertain = bool(groups) and (not all(groups) or "" in self.modules)
+        self.modules.discard("")
+
+    def assess(self, paths=()):
+        result = _summary(self.kinds)
+        targets = set(paths)
+        outside = None
+        if targets and (self.modules or self.uncertain):
+            unmatched = sum(
+                not any(name == root or name.startswith(root + "/") for root in self.modules)
+                for name in targets
+            )
+            if self.uncertain and unmatched:
+                result["warnings"].append("scope_unknown")
+            else:
+                outside = unmatched
+                if outside:
+                    result["warnings"].append(
+                        "scope_mismatch" if outside == len(targets) else "scope_partial"
+                    )
+        return {**result, "targets": len(targets), "outside": outside, "modules": len(self.modules)}
+
+
+def analyze(checks):
+    return _summary([_classify(argv)[0] for argv in checks])
+
+
+def assess(checks, paths=()):
+    return Suite(checks).assess(paths)

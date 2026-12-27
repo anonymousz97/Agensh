@@ -41,6 +41,7 @@ from .gitops import (
 from .model_registry import validate_choices
 from .models import Attempt, Delivery, Event, Membership, Project, Run, Task, present
 from .permissions import authorize, project_view, register_permissions, visible_projects
+from .readiness import register_readiness
 from .schemas import (
     ControlInput,
     Dispatch,
@@ -152,6 +153,7 @@ def create_app(settings: Settings | None = None):
     register_progress(app, DB, USER, settings)
     register_run_routes(app, DB, USER, settings)
     register_source_routes(app, DB, USER, settings)
+    register_readiness(app, DB, USER, settings)
     register_task_logs(app, DB, USER, settings)
     register_permissions(app, DB, USER, settings)
 
@@ -328,6 +330,8 @@ def create_app(settings: Settings | None = None):
                 payload.run_id,
                 payload.agent_revision,
                 independent_qa=payload.independent_qa,
+                expected_base_sha=payload.expected_base_sha,
+                settings=settings,
             )
         except ClaimCollision as error:
             return claims.reject(db, error.attempt, payload, user)

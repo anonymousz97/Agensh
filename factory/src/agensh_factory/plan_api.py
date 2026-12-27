@@ -21,6 +21,7 @@ Id = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 
 
 class Goal(Strict):
+    expected_base_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
     run_id: Id
     idempotency_key: str = Field(min_length=8, max_length=100)
     goal: Text = Field(max_length=6000)
@@ -279,7 +280,7 @@ def register_plans(app, DB, USER, settings):
 
     @router.post("", status_code=201)
     def create_plan(project_id: str, payload: Goal, db=DB, user=USER):
-        return detail(db, plans.create(db, project_id, payload, user))
+        return detail(db, plans.create(db, project_id, payload, user, settings))
 
     @router.get("")
     def list_plans(project_id: str, run_id: Id | None = None, db=DB, user=USER):

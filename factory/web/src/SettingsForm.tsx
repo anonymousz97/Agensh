@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api } from "./api";
 import { Preparation } from "./Preparation";
+import { PreviewChecks } from "./Readiness";
 import { Modal } from "./components";
 import type { Project, System } from "./types";
 
@@ -19,6 +20,9 @@ export function SettingsForm({
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState(() =>
+    JSON.stringify(project?.checks ?? [], null, 2),
+  );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -74,7 +78,8 @@ export function SettingsForm({
             <textarea
               name="checks"
               rows={5}
-              defaultValue={JSON.stringify(project.checks, null, 2)}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
               required
             />
             <small>
@@ -84,6 +89,7 @@ export function SettingsForm({
             </small>
           </label>
         )}
+        {project && <PreviewChecks project={project.id} draft={draft} />}
         {project && <Preparation key={project.id} project={project} />}
         {error && (
           <p role="alert" className="error">

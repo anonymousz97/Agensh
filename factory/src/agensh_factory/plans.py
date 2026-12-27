@@ -51,7 +51,7 @@ def assign(db, run, task, user):
     )
 
 
-def create(db, project_id, payload, user):
+def create(db, project_id, payload, user, settings):
     project_lock(db, project_id)
     existing = db.scalar(
         select(WorkPlan).where(
@@ -61,6 +61,16 @@ def create(db, project_id, payload, user):
     if existing:
         if (existing.created_by, existing.run_id, existing.goal) != (user, payload.run_id, payload.goal):
             raise Rejected("This request key belongs to another plan")
+        if payload.expected_base_sha:
+            first = db.scalar(
+                select(Attempt).where(
+                    Attempt.project_id == project_id,
+                    Attempt.run_id == existing.run_id,
+                    Attempt.idempotency_key == f"plan:{existing.id}:0:1",
+                )
+            )
+            if not first or first.base_sha != payload.expected_base_sha:
+                raise Rejected("This request key belongs to another preview")
         return existing
     run = scoped_run(db, project_id, payload.run_id, lock=True)
     if run.runtime == "checks":
@@ -86,6 +96,10 @@ def create(db, project_id, payload, user):
     db.add(task)
     db.flush()
     attempt = assign(db, run, task, user)
+    if payload.expected_base_sha:
+        from .readiness import confirm_base
+
+        attempt.base_sha = confirm_base(settings, db.get(Project, project_id), payload.expected_base_sha)
     audit(
         db,
         project_id,

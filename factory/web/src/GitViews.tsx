@@ -4,9 +4,11 @@ import { GitCheckouts } from "./GitCheckouts";
 import { GitHistory } from "./GitHistory";
 import { PinnedDiff } from "./PinnedDiff";
 import { SourceSync } from "./SourceSync";
+import { Readiness, useReadiness } from "./Readiness";
 
 export function GitView({ project, data, action, inspect, run }: ViewProps) {
   const g = data.git;
+  const preview = useReadiness(project, run, g?.observed_at);
   if (!g)
     return (
       <Empty title="Git chưa khả dụng">Kiểm tra mirror và kết nối API.</Empty>
@@ -20,6 +22,7 @@ export function GitView({ project, data, action, inspect, run }: ViewProps) {
           Mirror riêng · {g.branch_count} branches · {date(g.observed_at)}
         </span>
       </div>
+      <Readiness state={preview} inspect={inspect} />
       <PinnedDiff project={project.id} />
       <SourceSync
         run={run}

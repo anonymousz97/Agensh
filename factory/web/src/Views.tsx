@@ -3,6 +3,7 @@ import { DiffText, gitLink, readPatch } from "./PinnedDiff";
 import { EvidencePanel, useEvidence } from "./EvidencePanel";
 import { TaskLogs } from "./TaskLogs";
 import { PlanList } from "./WorkPlans";
+import { Readiness, ScopeNote, ChangeScope, useReadiness } from "./Readiness";
 import { roleNames } from "./agents";
 import { DeliveryPanel } from "./DeliveryPanel";
 import { AttemptNavigation, AttemptSummary } from "./AttemptSummary";
@@ -100,6 +101,7 @@ export function TasksView({
   );
   const searchInput = useRef<HTMLInputElement>(null);
   const tasks = data.tasks;
+  const preview = useReadiness(project, run, system?.observed_at);
   const codex =
     system?.codex_available == null
       ? "Chưa xác nhận Codex trên worker"
@@ -122,6 +124,7 @@ export function TasksView({
           </div>
         ))}
       </div>
+      <Readiness state={preview} inspect={inspect} />
       <PlanList rows={data.plans ?? []} open={openPlan} />
       <Panel
         title="Danh sách công việc"
@@ -269,6 +272,7 @@ export function TasksView({
                           )}
                         </div>
                         <TaskNote task={task} />
+                        <ScopeNote checks={task.check_advice} />
                         {task.plan_id && (
                           <button
                             className="text-button plan-ref"
@@ -443,6 +447,8 @@ export function TasksView({
                                           !run &&
                                           !project.require_pr &&
                                           (verification[task.id] ?? true),
+                                        expected_base_sha:
+                                          preview.data?.git.mirror_sha,
                                         agent_revision:
                                           task.assignment?.agent_profile
                                             ?.revision,
@@ -709,6 +715,9 @@ export function AttemptDetail({
         />
         <section id="attempt-changes" aria-label="Thay đổi code" tabIndex={-1}>
           <h3>Thay đổi code</h3>
+          {item.head_sha && item.base_sha && (
+            <ChangeScope project={project.id} attempt={item.id} />
+          )}
           {diffError && (
             <p className="error" role="alert">
               {diffError}

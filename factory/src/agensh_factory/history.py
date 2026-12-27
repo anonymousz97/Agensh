@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import and_, func, or_, select
 
-from . import verification
+from . import check_quality, verification
 from .agents import preview, routing_context
 from .attempt_pages import attempt_summary, history_items, with_sync_run
 from .domain import Rejected, get_project, get_task
@@ -202,6 +202,7 @@ def register_history_routes(app, DB, USER, settings):
             run = scoped_run(db, project_id, agent_run_id) if agent_run_id else None
             if not run or run.runtime != "checks":
                 context = routing_context(db, project_id)
+                suite = check_quality.Suite((run or get_project(db, project_id)).checks)
                 for item in result["items"]:
                     if not item.get("plan_id") and item["status"] in (
                         "backlog",
@@ -210,6 +211,9 @@ def register_history_routes(app, DB, USER, settings):
                         "cancelled",
                     ):
                         try:
+                            item["check_advice"] = suite.assess(
+                                check_quality.mentioned(item["title"], item["description"], item["criteria"])
+                            )
                             item["assignment"] = preview(
                                 context, item["agent"], run, admin=db.info.get("admin")
                             )

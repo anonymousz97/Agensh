@@ -78,6 +78,8 @@ def enqueue(
     flow=None,
     independent_qa=False,
     pinned_agent=None,
+    expected_base_sha=None,
+    settings=None,
 ):
     from .agents import requested_runtime, resolve_agent, routing_context
 
@@ -86,6 +88,8 @@ def enqueue(
     task = get_task(db, project_id, task_id)
     previous = db.scalar(select(Attempt).where(Attempt.task_id == task_id, Attempt.idempotency_key == key))
     if previous:
+        if expected_base_sha and previous.base_sha != expected_base_sha:
+            raise Rejected("This request key belongs to another preview")
         if run_id is None and bool(independent_qa) != previous.independent_qa:
             raise Rejected("Idempotency key already used with a different verification mode")
         if requested_runtime(previous) != runtime or previous.run_id != run_id:
@@ -221,6 +225,10 @@ def enqueue(
         requested_by=actor,
         request_version=version,
     )
+    if expected_base_sha:
+        from .readiness import confirm_base
+
+        attempt.base_sha = confirm_base(settings, project, expected_base_sha)
     db.add(attempt)
     db.flush()
     audit(

@@ -18,6 +18,7 @@ export type Project = {
   check_count: number;
 };
 export type Task = {
+  check_advice?: import("./Readiness").CheckAdvice;
   plan_id?: string | null;
   plan_step?: number | null;
   agent?: TaskAgent | null;

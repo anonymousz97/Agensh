@@ -94,7 +94,7 @@ def test_recognizes_check_and_its_scope(argv, kind, paths):
     assert _classify(argv) == (kind, paths)
     result = analyze([argv])
     assert result["kinds"] == [kind]
-    assert result["paths"] == []
+    assert "paths" not in result
 
 
 @pytest.mark.parametrize(
@@ -133,7 +133,6 @@ def test_recognizes_check_and_its_scope(argv, kind, paths):
 def test_unknown_argv_does_not_count_as_a_test(argv):
     assert analyze([argv]) == {
         "kinds": ["unknown"],
-        "paths": [],
         "warnings": ["no_tests", "unknown_checks"],
     }
 
@@ -157,7 +156,7 @@ def test_frozen_tree_requires_a_pinned_whole_tree_comparison(operands, kind):
     result = analyze([["git", "diff", *operands]])
     assert result["kinds"] == [kind]
     assert ("frozen_tree" in result["warnings"]) == (kind == "frozen")
-    assert result["paths"] == []
+    assert "paths" not in result
 
 
 def test_scopes_use_path_operands_and_analyze_does_not_expose_them(capsys):
@@ -193,7 +192,7 @@ def test_scopes_use_path_operands_and_analyze_does_not_expose_them(capsys):
         [],
         [],
     ]
-    assert analyze(checks)["paths"] == []
+    assert "paths" not in analyze(checks)
     assert capsys.readouterr() == ("", "")
 
 
@@ -203,7 +202,6 @@ def test_ruff_scope_omits_signing_key_paths(path):
     assert _classify(argv) == ("lint", ["factory"])
     assert analyze([argv]) == {
         "kinds": ["lint"],
-        "paths": [],
         "warnings": ["no_tests"],
     }
 
@@ -211,11 +209,11 @@ def test_ruff_scope_omits_signing_key_paths(path):
 def test_ruff_scope_omits_credential_file_names():
     argv = ["ruff", "check", "config/kubeconfig", "config/server.jks", "factory"]
     assert _classify(argv) == ("lint", ["factory"])
-    assert analyze([argv]) == {"kinds": ["lint"], "paths": [], "warnings": ["no_tests"]}
+    assert analyze([argv]) == {"kinds": ["lint"], "warnings": ["no_tests"]}
 
 
 def test_warnings_are_aggregated_without_duplicates():
-    assert analyze([]) == {"kinds": [], "paths": [], "warnings": ["missing_checks", "no_tests"]}
+    assert analyze([]) == {"kinds": [], "warnings": ["missing_checks", "no_tests"]}
     checks = [["python", "-m", "compileall"], ["git", "diff", "--check"], ["npm", "ci"]]
     assert analyze(checks)["warnings"] == ["syntax_only", "no_tests"]
     assert analyze([["git", "diff", "--check"], ["npm", "ci"]])["warnings"] == ["no_tests"]

@@ -17,6 +17,7 @@ PROJECT_READ = {
     "plan_detail",
     "project_detail",
     "workspace_advice",
+    "project_readiness",
     "project_agents",
     "preview_agent",
     "tasks",
@@ -50,6 +51,7 @@ PROJECT_READ = {
 }
 PROJECT_OPERATE = {
     "create_plan",
+    "preview_readiness",
     "answer_question",
     "answer_repair_question",
     "answer_task_question",

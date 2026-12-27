@@ -2,16 +2,15 @@
 
 import re
 from dataclasses import dataclass
-from os import fsdecode, read
+from os import fsdecode
 from pathlib import Path
-from selectors import EVENT_READ, DefaultSelector
 from stat import S_ISREG
-from subprocess import DEVNULL, PIPE, Popen, TimeoutExpired
-from time import monotonic
+from subprocess import TimeoutExpired
 
-from .gitops import git, git_environment, mirror_path
+from .git_read import SHA as _SHA
+from .git_read import read
+from .gitops import mirror_path
 
-_SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 _READ_TIMEOUT = 5
 _OUTPUT_LIMIT = 64 * 1024
 _OFFLINE = {
@@ -22,51 +21,21 @@ _OFFLINE = {
 }
 
 
-def _read(repository, *args, **env):
+def _read_bytes(path, *args, **env):
     try:
-        return git(
-            repository,
+        # Keep all ref/path bytes, including trailing Unicode whitespace.
+        raw = read(
+            path,
             "-c",
             "core.commitGraph=false",
             *args,
             timeout=_READ_TIMEOUT,
-            extra_env={**_OFFLINE, **env},
+            limit=_OUTPUT_LIMIT,
+            env={**_OFFLINE, **env},
         )
+        return raw.removesuffix(b"\n")
     except (OSError, ValueError, TimeoutExpired):
         return None
-
-
-def _read_bytes(path, *args):
-    # Ref names and paths need their original bytes. Use a bounded pipe with no
-    # temporary files for these observations.
-    command = ["git", "--no-pager", "-c", "core.hooksPath=/dev/null", "-C", str(path), *args]
-    deadline = monotonic() + _READ_TIMEOUT
-    try:
-        with (
-            DefaultSelector() as ready,
-            Popen(
-                command, stdin=DEVNULL, stdout=PIPE, stderr=DEVNULL, env={**git_environment(), **_OFFLINE}
-            ) as child,
-        ):
-            try:
-                ready.register(child.stdout, EVENT_READ)
-                output = bytearray()
-                while len(output) <= _OUTPUT_LIMIT:
-                    remaining = deadline - monotonic()
-                    if remaining <= 0 or not ready.select(remaining):
-                        return None
-                    chunk = read(child.stdout.fileno(), _OUTPUT_LIMIT + 1 - len(output))
-                    if not chunk:
-                        if child.wait(timeout=max(0, deadline - monotonic())) == 0 and output.endswith(b"\n"):
-                            return bytes(output[:-1])
-                        return None
-                    output.extend(chunk)
-            finally:
-                if child.poll() is None:
-                    child.kill()
-    except (OSError, ValueError, TimeoutExpired):
-        pass
-    return None
 
 
 @dataclass(frozen=True)
@@ -78,7 +47,8 @@ class _Repository:
     git_dir: str
 
     def read(self, *args, **env):
-        return _read(self.path, self.git_dir, *args, **env)
+        raw = _read_bytes(self.path, self.git_dir, *args, **env)
+        return fsdecode(raw) if raw is not None else None
 
 
 def _inspect(path, *, mirror=False):
@@ -198,7 +168,18 @@ def _relationship(left, right, repo, other=None):
     return unknown
 
 
-def compare(settings, project):
+def _updated(repo, ref, sha):
+    """Last local change of this exact remote-tracking tip. A fetch with no change need not log it."""
+    if not repo or not ref or not sha:
+        return None
+    entry = repo.read("reflog", "show", "-1", "--format=%H%x09%gD", "--date=raw", ref, "--")
+    if not entry or not entry.startswith(sha + "\t"):
+        return None
+    match = re.search(r"@\{(\d{1,12}) [+-]\d{4}\}$", entry)
+    return int(match[1]) if match else None
+
+
+def compare(settings, project, *, dates=False):
     """Return the observed tips and the left/right ancestry of each pair.
 
     If the local branch is missing, Git resolves its configured upstream.
@@ -231,6 +212,7 @@ def compare(settings, project):
         "source_sha": source_sha,
         "upstream_sha": upstream_sha,
         "upstream_ref": upstream_ref,
+        **({"upstream_updated_at": _updated(source, upstream_ref, upstream_sha)} if dates else {}),
         "mirror_source": _relationship(mirror_sha, source_sha, mirror, source),
         "mirror_upstream": _relationship(mirror_sha, upstream_sha, mirror, source),
         "source_upstream": _relationship(source_sha, upstream_sha, source),

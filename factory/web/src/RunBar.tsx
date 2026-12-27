@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useObserved } from "./useObserved";
 import { api } from "./api";
 import { useWorkspaceAdvice } from "./Preparation";
+import { Readiness, useReadiness } from "./Readiness";
 import { OverrideFields, modelChoice } from "./ModelFields";
 import { profileLabel, runtimeName, type AgentSettings } from "./agents";
 import { AntigravityFields } from "./Antigravity";
@@ -281,6 +282,7 @@ export function RunForm({
   const [workerCount, changeWorkers] = useState<string | null>(null);
   const [workflow, choose] = useState<keyof typeof workflows>("integrated");
   const { data: advice } = useWorkspaceAdvice(project);
+  const verification = useReadiness(project);
   const agentRun = runtime !== "checks";
   const [binding, bind] = useState({ profile: "", model: "" });
   const antigravity = runtime === "antigravity";
@@ -398,6 +400,7 @@ export function RunForm({
             </small>
           </>
         )}
+        <Readiness state={verification} />
         <small className="muted">
           {delivery === "local" && advice && (
             <>{advice.setup_count} lệnh chuẩn bị · </>

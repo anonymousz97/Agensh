@@ -1,0 +1,53 @@
+.readiness {
+  min-width: 0;
+  padding: 9px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  font-size: 0.93em;
+}
+.readiness summary {
+  cursor: pointer;
+  line-height: 1.55;
+}
+.readiness summary::marker {
+  color: var(--muted);
+}
+.readiness-body {
+  display: grid;
+  gap: 10px;
+  margin-top: 9px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.readiness-body ul {
+  padding-left: 1.25em;
+  margin: 0;
+}
+.readiness-body p {
+  margin: 3px 0;
+  color: var(--muted);
+}
+.readiness-time,
+.policy-preview {
+  display: flex;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.readiness-time {
+  justify-content: space-between;
+}
+.scope-warning,
+.readiness-body li {
+  color: var(--warning);
+}
+small.scope-warning {
+  display: block;
+  line-height: 1.45;
+}
+.policy-preview small {
+  flex: 1 1 210px;
+  overflow-wrap: anywhere;
+}
