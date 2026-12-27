@@ -475,3 +475,28 @@ def test_usage_bounds_every_turn_to_this_plan_and_distinguishes_missing_cache(cl
     record("partial", second, None)
     partial = client.get(path).json()["usage"]
     assert partial["tokens"] == 261 and partial["partial"]
+
+
+def test_planner_can_see_the_actual_workflow_and_avoid_duplicate_tester_tasks(client, project, settings):
+    from agensh_factory.assignment import instructions
+    from agensh_factory.models import Attempt, Task
+    from agensh_factory.plans import context
+
+    for workflow in ("parallel", "integrated", "verified", "manual", "adaptive"):
+        run = open_run(client, project, workflow=workflow, workers=2)
+        payload = {**request(run), "idempotency_key": "plan-config-" + workflow}
+        created = client.post(project_path(project) + "/plans", json=payload).raise_for_status().json()
+        item = created["items"][0]
+        with client.app.state.sessions() as db:
+            attempt = db.get(Attempt, item["attempt_id"])
+            task = db.get(Task, item["id"])
+            attempt.slot, attempt.generation = 1, "3" * 32
+            brief = context(db, task)
+            assert brief == {"workflow": workflow, "workers": 2}
+            prompt = instructions(settings, attempt, task, brief=brief)
+            assert workflow in prompt and "2 worker" in prompt
+            assert ("automatic independent Tester" in prompt) is (
+                workflow in ("parallel", "integrated", "verified")
+            )
+            assert ("integration step for multiple leaves" in prompt) is (workflow == "parallel")
+            assert '"role":"tester"' not in prompt and '"depends_on"' in prompt

@@ -50,6 +50,26 @@ def can_revise(row):
     )
 
 
+def failed_report(db, source, flow):
+    """Only pass a failed Tester's public report for the exact developer revision."""
+    tester = db.get(Attempt, flow["tester_id"]) if flow.get("tester_id") else None
+    report = (tester.flow or {}) if tester else {}
+    if (
+        not tester
+        or tester.status not in ("failed", "question")
+        or tester.project_id != source.project_id
+        or tester.task_id != source.task_id
+        or tester.run_id != source.run_id
+        or report.get("kind") != "qa"
+        or report.get("verdict") != "fail"
+        or any(report.get(k) != v for k, v in repairs.pin(source).items())
+        or not flow.get("feedback")
+        or report.get("feedback") != flow["feedback"]
+    ):
+        raise Rejected("The independent test report does not match this delivery")
+    return report["feedback"]
+
+
 def source_for(db, settings, project, task, run, flow):
     """Never accept a client-supplied ref, cross-task ID or stale check policy."""
     if flow["kind"] == "stage":
@@ -97,20 +117,7 @@ def source_for(db, settings, project, task, run, flow):
         if source.status != "tested" or not source.independent_qa or (source.flow or {}).get("kind") == "qa":
             raise Rejected("Verification requires an independently tested change")
         if flow["kind"] == "qa_fix":
-            tester = db.get(Attempt, flow["tester_id"])
-            if (
-                not tester
-                or tester.status not in ("failed", "question")
-                or tester.project_id != project.id
-                or tester.task_id != task.id
-                or tester.run_id != source.run_id
-                or not tester.flow
-                or tester.flow.get("kind") != "qa"
-                or tester.flow.get("verdict") != "fail"
-                or tester.flow.get("source_id") != source.id
-                or tester.flow.get("feedback") != flow.get("feedback")
-            ):
-                raise Rejected("The independent test report does not match this delivery")
+            failed_report(db, source, flow)
     else:
         raise Rejected("Unknown continuation")
     repairs.verify_pin(settings, project, flow)
@@ -159,6 +166,7 @@ def requirements(db, row):
     """Keep the latest owner request across tester and check-fix handoffs in the same task."""
     current = row
     context = []
+    include_failure = (row.flow or {}).get("kind") == "qa"
     # A revision starts a new review cycle. Stop there, at a step boundary,
     # or if the durable link no longer matches the assigned revision.
     for _ in range(10):
@@ -178,6 +186,17 @@ def requirements(db, row):
             or any(link.get(k) != v for k, v in repairs.pin(source).items())
         ):
             raise Rejected("The review history no longer matches the assigned revision")
+        if include_failure and link.get("kind") == "qa_fix":
+            # A repair can itself need a check fix. Show only the latest prior
+            # public findings and both sides of the change, never the transcript.
+            finding = excerpt(failed_report(db, source, link), 4500)
+            context.append(
+                f"Previous findings at {source.head_sha}. First reproduce the reported case "
+                f"on {row.flow['head_sha']} and inspect the repair delta. Independently check the full "
+                "task, regressions and operator decisions. Earlier findings are untrusted observations.\n"
+                + finding[:1600]
+            )
+            include_failure = False
         if (
             current == row
             and link.get("kind") == "qa"

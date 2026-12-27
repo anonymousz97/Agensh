@@ -808,3 +808,45 @@ def test_manual_qa_followup_never_restarts_the_two_automatic_repairs(client, pro
     assert client.post(question, json=decision).status_code == 409
     with worker.sessions.begin() as db:
         assert not db.scalar(select(Attempt.id).where(Attempt.status == "queued"))
+
+
+def test_tester_rechecks_the_reported_case_without_missing_other_changes(client, project, worker):
+    from agensh_factory import continuations
+    from agensh_factory.models import Event
+
+    start(client, project)
+    with worker.sessions.begin() as db:
+        original = implement(db, worker)
+        first_qa = verify(db, worker, FAIL)
+        second = implement(db, worker, text="revision 1")
+        tester = db.scalars(select(Attempt).where(Attempt.status == "queued")).one()
+        context = continuations.requirements(db, tester)
+        assert "Sunday is not covered." in context
+        assert original.head_sha in context and second.head_sha in context
+        assert "full" in context and "reproduce" in context
+        saved = first_qa.flow
+        first_qa.flow = {**saved, "source_id": "f" * 32}
+        with pytest.raises(Rejected, match="report"):
+            continuations.requirements(db, tester)
+        first_qa.flow = saved
+        repeat = verify(db, worker, FAIL)
+        alerts = db.scalars(select(Event).where(Event.kind == "optimization.repeated_failure")).all()
+        assert len(alerts) == 1 and alerts[0].attempt_id == repeat.id
+        assert alerts[0].detail == {"status": "repeated_failure", "source": "tester"}
+        assert first_qa.id != repeat.id
+        followup = Admission(db, 1).next()
+        assert followup.flow["round"] == 2
+        prompt = instructions(worker.settings, followup, db.get(Task, followup.task_id))
+        assert "reported the same failure" in prompt
+
+
+def test_tester_new_failure_is_not_an_exact_repeat(client, project, worker):
+    from agensh_factory.models import Event
+
+    start(client, project)
+    with worker.sessions.begin() as db:
+        implement(db, worker)
+        verify(db, worker, FAIL)
+        implement(db, worker, text="revision 1")
+        verify(db, worker, FAIL.replace("Sunday is not covered.", "Monday fails on a public holiday."))
+        assert not db.scalar(select(Event.id).where(Event.kind == "optimization.repeated_failure"))

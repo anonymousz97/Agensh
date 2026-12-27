@@ -131,6 +131,8 @@ def fix(db, settings, row, actor, *, continued=False, key=None):
         round=number if continued else number + 1,
         continued=continued,
     )
+    if row.flow.get("repeated_failure"):
+        flow["repeated_failure"] = True
     return schedule(
         db,
         settings,
@@ -220,7 +222,23 @@ def consume(runner, db, row):
         row.id,
     )
     if report.verdict == "fail":
-        failed(runner, db, row, task, "\n".join([report.summary, *report.evidence]))
+        reason = "\n".join([report.summary, *report.evidence])
+        prior = source.flow or {}
+        if (
+            prior.get("kind") == "qa_fix"
+            and prior.get("feedback") == reason
+            and source.head_sha != prior.get("head_sha")
+        ):
+            row.flow = {**row.flow, "repeated_failure": True}
+            audit(
+                db,
+                row.project_id,
+                "optimization.repeated_failure",
+                "runner",
+                {"status": "repeated_failure", "source": "tester"},
+                row.id,
+            )
+        failed(runner, db, row, task, reason)
         return True
     row.flow = {**row.flow, "verdict": "pass"}
     return False

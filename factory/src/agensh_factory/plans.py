@@ -325,9 +325,12 @@ def discard(db, plan, payload, user):
 
 
 def context(db, task):
-    if not task.plan_step:
+    if not task.plan_id or task.plan_step is None:
         return None
     plan = scoped_plan(db, task.project_id, task.plan_id)
+    if task.plan_step == 0:
+        run = scoped_run(db, plan.project_id, plan.run_id)
+        return {"workflow": run.workflow, "workers": run.workers}
     planner = db.scalar(
         select(Task).where(Task.plan_id == plan.id, Task.project_id == task.project_id, Task.plan_step == 0)
     )
