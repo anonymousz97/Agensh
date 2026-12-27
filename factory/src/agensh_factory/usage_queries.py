@@ -7,7 +7,7 @@ from threading import Lock
 from sqlalchemy import and_, case, func, or_, select
 
 from .gitops import redact
-from .models import Attempt, Task, Usage, UsageFeed
+from .models import Attempt, Event, Task, Usage, UsageFeed
 from .pricing import CACHE_READ_REPORTED, estimate
 
 MEASURED = and_(Usage.input_tokens.is_not(None), Usage.output_tokens.is_not(None))
@@ -22,10 +22,31 @@ def summed(expr, condition=MEASURED):
 
 def plan_totals(db, plan):
     """Count all turns, including questions and retries, without summing cached input twice."""
+    no_agent = (
+        select(Event.id)
+        .where(
+            Event.attempt_id == Attempt.id,
+            Event.project_id == plan.project_id,
+            or_(
+                and_(Event.kind == "attempt.requeued", Attempt.received_at.is_(None)),
+                and_(
+                    Event.kind == "optimization.baseline",
+                    Event.detail["status"].as_string().in_(("failed", "cancelled")),
+                ),
+            ),
+        )
+        .correlate(Attempt)
+        .exists()
+    )
     missing = or_(
         Attempt.telemetry_error.is_not(None),
         and_(Usage.id.is_not(None), ~MEASURED),
-        and_(Usage.id.is_(None), Attempt.started_at.is_not(None), Attempt.runtime != "checks"),
+        and_(
+            Attempt.runtime != "checks",
+            Attempt.started_at.is_not(None),
+            or_(Usage.id.is_(None), Attempt.status.in_(("running", "unknown"))),
+            ~no_agent,
+        ),
     )
     row = db.execute(
         select(
@@ -44,6 +65,8 @@ def plan_totals(db, plan):
                 Usage.attempt_id == Attempt.id,
                 Usage.project_id == plan.project_id,
                 Usage.run_id == plan.run_id,
+                TEAM,
+                or_(Usage.generation.is_(None), Usage.generation == Attempt.generation),
             ),
         )
         .where(

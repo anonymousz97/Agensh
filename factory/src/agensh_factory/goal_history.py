@@ -69,9 +69,14 @@ class Step:
     @property
     def status(self):
         row = self.last
-        if row.status == "accepted" and row.accepted_attempt_id != row.id:
+        if row.status == "accepted" and (row.accepted_attempt_id != row.id or row.task_status != "done"):
             return "unverified"
-        if row.status == "staged" and row.staged_attempt_id != row.id:
+        if row.status == "staged" and (row.staged_attempt_id != row.id or row.task_status != "staged"):
+            return "unverified"
+        if row.status in ("review", "accepting") and row.task_status != "review":
+            return "unverified"
+        if row.status == "tested" and row.handoff_failed:
+            # The author is green but verification.automatic could not queue the Tester.
             return "unverified"
         return row.status
 
@@ -99,6 +104,7 @@ def cohort(db, project_id, run_id, limit):
     scope = [
         Attempt.project_id == project_id,
         Task.project_id == project_id,
+        or_(Attempt.run_id.is_(None), Run.id.is_not(None)),
         or_(Task.plan_id.is_(None), WorkPlan.id.is_not(None)),
     ]
     if run_id:
@@ -110,6 +116,7 @@ def cohort(db, project_id, run_id, limit):
             .select_from(Attempt)
             .join(Task, Task.id == Attempt.task_id)
             .outerjoin(WorkPlan, same_plan)
+            .outerjoin(Run, and_(Run.id == Attempt.run_id, Run.project_id == project_id))
             .where(*scope)
         )
 
@@ -131,36 +138,35 @@ def cohort(db, project_id, run_id, limit):
             or_(Attempt.runtime.in_(AGENTS), and_(Attempt.runtime == "checks", Task.plan_id.is_not(None))),
         ]
     )
-    rows = (
-        query(
-            key.label("goal_id"),
-            Task.id.label("task_id"),
-            Task.title,
-            Task.plan_id,
-            Task.plan_step,
-            Task.accepted_attempt_id,
-            Task.staged_attempt_id,
-            Attempt.id,
-            Attempt.run_id,
-            Attempt.status,
-            Attempt.runtime,
-            Attempt.agent_role,
-            Attempt.created_at,
-            Attempt.started_at,
-            Attempt.received_at,
-            Attempt.telemetry_error.is_not(None).label("usage_error"),
-            Attempt.agent_profile["model"].as_string().label("model"),
-            Attempt.repair.is_not(None).label("repair"),
-            Attempt.repair["continued"].as_boolean().label("guided_repair"),
-            Attempt.flow["kind"].as_string().label("flow"),
-            Attempt.flow["continued"].as_boolean().label("guided_flow"),
-            Attempt.recovery.is_not(None).label("recovered"),
-            Attempt.independent_qa,
-            Run.workflow,
-        )
-        .outerjoin(Run, and_(Run.id == Attempt.run_id, Run.project_id == project_id))
-        .order_by(Attempt.created_at, Attempt.id)
-    )
+    rows = query(
+        key.label("goal_id"),
+        Task.id.label("task_id"),
+        Task.title,
+        Task.plan_id,
+        Task.plan_step,
+        Task.status.label("task_status"),
+        Task.accepted_attempt_id,
+        Task.staged_attempt_id,
+        Attempt.id,
+        Attempt.run_id,
+        Attempt.status,
+        Attempt.runtime,
+        Attempt.agent_role,
+        Attempt.created_at,
+        Attempt.started_at,
+        Attempt.received_at,
+        Attempt.error.is_not(None).label("handoff_failed"),
+        Attempt.telemetry_error.is_not(None).label("usage_error"),
+        Attempt.agent_profile["model"].as_string().label("model"),
+        Attempt.repair.is_not(None).label("repair"),
+        Attempt.repair["continued"].as_boolean().label("guided_repair"),
+        Attempt.flow["kind"].as_string().label("flow"),
+        Attempt.flow["continued"].as_boolean().label("guided_flow"),
+        Attempt.recovery.is_not(None).label("recovered"),
+        Attempt.independent_qa,
+        Run.workflow,
+        Run.state.label("run_state"),
+    ).order_by(Attempt.created_at, Attempt.id)
     owners = {}
     plans = set()
     for row in db.execute(rows):

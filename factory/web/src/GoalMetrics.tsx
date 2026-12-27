@@ -124,8 +124,8 @@ export function GoalMetrics({
               <p>
                 Tỷ lệ tính trên các mục tiêu đã nghiệm thu, chờ duyệt cuối hoặc
                 bị chặn. Mục tiêu tự chủ phải đến bước duyệt mà không hỏi hoặc
-                cần trợ giúp. Duyệt kế hoạch ban đầu và nghiệm thu cuối được
-                miễn tính.
+                cần trợ giúp. Duyệt kế hoạch ban đầu và nghiệm thu cuối không
+                làm giảm tỷ lệ này.
               </p>
               <p>
                 Đã nghiệm thu không cần trợ giúp ·{" "}

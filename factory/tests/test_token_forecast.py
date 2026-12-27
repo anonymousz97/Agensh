@@ -58,6 +58,35 @@ def test_account_for_retries_review_planner_and_integration_without_double_count
     )
 
 
+def test_estimate_does_not_charge_a_lost_handoff_external_evaluation_or_another_generation(client, project):
+    from agensh_factory.models import Usage, identifier
+
+    run = create_run(client, project, runtime="codex", workflow="parallel", model="primary")
+    with client.app.state.sessions.begin() as db:
+        attempt(db, work(db, project), run, "accepted", tokens=100)
+        plan = goal(db, project, run, "review")
+        task = work(db, project, plan=plan, index=0)
+        lost = attempt(db, task, run, "failed", tokens=None, flags=["attempt.requeued"])
+        lost.received_at = None
+        active = attempt(db, task, run, "planned", tokens=20, recovery={"previous_id": lost.id})
+        for extra in (dict(final_evaluation=True), dict(generation=identifier())):
+            db.add(
+                Usage(
+                    project_id=project["id"],
+                    run_id=run["id"],
+                    attempt_id=active.id,
+                    source_key=identifier(),
+                    agent="planner",
+                    input_tokens=1000,
+                    output_tokens=50,
+                    **extra,
+                )
+            )
+    report = estimate(client, project, run, plan_id=plan.id, steps=2)
+    assert report["spent"] == 20 and not report["partial"]
+    assert report["expected_total"] == 220
+
+
 def test_missing_data_and_unfinished_or_unrelated_profiles_are_not_training_samples(client, project):
     run = create_run(client, project, runtime="agensh", model="primary")
     with client.app.state.sessions.begin() as db:

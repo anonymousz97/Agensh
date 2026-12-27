@@ -216,6 +216,49 @@ def test_unstarted_steps_and_failed_review_cannot_look_complete(client, project)
     assert rows[second.id]["outcome"] == "blocked" and not rows[second.id]["autonomous"]
 
 
+def test_refused_handoff_inconsistent_acceptance_and_stopped_plan_are_not_active(client, project):
+    from agensh_factory.models import Run
+
+    run = create_run(client, project, runtime="codex", workflow="parallel")
+    with client.app.state.sessions.begin() as db:
+        broken = work(db, project)
+        attempt(db, broken, run, "tested", independent_qa=True, error="Verification handoff blocked")
+        broken.status = "failed"
+        stale = work(db, project)
+        attempt(db, stale, run, "accepted")
+        stale.status = "failed"
+        plan = goal(db, project, run)
+        attempt(db, work(db, project, plan=plan, index=0), run, "planned")
+        attempt(db, work(db, project, plan=plan, index=1), run, "staged")
+        work(db, project, plan=plan, index=2)
+        db.get(Run, run["id"]).state = "stopped"
+    summary = read(client, project)["summary"]
+    assert summary["blocked"] == summary["evaluated"] == 3
+    assert summary["active"] == summary["autonomous"] == 0
+
+
+def test_recovered_revision_does_not_count_a_second_user_request(client, project):
+    run = create_run(client, project, runtime="codex")
+    with client.app.state.sessions.begin() as db:
+        task = work(db, project)
+        attempt(db, task, run, "rejected")
+        version = {"kind": "revision"}
+        lost = attempt(
+            db,
+            task,
+            run,
+            "failed",
+            flow=version,
+            tokens=None,
+            flags=["review.reassigned", "attempt.requeued"],
+        )
+        lost.received_at = None
+        attempt(db, task, run, "review", flow=version, recovery={"previous_id": lost.id})
+    [row] = read(client, project)["goals"]
+    assert row["outcome"] == "review"
+    assert row["manual_retries"] == row["interventions"] == row["requeues"] == 1
+
+
 def test_counted_window_and_query_count_remain_bounded(client, project):
     with client.app.state.sessions.begin() as db:
         engine = db.get_bind()

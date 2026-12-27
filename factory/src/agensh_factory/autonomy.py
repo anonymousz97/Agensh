@@ -31,24 +31,29 @@ COUNTERS = (
 
 def outcome(goal):
     plan = goal.plan
+    unfinished = (
+        "blocked"
+        if any(s.last.run_state in ("stopped", "failed", "blocked") for s in goal.steps.values())
+        else "active"
+    )
     if plan:
         if plan.state == "discarded":
             return "discarded"
         if plan.state == "review":
-            return "approval"
+            return "blocked" if unfinished == "blocked" else "approval"
         if plan.blocked:
             return "blocked"
     if any(step.status in STOPPED for step in goal.steps.values()):
         return "blocked"
     work = goal.work
     if not work or (plan and len(work) != plan.steps):
-        return "active"
+        return unfinished
     if all(step.status == "accepted" for step in work):
         return "accepted"
     states = {step.status for step in work}
     if states <= {"review", "accepted", "accepting", "staged"} and states & {"review", "accepting"}:
         return "review"
-    return "active"
+    return unfinished
 
 
 def goal_result(goal):
@@ -84,7 +89,7 @@ def goal_result(goal):
                 and "plan.format_retry" not in flags
                 and not flags & ANSWERED
             )
-            retry = repeat or bool(flags & RETRIED) or row.flow == "revision"
+            retry = repeat or bool(flags & RETRIED) or (row.flow == "revision" and not row.recovered)
             counts["manual_retries"] += int(retry)
             auto = (row.repair and not row.guided_repair) or (row.flow == "qa_fix" and not row.guided_flow)
             if auto and not retry and not flags & ANSWERED and row.received_at is not None:
