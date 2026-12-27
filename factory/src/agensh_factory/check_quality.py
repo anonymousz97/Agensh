@@ -1,0 +1,249 @@
+"""Advisory signals from trusted acceptance argv, without executing commands."""
+
+import re
+
+_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*")
+_SENSITIVE_PATH = re.compile(
+    r"secret|credential|password|passwd|token|(?:api|private|signing)[_-]?key|"
+    r"(?:^|/)(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|key|kubeconfig)(?:[./]|$)|"
+    r"\.(?:env|pem|key|p12|pfx|jks)(?:[./]|$)",
+    re.IGNORECASE,
+)
+_SHA = re.compile(r"[0-9a-fA-F]{7,64}")
+_PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
+_PYTEST_ESSENTIAL_PLUGINS = {"mark", "main", "runner", "fixtures", "helpconfig"}
+_UNKNOWN = ("unknown", [])
+_NPM_SCRIPTS = {
+    "test": "test",
+    "test:e2e": "test",
+    "test:unit": "test",
+    "test:integration": "test",
+    "test:ci": "test",
+    "build": "build",
+    "typecheck": "build",
+    "lint": "lint",
+}
+
+
+def _parse(args, switches="", values="", *, leading=False):
+    """Read known option arities and separate positionals from option values."""
+    switches, values = set(switches.split()), set(values.split())
+    options, operands = [], []
+    remaining = iter(enumerate(args))
+    for index, arg in remaining:
+        if arg == "--":
+            return options, [*operands, *args[index + 1 :]]
+        if not arg.startswith("-") or arg == "-":
+            if leading:
+                return options, args[index:]
+            operands.append(arg)
+            continue
+        flag, equals, value = arg.partition("=")
+        if flag in switches and not equals:
+            options.append((flag, ""))
+            continue
+        if flag in values and not equals:
+            _, value = next(remaining, (None, ""))
+        elif flag not in values:
+            # Short options with attached values, such as pytest -rs or -kfoo.
+            if not arg.startswith("--") and arg[:2] in values:
+                flag, value = arg[:2], arg[2:]
+            else:
+                return None
+        if not value or value.startswith("-"):
+            return None
+        options.append((flag, value))
+    return options, operands
+
+
+def _join(base, target):
+    if base is None or target.startswith("/"):
+        return None
+    parts = [part for part in target.split("/") if part not in ("", ".")]
+    path = "/".join(parts)
+    if not path:
+        return base
+    if not _PATH.fullmatch(path) or _SENSITIVE_PATH.search(path):
+        return None
+    return f"{base}/{path}" if base else path
+
+
+def _scopes(base, targets=()):
+    return [path for target in targets or (".",) if (path := _join(base, target))]
+
+
+def _path_operands(operands):
+    """Ignore bare selectors and other tokens without a conventional path shape."""
+    return [
+        operand
+        for operand in operands
+        if "/" in operand
+        or operand in {".", "src", "test", "tests", "checks", "spec", "specs", "lib", "libs", "app"}
+        or operand.endswith((".py", ".pyi", ".ts", ".tsx", ".js", ".jsx"))
+    ]
+
+
+def _npm(args, base):
+    # Forwarded script arguments can change whether the script runs any tests.
+    if "--" in args:
+        return _UNKNOWN
+    parsed = _parse(args, "--silent -s --no-audit --no-fund --ignore-scripts", "--prefix")
+    if parsed is None:
+        return _UNKNOWN
+    flags, operands = parsed
+    options = dict(flags)
+    if operands in (["ci"], ["install"]):
+        return "setup", []
+    if operands == ["test"]:
+        kind = "test"
+    elif len(operands) == 2 and operands[0] in {"run", "run-script"}:
+        kind = _NPM_SCRIPTS.get(operands[1], "unknown")
+    else:
+        return _UNKNOWN
+    if kind == "unknown" or "--ignore-scripts" in options:
+        return _UNKNOWN
+    return kind, _scopes(_join(base, options.get("--prefix", ".")))
+
+
+def _tool(exe, args, base):
+    if exe == "npm":
+        return _npm(args, base)
+    if exe == "git" and args[:1] == ["diff"]:
+        diff_args = args[1:]
+        parsed = _parse(diff_args, "--quiet --exit-code --check --no-index --cached --staged")
+        if parsed is None:
+            return _UNKNOWN
+        flags, operands = parsed
+        options = dict(flags)
+        if (
+            options
+            and options.keys() <= {"--quiet", "--exit-code"}
+            and ("--" not in diff_args or diff_args.index("--") == len(diff_args) - 1)
+            and len(operands) == 2
+            and "HEAD" in operands
+            and any(map(_SHA.fullmatch, operands))
+        ):
+            return "frozen", []
+        return "diff", []
+
+    discover = exe == "unittest" and args[:1] == ["discover"]
+    if exe == "pytest":
+        kind = "test"
+        parsed = _parse(
+            args,
+            "-q -qq --quiet -v -vv --verbose -s -x --exitfirst --strict-markers --strict-config "
+            "--disable-warnings --showlocals -l --no-header --no-summary --ff --lf",
+            "-c -k -m -o --override-ini -r --tb --maxfail --rootdir --confcutdir --ignore "
+            "--ignore-glob --deselect --junitxml --basetemp -p --capture",
+        )
+    elif exe == "unittest":
+        kind = "test"
+        parsed = _parse(
+            args[1:] if discover else args,
+            "-v --verbose -q --quiet -f --failfast -c --catch -b --buffer",
+            "-s --start-directory -p --pattern -t --top-level-directory -k" if discover else "-k",
+        )
+    elif exe == "compileall":
+        kind = "syntax"
+        parsed = _parse(args, "-q -qq -f -l -b", "-j -r -x -i -d -s -p --invalidation-mode")
+    elif exe == "tsc":
+        kind = "build"
+        parsed = _parse(
+            args,
+            "--noEmit --strict --skipLibCheck --incremental --build -b --force",
+            "-p --project --target --module --moduleResolution --outDir --rootDir --pretty",
+        )
+    elif exe == "ruff" and args[:1] in (["check"], ["format"]):
+        kind = "lint"
+        parsed = _parse(
+            args[1:],
+            "-q --quiet --no-cache --isolated --check --diff --fix --no-fix",
+            "--config --select --ignore --extend-select --extend-ignore --exclude --output-format",
+        )
+    else:
+        return _UNKNOWN
+    if parsed is None:
+        return _UNKNOWN
+
+    flags, operands = parsed
+    options = dict(flags)
+    if exe == "pytest":
+        for flag, value in flags:
+            if flag == "-p" and value.startswith("no:") and value[3:] in _PYTEST_ESSENTIAL_PLUGINS:
+                return _UNKNOWN
+            key, _, override = value.partition("=")
+            if flag in {"-o", "--override-ini"} and key.strip() == "addopts" and override.strip():
+                return _UNKNOWN
+    if exe == "ruff" and args[0] == "format" and not options.keys() & {"--check", "--diff"}:
+        return _UNKNOWN
+    if discover:
+        start = next(
+            (value for flag, value in reversed(flags) if flag in {"-s", "--start-directory"}),
+            operands[0] if operands else ".",
+        )
+        targets = [start]
+    elif exe == "tsc" and (
+        project := next((value for flag, value in reversed(flags) if flag in {"--project", "-p"}), None)
+    ):
+        targets = [project]
+    elif exe in {"ruff", "compileall"}:
+        targets = operands
+    else:
+        if exe == "pytest":
+            operands = [operand.split("::", 1)[0] for operand in operands]
+        targets = _path_operands(operands)
+        if operands and not targets:
+            return kind, []
+    return kind, _scopes(base, targets)
+
+
+def _classify(argv):
+    if not isinstance(argv, list) or any(not isinstance(arg, str) or "\x00" in arg for arg in argv):
+        return _UNKNOWN
+    base = ""
+    while argv:
+        executable, *args = argv
+        exe = executable.rsplit("/", 1)[-1]
+        if exe == "env":
+            parsed = _parse(args, "", "-u --unset", leading=True)
+            if parsed is None:
+                return _UNKNOWN
+            _, argv = parsed
+        elif exe == "uv" and args[:1] == ["run"]:
+            parsed = _parse(
+                args[1:],
+                "--locked --frozen --no-sync --no-project --no-dev --isolated --offline --all-extras",
+                "--project --directory --python -p --with --with-editable --with-requirements --extra --group",
+                leading=True,
+            )
+            if parsed is None:
+                return _UNKNOWN
+            flags, argv = parsed
+            base = _join(base, dict(flags).get("--directory", "."))
+        elif _PYTHON.fullmatch(exe):
+            while args and args[0] in {"-B", "-I", "-E", "-s", "-S", "-u", "-O", "-OO", "-q"}:
+                args = args[1:]
+            if args[:1] != ["-m"] or len(args) < 2 or args[1] not in {"pytest", "unittest", "compileall"}:
+                return _UNKNOWN
+            return _tool(args[1], args[2:], base)
+        else:
+            return _tool(exe, args, base) if exe not in {"unittest", "compileall"} else _UNKNOWN
+    return _UNKNOWN
+
+
+def analyze(checks: list[list[str]]) -> dict[str, list[str]]:
+    """Summarize checks in input order, keeping argv-derived scopes private."""
+    kinds = [_classify(argv)[0] for argv in checks]
+    seen = set(kinds)
+    warnings = []
+    if not checks:
+        warnings.append("missing_checks")
+    if "syntax" in seen and seen <= {"syntax", "diff", "setup"}:
+        warnings.append("syntax_only")
+    if "test" not in seen:
+        warnings.append("no_tests")
+    if "frozen" in seen:
+        warnings.append("frozen_tree")
+    if "unknown" in seen:
+        warnings.append("unknown_checks")
+    return {"kinds": kinds, "paths": [], "warnings": warnings}
