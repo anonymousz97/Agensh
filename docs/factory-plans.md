@@ -118,6 +118,10 @@ phụ thuộc cả hai, Factory dùng chính bước 3 để tích hợp.
 Hãy thêm phụ thuộc khi hai bước cần chung thay đổi, ví dụ một bước dùng
 API mà bước trước mới tạo. Với xung đột văn bản, agent tích hợp có thể
 xử lý trong clone tạm. Mở **Conflicts** để xem xung đột giữa hai nhánh.
+Nếu ghép từ ba commit khác nhau, xem **Ghép nhiều nhánh**. Mỗi bản ghi
+cho biết các SHA thực, số tệp xung đột, tối đa 20 đường dẫn đầu tiên và
+liên kết đến lần ghép. Trạng thái của bước được cập nhật khi Tester hoàn
+tất hoặc người vận hành trả lời.
 Khi cần quyết định, mở câu hỏi để xem các đầu vào trước khi trả lời.
 Factory kiểm tra lại nhánh, commit và kết quả Tester trước khi duyệt.
 Nếu nhánh gốc đổi, cần phân tích lại trên nền mới.

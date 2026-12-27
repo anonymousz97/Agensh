@@ -198,7 +198,7 @@ def history_fixtures(app, settings, repo):
             return {"status": state}
 
     @app.post("/__test__/conflict-project")
-    def conflict_project():
+    def conflict_project(multi: bool = False):
         path = repo.parent / ("conflict-" + identifier())
         path.mkdir()
         git(path, "init", "-q", "-b", "main")
@@ -207,7 +207,8 @@ def history_fixtures(app, settings, repo):
         (path / "README.md").write_text("base\n")
         git(path, "add", ".")
         git(path, "commit", "-qm", "Common ancestor")
-        for branch in ("left", "right"):
+        branches = ("left", "right", "third") if multi else ("left", "right")
+        for branch in branches:
             git(path, "checkout", "-qb", branch, "main")
             (path / "README.md").write_text(branch + "\n")
             git(path, "commit", "-qam", branch)
@@ -217,6 +218,57 @@ def history_fixtures(app, settings, repo):
             db.flush()
             mirror = create_mirror(settings, project)
             conflict_repos[project.id] = (path, mirror)
+            if multi:
+                from agensh_factory import parallel
+                from agensh_factory.models import WorkPlan
+
+                run = Run(
+                    project_id=project.id,
+                    name="Merge history",
+                    runtime="codex",
+                    workflow="parallel",
+                    checks=project.checks,
+                    state="stopped",
+                    desired_state="stopped",
+                )
+                db.add(run)
+                db.flush()
+                plan = WorkPlan(
+                    project_id=project.id,
+                    run_id=run.id,
+                    goal="Combine changes",
+                    created_by="operator",
+                    approved_by="operator",
+                    state="running",
+                    request_key=identifier(),
+                )
+                db.add(plan)
+                db.flush()
+                task = Task(
+                    project_id=project.id,
+                    title="Combine independent branches",
+                    status="failed",
+                    criteria="Preserve each change",
+                    plan_id=plan.id,
+                    plan_step=4,
+                )
+                db.add(task)
+                db.flush()
+                inputs = [dict(head_sha=git(path, "rev-parse", b)) for b in branches]
+                row = Attempt(
+                    project_id=project.id,
+                    run_id=run.id,
+                    task_id=task.id,
+                    runtime="codex",
+                    idempotency_key=identifier(),
+                    status="failed",
+                )
+                db.add(row)
+                db.flush()
+                issues = []
+                parallel.merge(path, dict(**inputs[0], incoming=inputs[1:]), issues)
+                parallel.record(db, row, issues[0])
+                return {"id": project.id, "attempt": row.id}
             return {"id": project.id}
 
     @app.post("/__test__/conflict-repair/{pid}")

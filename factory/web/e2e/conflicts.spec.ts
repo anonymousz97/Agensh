@@ -80,3 +80,39 @@ test("claim collision, conflict, assignment and verified repair", async ({
     page.getByRole("region", { name: "So sánh revision" }),
   ).toContainText("+right");
 });
+
+test("multi-input conflicts link to the actual merge without inventing a branch pair", async ({
+  page,
+}) => {
+  const headers = { "x-factory-request": "1" };
+  await page.request.post("/api/login", {
+    headers,
+    data: { username: "operator", password: "browser-tests-only-123" },
+  });
+  const created = await page.request.post(
+    "/__test__/conflict-project?multi=true",
+    { headers },
+  );
+  expect(created.ok()).toBeTruthy();
+  const { id, attempt } = await created.json();
+  await page.goto("/#/conflicts");
+  await page.getByRole("combobox", { name: "Chọn dự án" }).selectOption(id);
+  const group = page.getByRole("region", { name: "Ghép nhiều nhánh" });
+  await expect(group).toContainText("Combine independent branches");
+  await expect(group).toContainText("3 nhánh");
+  await group.locator("summary").click();
+  await expect(group).toContainText("README.md");
+  await expect(group.locator("code")).toHaveCount(3);
+  const open = group.getByRole("button", {
+    name: "Xem lần ghép " + attempt.slice(0, 8),
+  });
+  await open.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText(attempt.slice(0, 8));
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    375,
+  );
+});

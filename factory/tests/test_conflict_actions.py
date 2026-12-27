@@ -136,3 +136,11 @@ def test_summary_survives_missing_mirror(client, scenario):
     assert report["refs"] is None and report["open"] == 1
     [previous] = client.get(url + "/page").json()["items"]
     assert previous["stale"] is None and previous["status"] == "confirmed"
+
+
+def test_plan_conflict_key_cannot_be_occupied_by_an_unrelated_check(client, scenario):
+    _, url, _, _ = scenario
+    for prefix in ("parallel:", "PARALLEL:"):
+        payload = dict(base="left", head="right", idempotency_key=prefix + "c" * 32)
+        assert client.post(url, json=payload).status_code == 409
+    assert len(client.get(url).json()) == 1

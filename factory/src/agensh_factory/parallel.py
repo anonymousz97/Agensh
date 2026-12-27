@@ -10,7 +10,7 @@ from .domain import Rejected, audit
 from .git_read import bounded
 from .gitops import GitError, git, resolve
 from .merge_check import merge_tree
-from .models import Conflict, Task
+from .models import Conflict, Event, Task
 
 
 @dataclass(frozen=True)
@@ -139,6 +139,15 @@ def recheck(db, row, sources):
 
 
 def record(db, row, issue):
+    if db.scalar(
+        select(Event.id).where(
+            Event.project_id == row.project_id,
+            Event.attempt_id == row.id,
+            Event.actor == "runner",
+            Event.kind == "plan.conflict",
+        )
+    ):
+        return
     detail = dict(count=len(issue.paths), inputs=list(issue.parents))
     # A three-way fold may involve a temporary commit private to the receiver.
     # Only expose immutable branch pairs that can really be compared in the mirror.
@@ -159,6 +168,10 @@ def record(db, row, issue):
         db.add(report)
         db.flush()
         detail["id"] = report.id
+    else:
+        # Virtual intermediate refs exist only in this checkout. Keep the real
+        # inputs and a bounded sample of paths rather than attributing a pair.
+        detail["files"] = [p.decode("utf-8", "replace")[:240] for p in issue.paths[:20]]
     audit(db, row.project_id, "plan.conflict", "runner", detail, row.id)
 
 

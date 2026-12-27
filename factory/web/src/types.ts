@@ -226,6 +226,7 @@ export type Event = {
 };
 export type ConflictSummary = {
   counts: Record<string, number>;
+  merge_attempts?: number;
   open: number;
   resolved: number;
   claims: number;

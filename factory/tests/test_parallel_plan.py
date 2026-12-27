@@ -289,3 +289,41 @@ def test_join_agent_receives_the_scope_of_each_verified_input(client, project, w
         prompt = instructions(worker.settings, dev, final_task, brief=context(db, final_task))
         assert all(step["title"] in prompt for step in plan["steps"][:2])
         assert all(parent.head_sha in prompt for parent in parents)
+
+
+def test_conflicting_three_input_merge_is_visible_without_a_fake_pair(client, project, worker):
+    from agensh_factory import parallel as joins
+    from agensh_factory.gitops import workspace
+
+    _, _, _, mirror = parallel(client, project, worker, leaves=3)
+    with worker.sessions.begin() as db:
+        authors = [implement(db, worker, f"branch {n}\n", "both.txt") for n in range(3)]
+        for _ in authors:
+            assert verify(db, worker).status == "staged"
+        advance(db, worker.settings)
+        db.flush()
+        row = Admission(db, 2).next()
+        issues = []
+        checkout, base, branch = workspace(
+            worker.settings, db.get(Project, row.project_id), row, conflicts=issues
+        )
+        [issue] = issues
+        assert set(issue.parents) == {a.head_sha for a in authors}
+        assert issue.paths == (b"both.txt",)
+        joins.record(db, row, issue)
+        joins.record(db, row, issue)
+        joins.ask(worker, db, row, issue)
+        assert resolve(mirror, "main") == base
+        assert not git(mirror, "branch", "--list", branch)
+        assert resolve(checkout, "HEAD") == issue.parents[0]
+    path = project_path(project) + "/conflicts"
+    meta = client.get(path + "/summary").raise_for_status().json()
+    assert meta["merge_attempts"] == 1 and meta["open"] == 0
+    page = client.get(path + "/merges?limit=1").raise_for_status().json()
+    assert not page["next_cursor"]
+    [entry] = page["items"]
+    assert entry["attempt_id"] == row.id and entry["task_id"] == row.task_id
+    assert entry["step_status"] == "question"
+    assert entry["inputs"] == list(issue.parents)
+    assert entry["files"] == ["both.txt"] and entry["path_count"] == 1
+    assert not client.get(path).json()

@@ -160,3 +160,9 @@ lượt. Không tự hủy tác vụ chỉ vì thấy lặp. Khi lỗi kiểm tr
 hai bản liên tiếp, Factory ghi nhận và nhắc agent đổi cách xử lý trong
 lượt sửa tiếp theo. Cảnh báo có thể xuất hiện khi chủ động chạy lại test,
 nên xem thêm hoạt động gần nhất và thay đổi Git trước khi dừng.
+
+Tester của bản sửa nhận SHA trước và sau cùng trích đoạn báo cáo lỗi
+gần nhất đã đối chiếu với task. Tester kiểm tra lại ca lỗi và toàn bộ yêu
+cầu của bước. Hai báo cáo thất bại giống hệt nhau trên hai commit khác
+nhau tạo cảnh báo lặp và lời nhắc đổi cách sửa. Việc này không tăng số
+lượt tự sửa hay bỏ qua kiểm thử độc lập.

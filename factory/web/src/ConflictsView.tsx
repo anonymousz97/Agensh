@@ -329,6 +329,84 @@ type Claim = {
   active: boolean;
 };
 
+type MergeAttempt = {
+  id: string;
+  attempt_id: string;
+  title: string;
+  at: number;
+  inputs: string[];
+  files: string[];
+  path_count: number;
+  step_status: string;
+};
+
+function MergeHistory({
+  root,
+  info,
+  inspect,
+}: Pick<Actions, "root" | "info"> & Pick<ViewProps, "inspect">) {
+  if (!info.merge_attempts) return null;
+  return (
+    <div role="region" aria-label="Ghép nhiều nhánh">
+      <Panel
+        title="Ghép nhiều nhánh"
+        note={`${info.merge_attempts} lần ghép có xung đột từ ba nhánh trở lên. Trạng thái hiển thị là của bước tích hợp hiện tại.`}
+      >
+        <PagedList<MergeAttempt>
+          url={root + "/merges?limit=20"}
+          observed={info.observed_at}
+        >
+          {(items) => (
+            <div className="conflict-list">
+              {items.map((item) => (
+                <article key={item.id}>
+                  <div className="conflict-top">
+                    <Badge status={item.step_status} />
+                    <strong>{item.title}</strong>
+                    <time>{date(item.at)}</time>
+                  </div>
+                  <details>
+                    <summary>
+                      {item.inputs.length} nhánh · {item.path_count} tệp xung
+                      đột
+                    </summary>
+                    <ul aria-label="Commit của từng nhánh">
+                      {item.inputs.map((sha) => (
+                        <li key={sha}>
+                          <code>{sha}</code>
+                        </li>
+                      ))}
+                    </ul>
+                    <ul aria-label="Tệp xung đột">
+                      {item.files.map((file, index) => (
+                        <li key={index}>{file}</li>
+                      ))}
+                    </ul>
+                    {item.files.length < item.path_count && (
+                      <p>
+                        Đã lưu {item.files.length} trên {item.path_count} đường
+                        dẫn.
+                      </p>
+                    )}
+                  </details>
+                  <div className="conflict-actions">
+                    <button
+                      onClickCapture={focusAttemptTrigger}
+                      onClick={() => inspect(item.attempt_id)}
+                    >
+                      Xem lần ghép {short(item.attempt_id)}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </PagedList>
+      </Panel>
+    </div>
+  );
+}
+
 export function ConflictsView({ project, data, action, inspect }: ViewProps) {
   const [status, filter] = useState("");
   const [owner, assign] = useState("");
@@ -384,6 +462,7 @@ export function ConflictsView({ project, data, action, inspect }: ViewProps) {
           Đã nhận yêu cầu {short(recent)}. Theo dõi kết quả trong hàng đợi.
         </p>
       )}
+      <MergeHistory root={root} info={info} inspect={inspect} />
       <Panel title="Hàng đợi Git" note="Lịch sử kiểm tra trên toàn dự án">
         <div className="conflict-actions conflict-filters">
           <select

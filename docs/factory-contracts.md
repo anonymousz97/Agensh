@@ -281,6 +281,14 @@ Sự kiện vận hành, bằng chứng kiểm thử và số đo token có ngu�
 
 ## Git và tích hợp
 
+Trong `/api/projects/{project_id}/conflicts`, `GET /summary` có thêm
+`merge_attempts`, số lần ghép từ ba đầu vào phát sinh xung đột trong các
+kế hoạch đã duyệt. `GET /merges` nhận `cursor` và `limit`. Trường
+`step_status` phản ánh trạng thái hiện tại, còn `inputs` lưu các commit
+đã dùng lúc ghép. Số này nằm riêng với hàng đợi so từng cặp nhánh vì
+bản ghép trung gian chỉ tồn tại trong clone tạm. Tiền tố `parallel:` của
+khóa lệnh xung đột dành cho Factory.
+
 - Mỗi attempt dùng clone tách biệt. Đọc DAG, refs và diff theo SHA trong
   mirror. Merge check chạy ngoài request, dùng Git object directory tạm.
   Chạm cùng file và merge conflict là hai trạng thái riêng. Recheck chỉ

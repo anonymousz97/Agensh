@@ -484,6 +484,7 @@ tbody tr:focus-within {
 }
 .conflict-list article {
   padding: 16px;
+  overflow-wrap: anywhere;
 }
 .conflict-top {
   margin-bottom: 10px;

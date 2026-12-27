@@ -14,7 +14,7 @@ from .domain import Rejected, audit, get_project
 from .git_read import branches, pin
 from .gitops import GitError, mirror_path
 from .history import Cursor, Limit, _boundary
-from .models import Conflict, Event, Membership, Project, present
+from .models import Attempt, Conflict, Event, Membership, Project, Task, WorkPlan, present
 from .schemas import ConflictInput
 
 
@@ -95,6 +95,8 @@ def enqueue(db, settings, project_id, payload, user, *, parent=None, version=Non
         raise Rejected("Project not found")
     repo = mirror_path(settings, project)
     if payload.idempotency_key:
+        if payload.idempotency_key.casefold().startswith("parallel:"):
+            raise Rejected("Reserved conflict key. Choose another idempotency key")
         old = db.scalar(
             select(Conflict).where(
                 Conflict.project_id == project_id, Conflict.request_key == payload.idempotency_key
@@ -167,6 +169,30 @@ def enqueue(db, settings, project_id, payload, user, *, parent=None, version=Non
     return view(db, row, refs)
 
 
+def multi_input_merges(project_id):
+    """History of actual multi-input conflicts, separate from pairwise merge jobs."""
+    return (
+        select(Event, Task.id, Task.title, Task.status)
+        .join(Attempt, and_(Attempt.id == Event.attempt_id, Attempt.project_id == project_id))
+        .join(Task, and_(Task.id == Attempt.task_id, Task.project_id == project_id))
+        .join(
+            WorkPlan,
+            and_(
+                WorkPlan.id == Task.plan_id,
+                WorkPlan.project_id == project_id,
+                WorkPlan.run_id == Attempt.run_id,
+                WorkPlan.approved_by.is_not(None),
+            ),
+        )
+        .where(
+            Event.project_id == project_id,
+            Event.kind == "plan.conflict",
+            Event.actor == "runner",
+            Event.detail["inputs"][2].as_string().is_not(None),
+        )
+    )
+
+
 def register_conflicts(app, DB, USER, settings):
     router = APIRouter(prefix="/api/projects/{project_id}", tags=["conflicts"])
 
@@ -221,12 +247,43 @@ def register_conflicts(app, DB, USER, settings):
             "open": unresolved,
             "resolved": resolved,
             "claims": claims,
+            "merge_attempts": db.scalar(multi_input_merges(project_id).with_only_columns(func.count())),
             "refs": dict(matches[:60]) if refs is not None else None,
             "matching": len(matches),
             "base_sha": (refs or {}).get(project.base_branch),
             "observed_at": time.time(),
             "owners": conflict_owners(project_id, db, user) if db.info["role"] == "owner" else [],
         }
+
+    @router.get("/conflicts/merges")
+    def merge_page(project_id: str, cursor: Cursor = None, limit: Limit = 25, db=DB, user=USER):
+        get_project(db, project_id)
+        signer = URLSafeSerializer(settings.signing_key, salt=json.dumps(["plan-merges", project_id]))
+        query = multi_input_merges(project_id)
+        if cursor:
+            at, key = _boundary(signer, cursor)
+            query = query.where(or_(Event.created_at < at, and_(Event.created_at == at, Event.id < key)))
+        rows = db.execute(query.order_by(Event.created_at.desc(), Event.id.desc()).limit(limit + 1)).all()
+        following = None
+        if len(rows) > limit:
+            rows.pop()
+            last = rows[-1][0]
+            following = signer.dumps([last.created_at, last.id])
+        items = [
+            dict(
+                id=event.id,
+                attempt_id=event.attempt_id,
+                task_id=task_id,
+                title=title,
+                step_status=status,
+                at=event.created_at,
+                inputs=event.detail["inputs"],
+                files=event.detail.get("files", []),
+                path_count=event.detail["count"],
+            )
+            for event, task_id, title, status in rows
+        ]
+        return {"items": items, "next_cursor": following}
 
     @router.get("/conflicts/page")
     def conflict_page(
