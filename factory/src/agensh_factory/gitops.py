@@ -136,7 +136,7 @@ def integrate(settings, project, attempt):
     return head
 
 
-def workspace(settings, project, attempt):
+def workspace(settings, project, attempt, *, conflicts=None):
     repository = mirror_path(settings, project)
     base = resolve(repository, project.base_branch)
     start = base
@@ -149,9 +149,13 @@ def workspace(settings, project, attempt):
     path.parent.mkdir(parents=True, exist_ok=True)
     git(path.parent, "clone", "--no-local", "--no-hardlinks", "--", str(repository), str(path), timeout=120)
     branch = "factory/" + attempt.id
-    git(path, "checkout", "-b", branch, start)
     git(path, "config", "user.name", "Factory Worker")
     git(path, "config", "user.email", "worker@localhost")
+    if pinned and pinned.get("kind") == "stage" and pinned.get("incoming"):
+        from .parallel import merge
+
+        start = merge(path, pinned, conflicts)
+    git(path, "checkout", "-b", branch, start)
     return path, base, branch
 
 

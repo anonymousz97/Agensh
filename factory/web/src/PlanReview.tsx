@@ -3,6 +3,8 @@ import { Badge, short } from "./components";
 import { roleNames } from "./agents";
 import {
   canAssign,
+  combined,
+  integrationInputs,
   pendingExchange,
   type Plan,
   type PlanItem,
@@ -173,6 +175,8 @@ function Editor({ plan, busy, act }: Props) {
   const [editing, edit] = useState(false);
   const [confirm, ask] = useState(false);
   const [steps, set] = useState(plan.steps);
+  const inputs = integrationInputs(plan.workflow, steps);
+  const total = steps.length + Number(inputs.length > 0);
   const [summary, setSummary] = useState(plan.summary ?? "");
   function update(i: number, change: Partial<Step>) {
     set(steps.map((s, j) => (i === j ? { ...s, ...change } : s)));
@@ -204,7 +208,7 @@ function Editor({ plan, busy, act }: Props) {
   return (
     <div className="plan-review form">
       <div className="plan-actions">
-        <h3>Đề xuất · {steps.length} công việc</h3>
+        <h3>Đề xuất · {total} công việc</h3>
         <button type="button" onClick={() => edit(!editing)}>
           {editing ? "Xem trước" : "Chỉnh sửa"}
         </button>
@@ -283,7 +287,7 @@ function Editor({ plan, busy, act }: Props) {
                 {i > 0 && (
                   <fieldset className="plan-deps">
                     <legend>
-                      {plan.workflow === "integrated"
+                      {combined(plan.workflow)
                         ? "Phụ thuộc vào các bước"
                         : "Chờ nghiệm thu các bước"}
                     </legend>
@@ -346,8 +350,27 @@ function Editor({ plan, busy, act }: Props) {
           Mỗi bước cần tên riêng.
         </p>
       )}
+      {inputs.length > 0 && (
+        <div className="plan-conversation">
+          <strong>
+            Thêm bước {total} · Tích hợp các bước {inputs.join(", ")}
+          </strong>
+          <p>
+            Developer rà soát bản ghép và chỉ sửa lỗi tích hợp nếu có. Tester
+            kiểm tra lại toàn bộ mục tiêu. Hai lượt này dùng thêm token và đã
+            tính trong số việc bạn duyệt.
+          </p>
+        </div>
+      )}
       <small>
-        {plan.workflow === "integrated" ? (
+        {plan.workflow === "parallel" ? (
+          <>
+            {steps.filter((s) => !s.depends_on.length).length} việc sẵn sàng vào
+            hàng đợi. Các bước độc lập có thể chạy song song. Bước phụ thuộc
+            nhận đúng các bản đã qua Tester. Bạn nghiệm thu bản ghép cuối một
+            lần.
+          </>
+        ) : plan.workflow === "integrated" ? (
           "Factory tự giao theo thứ tự đã duyệt. Sau khi Tester xác nhận, bước tiếp theo nhận code đã ghép tạm. Bạn chỉ nghiệm thu bản cuối."
         ) : (
           <>
@@ -393,11 +416,12 @@ function Editor({ plan, busy, act }: Props) {
               void act("approve", {
                 summary,
                 steps,
+                ...(inputs.length > 0 ? { combine_leaves: true } : {}),
                 proposal_id: plan.proposal_id,
               })
             }
           >
-            Duyệt và tự giao {steps.length} việc
+            Duyệt và tự giao {total} việc
           </button>
           <button type="button" disabled={busy} onClick={() => ask(true)}>
             Bỏ đề xuất
@@ -468,9 +492,9 @@ export function PlanReview(props: Props) {
           <h3>
             Đã nghiệm thu {items.filter((t) => t.status === "done").length}/
             {items.length} công việc
-            {plan.workflow === "integrated" &&
+            {combined(plan.workflow) &&
               plan.state !== "completed" &&
-              ` · ${items.filter((t) => t.status === "staged").length} đã ghép tạm`}
+              ` · ${items.filter((t) => t.status === "staged").length} ${plan.workflow === "parallel" ? "đã qua Tester" : "đã ghép tạm"}`}
           </h3>
           <small>
             Người duyệt · {plan.approved_by}
@@ -480,6 +504,12 @@ export function PlanReview(props: Props) {
           </small>
           <ol className="plan-steps">
             {items.map((item, i) => {
+              const waiting = items.filter(
+                (t) =>
+                  item.dependencies.includes(t.id) &&
+                  t.status !== "done" &&
+                  !(plan.workflow === "parallel" && t.status === "staged"),
+              );
               const stale =
                 plan.mirror_sha &&
                 item.status === "review" &&
@@ -505,8 +535,7 @@ export function PlanReview(props: Props) {
                         className="text-button"
                         onClick={() => inspect(item.attempt_id!)}
                       >
-                        {plan.workflow === "integrated" &&
-                        item.status === "review"
+                        {combined(plan.workflow) && item.status === "review"
                           ? "Xem bản ghép cuối"
                           : "Xem lượt"}{" "}
                         {short(item.attempt_id)}
@@ -522,58 +551,47 @@ export function PlanReview(props: Props) {
                     plan.workflow !== "integrated" &&
                     item.dependencies.length > 0 && (
                       <small>
-                        {items.some(
-                          (t) =>
-                            item.dependencies.includes(t.id) &&
-                            t.status !== "done",
-                        )
-                          ? "Đang chờ nghiệm thu bước " +
-                            items
-                              .filter(
-                                (t) =>
-                                  item.dependencies.includes(t.id) &&
-                                  t.status !== "done",
-                              )
-                              .map((t) => t.position)
-                              .join(", ")
+                        {waiting.length
+                          ? (plan.workflow === "parallel"
+                              ? "Đang chờ Tester xác nhận bước "
+                              : "Đang chờ nghiệm thu bước ") +
+                            waiting.map((t) => t.position).join(", ")
                           : "Đã đủ phụ thuộc, chờ run giao việc."}
                       </small>
                     )}
-                  {stale && plan.workflow === "integrated" && (
+                  {stale && combined(plan.workflow) && (
                     <p role="alert">
                       Nhánh nền đã đổi. Cần lập kế hoạch từ bản mới trước khi
                       nghiệm thu.
                     </p>
                   )}
-                  {stale &&
-                    plan.workflow !== "integrated" &&
-                    canAssign(plan) && (
-                      <div className="plan-actions">
-                        <small>
-                          Nhánh nền đã đổi. Ghép vào bản sao tại{" "}
-                          {short(plan.mirror_sha ?? null)} và chạy lại kiểm thử.{" "}
-                          {plan.workflow && plan.workflow !== "manual"
-                            ? "Nếu kiểm thử đạt, Factory sẽ giao lại cho Tester. Phiên này dùng thêm token."
-                            : "Không dùng thêm model."}{" "}
-                          Bạn sẽ duyệt commit mới.
-                        </small>
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            void act("recheck", {
-                              attempt_id: item.attempt_id,
-                              head_sha: item.head_sha,
-                              base_sha: plan.mirror_sha,
-                              ...(plan.workflow && plan.workflow !== "manual"
-                                ? { verify: true }
-                                : {}),
-                            })
-                          }
-                        >
-                          Kiểm tra lại trên nền mới
-                        </button>
-                      </div>
-                    )}
+                  {stale && !combined(plan.workflow) && canAssign(plan) && (
+                    <div className="plan-actions">
+                      <small>
+                        Nhánh nền đã đổi. Ghép vào bản sao tại{" "}
+                        {short(plan.mirror_sha ?? null)} và chạy lại kiểm thử.{" "}
+                        {plan.workflow && plan.workflow !== "manual"
+                          ? "Nếu kiểm thử đạt, Factory sẽ giao lại cho Tester. Phiên này dùng thêm token."
+                          : "Không dùng thêm model."}{" "}
+                        Bạn sẽ duyệt commit mới.
+                      </small>
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          void act("recheck", {
+                            attempt_id: item.attempt_id,
+                            head_sha: item.head_sha,
+                            base_sha: plan.mirror_sha,
+                            ...(plan.workflow && plan.workflow !== "manual"
+                              ? { verify: true }
+                              : {}),
+                          })
+                        }
+                      >
+                        Kiểm tra lại trên nền mới
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}

@@ -100,9 +100,10 @@ def pin(row):
 def verify_pin(settings, project, pinned):
     repository = mirror_path(settings, project)
     try:
-        if (
-            resolve(repository, "refs/heads/" + project.base_branch) == pinned["base_sha"]
-            and resolve(repository, "refs/heads/factory/" + pinned["source_id"]) == pinned["head_sha"]
+        if resolve(repository, "refs/heads/" + project.base_branch) == pinned["base_sha"] and all(
+            item["base_sha"] == pinned["base_sha"]
+            and resolve(repository, "refs/heads/factory/" + item["source_id"]) == item["head_sha"]
+            for item in (pinned, *pinned.get("incoming", []))
         ):
             return
     except (GitError, OSError, subprocess.SubprocessError):

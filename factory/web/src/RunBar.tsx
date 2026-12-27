@@ -18,6 +18,7 @@ type Command = {
 
 const workflows = {
   integrated: "Tester độc lập · Một lần duyệt cuối",
+  parallel: "Song song · Tester độc lập · Một lần duyệt cuối",
   verified: "Tester độc lập · Duyệt từng việc",
   adaptive: "Tester theo rủi ro · Duyệt từng việc",
   manual: "Duyệt từng việc · Không thêm Tester",
@@ -277,6 +278,7 @@ export function RunForm({
   const [delivery, setDelivery] = useState(
     project.require_pr ? "gitea" : "local",
   );
+  const [workerCount, changeWorkers] = useState<string | null>(null);
   const [workflow, choose] = useState<keyof typeof workflows>("integrated");
   const { data: advice } = useWorkspaceAdvice(project);
   const agentRun = runtime !== "checks";
@@ -384,9 +386,11 @@ export function RunForm({
               </select>
             </label>
             <small className="muted">
-              {workflow === "integrated"
-                ? "Duyệt kế hoạch một lần. Factory làm lần lượt trên bản Git tạm. Bạn duyệt cuối cho toàn bộ thay đổi."
-                : "Các bước độc lập có thể chạy song song. Việc phụ thuộc chờ nghiệm thu từng bước."}
+              {workflow === "parallel"
+                ? "Các bước độc lập dùng chung số slot của run. Cần ít nhất 2 worker để chạy cùng lúc. Factory ghép các nhánh đã qua Tester, bạn chỉ cần một lần duyệt cuối."
+                : workflow === "integrated"
+                  ? "Duyệt kế hoạch một lần. Factory làm lần lượt trên bản Git tạm. Bạn duyệt cuối cho toàn bộ thay đổi."
+                  : "Các bước độc lập có thể chạy song song. Việc phụ thuộc chờ nghiệm thu từng bước."}
               {workflow === "adaptive"
                 ? " Factory thêm Tester cho thay đổi mã, việc phức tạp hoặc ưu tiên cao. Có thể bỏ qua với tài liệu nhẹ hoặc báo cáo chỉ đọc. Phiên Tester dùng thêm token."
                 : workflow !== "manual" &&
@@ -423,7 +427,11 @@ export function RunForm({
               type="number"
               min={1}
               max={maxWorkers}
-              defaultValue={1}
+              value={
+                workerCount ??
+                (agentRun && workflow === "parallel" && maxWorkers >= 2 ? 2 : 1)
+              }
+              onChange={(e) => changeWorkers(e.target.value)}
               required
             />
           </label>

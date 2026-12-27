@@ -10,9 +10,33 @@ from .gitops import GitError, git, mirror_path, resolve
 from .models import Attempt, Task, WorkPlan
 from .repairs import pin
 
+COMBINED = ("integrated", "parallel")
+
 
 def integrated(run, task):
-    return bool(run and run.workflow == "integrated" and task.plan_id and task.plan_step)
+    return bool(run and run.workflow in COMBINED and task.plan_id and task.plan_step)
+
+
+def combine(steps):
+    """Only a graph with several leaves needs an extra, explicitly approved verification step."""
+    used = {parent for step in steps for parent in step["depends_on"]}
+    leaves = [n for n in range(1, len(steps) + 1) if n not in used]
+    if len(leaves) <= 1:
+        return None
+    title = "Tích hợp và kiểm tra toàn bộ mục tiêu"
+    names = {" ".join(step["title"].casefold().split()) for step in steps}
+    while title.casefold() in names:
+        title += " ·"
+    return dict(
+        title=title,
+        description=(
+            "Kiểm tra bản hợp nhất các bước độc lập. Giữ nguyên chức năng đã được kiểm thử, "
+            "chỉ sửa lỗi tích hợp nếu cần. Nếu mọi thứ đã đúng, báo cáo mà không sửa tệp."
+        ),
+        criteria="Đáp ứng toàn bộ mục tiêu đã duyệt, giữ kết quả từng nhánh và kiểm tra tương tác giữa các bước.",
+        role="developer",
+        depends_on=leaves,
+    )
 
 
 def proposal_base(db, plan, base):
@@ -37,32 +61,58 @@ def current_proposal(db, settings, plan):
     proposal_base(db, plan, base)
 
 
-def earlier(db, task, run):
-    """Pin the nearest staged tip even if the approved graph has independent steps."""
-    if not integrated(run, task) or task.plan_step == 1:
-        return None
-    previous = db.scalar(
-        select(Task).where(
-            Task.project_id == task.project_id,
-            Task.plan_id == task.plan_id,
-            Task.plan_step == task.plan_step - 1,
+def parents(db, task, run):
+    """Resolve only the approved incoming edges. Serial plans always build on the previous step."""
+    if not integrated(run, task):
+        return []
+    query = select(Task).where(Task.project_id == task.project_id, Task.plan_id == task.plan_id)
+    if run.workflow == "parallel":
+        plan = active_plan(db, task, run)
+        numbers = sorted(plan.steps[task.plan_step - 1]["depends_on"])
+        if not numbers and not task.dependencies:
+            return []
+        inputs = list(db.scalars(query.where(Task.id.in_(task.dependencies)).order_by(Task.plan_step)))
+        if len(inputs) != len(task.dependencies) or [t.plan_step for t in inputs] != numbers:
+            raise Rejected("Missing approved plan dependencies")
+    elif task.plan_step == 1:
+        return []
+    else:
+        inputs = [db.scalar(query.where(Task.plan_step == task.plan_step - 1))]
+    sources = []
+    for previous in inputs:
+        source = (
+            db.get(Attempt, previous.staged_attempt_id) if previous and previous.staged_attempt_id else None
         )
-    )
-    source = db.get(Attempt, previous.staged_attempt_id) if previous and previous.staged_attempt_id else None
-    if (
-        not source
-        or previous.status != "staged"
-        or source.status != "staged"
-        or source.project_id != task.project_id
-        or source.run_id != run.id
-        or source.task_id != previous.id
-        or source.branch != "factory/" + source.id
-        or not green(source, run.checks)
-        or (source.flow or {}).get("kind") != "qa"
-        or source.flow.get("verdict") != "pass"
-    ):
-        raise Rejected("The preceding step must have a verified staged revision")
-    return source
+        if (
+            not source
+            or not depends_on(previous, task, run)
+            or source.status != "staged"
+            or source.project_id != task.project_id
+            or source.run_id != run.id
+            or source.task_id != previous.id
+            or source.branch != "factory/" + source.id
+            or not green(source, run.checks)
+            or (source.flow or {}).get("kind") != "qa"
+            or source.flow.get("verdict") != "pass"
+        ):
+            raise Rejected("The preceding step must have a verified staged revision")
+        sources.append(source)
+    return sources
+
+
+def assignment(db, task, run):
+    sources = parents(db, task, run)
+    if not sources:
+        return None
+    flow = dict(kind="stage", **pin(sources[0]))
+    if len(sources) > 1:
+        flow["incoming"] = [pin(source) for source in sources[1:]]
+    return flow
+
+
+def contains(repo, head, commits):
+    # One Git graph walk, even if a final step has twenty inputs.
+    return git(repo, "merge-base", "--independent", head, *commits) == head
 
 
 def depends_on(required, task, run):
@@ -91,13 +141,16 @@ def active_plan(db, task, run):
 
 def stage(runner, db, project, run, task, row):
     plan = active_plan(db, task, run)
-    prior = earlier(db, task, run)
+    sources = parents(db, task, run)
     repo = mirror_path(runner.settings, project)
-    if prior and (
-        prior.base_sha != row.base_sha
-        or git(repo, "merge-base", prior.head_sha, row.head_sha) != prior.head_sha
+    if any(source.base_sha != row.base_sha for source in sources) or not contains(
+        repo, row.head_sha, [row.base_sha, *(source.head_sha for source in sources)]
     ):
         raise Rejected("Candidate does not include the previous integration step")
+    if run.workflow == "parallel" and len(sources) > 1:
+        from .parallel import recheck
+
+        recheck(db, row, list({s.head_sha: s for s in sources}.values()))
     if task.plan_step == len(plan.steps):
         # Keep the real mirror untouched while the owner inspects the entire diff.
         runner.finish(db, row, "review")
@@ -124,6 +177,7 @@ def verified(db, settings, repo, project, task, run, qa):
         or flow.get("verdict") != "pass"
         or not author
         or author.status != "tested"
+        or (integrated(run, task) and (task.agent or {}).get("role") not in (None, author.agent_role))
         or qa.request_version is None
         or task.version != qa.request_version + 3
         or qa.agent_role != "tester"
@@ -175,13 +229,14 @@ def review(db, settings, project, run, task, row):
     if len(tasks) != len(plan.steps) or tasks[-1].id != task.id or task.plan_step != len(plan.steps):
         raise Rejected("Only the final step can be accepted")
     proposal_base(db, plan, row.base_sha)
-    prior = row.base_sha
+    tips = []
     chain = []
     for i, step in enumerate(tasks, 1):
         approved = plan.steps[i - 1]
         if (
             step.plan_step != i
             or step.accepted_attempt_id
+            or (step.agent or {}).get("role") != approved.get("role")
             or any(getattr(step, k) != approved[k] for k in ("title", "criteria", "description"))
             or step.dependencies != [tasks[n - 1].id for n in approved["depends_on"]]
         ):
@@ -193,9 +248,16 @@ def review(db, settings, project, run, task, row):
                 raise Rejected("Missing verified integration step")
             verified(db, settings, repo, project, step, run, candidate)
             chain.append((step, candidate))
-        if candidate.base_sha != row.base_sha or git(repo, "merge-base", prior, candidate.head_sha) != prior:
+        required = tips[-1:]
+        if run.workflow == "parallel":
+            required = [tips[n - 1] for n in approved["depends_on"]]
+        if step.id == task.id:
+            required = tips
+        if candidate.base_sha != row.base_sha or not contains(
+            repo, candidate.head_sha, [row.base_sha, *required]
+        ):
             raise Rejected("A verified integration step is missing from the reviewed tip")
-        prior = candidate.head_sha
+        tips.append(candidate.head_sha)
     return plan, chain
 
 

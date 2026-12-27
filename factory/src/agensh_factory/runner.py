@@ -19,7 +19,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from . import baseline, maintenance, plans, preparation, repairs, verification
+from . import baseline, maintenance, parallel, plans, preparation, repairs, verification
 from .activity import Recorder
 from .assignment import direct_command, identity, instructions, verify_read_only
 from .budget import interrupt_if_exhausted
@@ -405,7 +405,12 @@ class Runner:
                 )
             phase = "workspace"
             refreshing = row.runtime == "checks" and bool(row.source_sha) and bool(task.plan_step)
-            path, base, branch = workspace(self.settings, project, row)
+            conflicts = []
+            joining = (row.flow or {}).get("kind") == "stage" and row.flow.get("incoming")
+            path, base, branch = workspace(
+                self.settings, project, row, **({"conflicts": conflicts} if joining else {})
+            )
+            checkout_head = resolve(path, "HEAD") if joining else (row.flow or {}).get("head_sha", base)
             observation = observe_checkout(self.settings, attempt_id, str(path))
             with write(self.sessions) as db:
                 active, _ = self.assignment(db, attempt_id, generation)
@@ -413,10 +418,20 @@ class Runner:
                 active.checkout = observation
                 if row.runtime != "sync" and not refreshing:
                     active.base_sha = base
-                if run and run.workflow == "integrated" and task.plan_step:
+                if run and run.workflow in ("integrated", "parallel") and task.plan_step:
                     from .staging import active_plan, proposal_base
 
                     proposal_base(db, active_plan(db, task, run), base)
+                if conflicts:
+                    issue = conflicts[0]
+                    parallel.record(db, active, issue)
+                    if active.agent_profile["permissions"] != "workspace-write":
+                        raise Rejected(
+                            "A conflict needs a writable integration step. Review the project role"
+                        )
+                    if parallel.needs_answer(path, issue, task.plan_dialogue):
+                        parallel.ask(self, db, active, issue)
+                        return
             if row.runtime == "sync" or refreshing:
                 if refreshing:
                     from .plan_recheck import apply
@@ -452,7 +467,7 @@ class Runner:
                     row,
                     task,
                     checkout=path,
-                    base=(row.repair or row.flow or {}).get("head_sha", base),
+                    base=(row.repair or {}).get("head_sha", checkout_head),
                     brief=brief,
                     review_context=review_context,
                 )
@@ -477,6 +492,9 @@ class Runner:
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
                     baseline.observed(db, active, "passed")
+            if conflicts:
+                phase = "integration"
+                prompt += parallel.prepare(path, issue)
             if row.runtime == "agensh":
                 phase = "agent-acp"
                 from .acp_dispatch import command, confirmed
@@ -548,7 +566,7 @@ class Runner:
             self.checkpoint(attempt_id, generation)
             read_only = (row.agent_profile or {}).get("permissions") == "read-only"
             if read_only:
-                verify_read_only(path, (row.flow or {}).get("head_sha", base))
+                verify_read_only(path, checkout_head)
             if row.runtime in repairs.AGENTS and not refreshing:
                 phase = "plan" if task.plan_id else "clarification"
                 unchanged = not git(path, "status", "--porcelain") and (
@@ -556,7 +574,7 @@ class Runner:
                     == git(
                         path,
                         "rev-parse",
-                        (row.flow or {}).get("head_sha", base) + "^{tree}",
+                        checkout_head + "^{tree}",
                     )
                 )
                 with write(self.sessions) as db:
@@ -571,13 +589,26 @@ class Runner:
                 phase = "commit"
             if not read_only:
                 git(path, "add", "--all")
-                if row.repair and run and run.delivery == "gitea":
+                if conflicts:
+                    if not parallel.complete(path, branch, issue):
+                        with write(self.sessions) as db:
+                            active, _ = self.assignment(db, attempt_id, generation)
+                            if active.cancel_requested:
+                                raise Cancelled("Cancelled before recording a merge decision")
+                            parallel.ask(self, db, active, issue)
+                        return
+                elif row.repair and run and run.delivery == "gitea":
                     # Gitea shares status contexts by SHA. Every repair gets a
                     # distinct revision even if Git finds no new file changes.
                     git(path, "commit", "--no-verify", "--allow-empty", "-m", f"Factory repair: {row.id}")
                 elif git(path, "status", "--porcelain"):
                     git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
             head = resolve(path, "HEAD")
+            if joining:
+                from .staging import contains
+
+                if not contains(path, head, [pin["head_sha"] for pin in (row.flow, *row.flow["incoming"])]):
+                    raise Rejected("The submitted change is missing a verified input")
             observation = observe_checkout(self.settings, attempt_id, str(path))
             with write(self.sessions) as db:
                 active, _ = self.assignment(db, attempt_id, generation)

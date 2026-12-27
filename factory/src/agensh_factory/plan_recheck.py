@@ -30,7 +30,7 @@ def request(db, settings, plan, payload, user):
     from . import staging
 
     run = scoped_run(db, plan.project_id, plan.run_id, lock=True)
-    if run.workflow == "integrated":
+    if run.workflow in staging.COMBINED:
         raise Rejected("An integrated plan must be analyzed on its current base")
     if (run.workflow != "manual") != payload.verify:
         raise Rejected("Confirm the independent tester for the updated base")

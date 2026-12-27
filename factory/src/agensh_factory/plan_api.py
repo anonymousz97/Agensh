@@ -43,6 +43,7 @@ class Answer(Strict):
 
 class Approval(Proposal):
     proposal_id: Id
+    combine_leaves: bool = Field(default=False, strict=True)
 
 
 class Decision(Strict):

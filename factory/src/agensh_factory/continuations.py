@@ -53,14 +53,24 @@ def can_revise(row):
 def source_for(db, settings, project, task, run, flow):
     """Never accept a client-supplied ref, cross-task ID or stale check policy."""
     if flow["kind"] == "stage":
-        from .staging import earlier
+        from .gitops import mirror_path
+        from .models import Task
+        from .staging import parents, verified
 
-        staged = earlier(db, task, run)
-        if not staged or any(flow.get(k) != v for k, v in repairs.pin(staged).items()):
+        staged = parents(db, task, run)
+        if not staged or any(flow.get(k) != v for k, v in repairs.pin(staged[0]).items()):
             raise Rejected("Only the preceding staged step can be used")
-        repairs.verify_pin(settings, project, flow)
-        delivery_checks(db, settings, staged, run)
-        return staged
+        if flow.get("incoming", []) != [repairs.pin(row) for row in staged[1:]]:
+            raise Rejected("Staged inputs changed. Refresh the plan")
+        for row in staged:
+            repairs.verify_pin(settings, project, repairs.pin(row))
+            if run.workflow == "parallel":
+                verified(
+                    db, settings, mirror_path(settings, project), project, db.get(Task, row.task_id), run, row
+                )
+            else:
+                delivery_checks(db, settings, row, run)
+        return staged[0]
     source = db.get(Attempt, flow["source_id"])
     if (
         not source

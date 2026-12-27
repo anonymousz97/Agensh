@@ -37,6 +37,9 @@ test("operator can configure independent verification, setup and automatic timin
   await expect(
     dialog.getByRole("spinbutton", { name: /Timeout/ }),
   ).toHaveAttribute("placeholder", /1800/);
+  await workflow.selectOption("parallel");
+  await expect(dialog).toContainText("ít nhất 2 worker");
+  await expect(dialog).toContainText("một lần duyệt cuối");
   await workflow.selectOption("verified");
   const delivery = dialog.getByRole("combobox", {
     name: "Bàn giao",

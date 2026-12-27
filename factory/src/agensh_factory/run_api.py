@@ -22,7 +22,7 @@ class RunInput(BaseModel):
     harness: Literal["codex", "antigravity"] | None = None
     mgy_profile: str | None = Field(default=None, max_length=64)
     delivery: Literal["local", "gitea"] = "local"
-    workflow: Literal["manual", "verified", "integrated", "adaptive"] = "manual"
+    workflow: Literal["manual", "verified", "integrated", "parallel", "adaptive"] = "manual"
     grace_seconds: int = Field(default=60, ge=0, le=3600)
     workers: int = Field(default=1, ge=1, le=32)
     timeout: int | None = Field(default=None, ge=1, le=86400)

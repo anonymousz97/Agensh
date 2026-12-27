@@ -41,7 +41,7 @@ def _overlap(repo, left, right):
     return _paths(files(left) & files(right))
 
 
-def _check(repo, left, right):
+def merge_tree(repo, left, right):
     data, _, code = bounded(
         repo,
         "merge-tree",
@@ -57,13 +57,17 @@ def _check(repo, left, right):
     tree, *paths = data.split(b"\x00")
     if code not in (0, 1) or not SHA.fullmatch(tree.decode("ascii")):
         raise GitError("Git could not compute a merge tree")
-    files, count = _paths(paths)
-    if code == 1:
-        if not files:
-            raise GitError("Git returned no unmerged paths")
+    conflicts = {p for p in paths if p}
+    if bool(conflicts) != bool(code):
+        raise GitError("Unexpected unmerged paths from Git")
+    return tree.decode("ascii"), conflicts
+
+
+def _check(repo, left, right):
+    _, conflicts = merge_tree(repo, left, right)
+    if conflicts:
+        files, count = _paths(conflicts)
         return "confirmed", files, count
-    if files:
-        raise GitError("Unexpected unmerged paths on success")
     files, count = _overlap(repo, left, right)
     return ("overlap" if files else "clean"), files, count
 

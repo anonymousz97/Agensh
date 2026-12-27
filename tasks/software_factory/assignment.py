@@ -101,6 +101,10 @@ and your operator's replies will be provided in the next turn. Never repeat a re
     if brief:
         prompt += 'Approved context for this step only (do not implement other steps):\n'
         prompt += json.dumps({'goal': brief['goal'], 'summary': brief['summary']}, ensure_ascii=False) + '\n'
+        if brief.get('inputs'):
+            prompt += 'Earlier verified work to preserve and check for integration regressions. '
+            prompt += 'These are brief excerpts of the approved criteria, not new assignments.\n'
+            prompt += json.dumps(brief['inputs'], ensure_ascii=False) + '\n'
         messages = [json.dumps({key: entry[key] for key in ('question', 'answer')}, ensure_ascii=False)
                     for entry in brief['decisions'] if entry.get('answer')] + messages
     if messages:
@@ -139,6 +143,13 @@ def render_review_context(context):
 
 def render_continuation(flow, *, provider=None):
     if flow["kind"] == "stage":
+        if flow.get("incoming"):
+            tips = [flow["head_sha"], *(p["head_sha"] for p in flow["incoming"])]
+            return (
+                "\n\nFactory has prepared a private merge of verified inputs " + ", ".join(tips) +
+                ". Preserve every input and implement only this approved step. "
+                "Check interactions between branches. Do not create commits or move Git refs."
+            )
         return (
             "\n\nThis checkout includes earlier verified plan steps through " + flow["head_sha"] +
             ". Keep that work intact and implement only this approved step."
@@ -171,6 +182,10 @@ def render_continuation(flow, *, provider=None):
             ". Candidate: " + flow["head_sha"] + ". " + tools + retry +
             "Factory separately runs the configured suite. Never claim you ran checks you did not run. "
             "Give concrete reproducible findings and paths in the operator's language. "
+            "Check all material requirements together. Report all observed blockers in one pass. "
+            "Fail for concrete defects, missing required evidence or regressions in scope. "
+            "Distinguish optional enhancements from blockers and respect recorded operator decisions. "
+            "An inability to write test fixtures in this read-only sandbox is not by itself a defect. "
             'Return ONLY {"verdict":"pass","summary":"concise result","evidence":["observed behavior"]} '
             'or {"verdict":"fail","summary":"what needs fixing","evidence":["specific reproduction"]}. '
             "Include one to six pieces of evidence, each up to 500 characters, summary up to 1000. "

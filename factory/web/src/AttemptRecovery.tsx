@@ -42,7 +42,9 @@ function canRestartInRun(
     !task.assignment?.error &&
     run &&
     run.id !== task.delivery?.run_id &&
-    (run.workflow === "verified" || run.workflow === "integrated") &&
+    (run.workflow === "verified" ||
+      run.workflow === "integrated" ||
+      run.workflow === "parallel") &&
     run.runtime !== "checks" &&
     (!project.require_pr || run.delivery === "gitea") &&
     run.desired_state !== "stopped" &&

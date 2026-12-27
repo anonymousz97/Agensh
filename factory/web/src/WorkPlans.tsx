@@ -12,7 +12,13 @@ import { runtimeName, profileLabel } from "./agents";
 import { RunForm } from "./RunBar";
 import type { Project, RunRecord } from "./types";
 import { useObserved } from "./useObserved";
-import { canAssign, closedRun, type Plan, type PlanRow } from "./plans";
+import {
+  canAssign,
+  combined,
+  closedRun,
+  type Plan,
+  type PlanRow,
+} from "./plans";
 import { PlanReview } from "./PlanReview";
 
 function rowSummary(plan: PlanRow) {
@@ -24,7 +30,7 @@ function rowSummary(plan: PlanRow) {
   if (plan.state === "review") return "Chờ duyệt kế hoạch";
   if (plan.failed) return plan.failed + " việc cần xử lý";
   if (plan.ready_for_review)
-    return plan.workflow === "integrated"
+    return combined(plan.workflow)
       ? "Chờ duyệt cuối"
       : plan.ready_for_review + " việc chờ duyệt";
   if (plan.run_state !== "running") return "Run · " + labels[plan.run_state];
@@ -77,7 +83,8 @@ export function PlanList({
           {row.total > 0 && (
             <small>
               {row.done}/{row.total} đã nghiệm thu
-              {!!row.staged && ` · ${row.staged} đã ghép tạm`}
+              {!!row.staged &&
+                ` · ${row.staged} ${row.workflow === "parallel" ? "đã qua Tester" : "đã ghép tạm"}`}
             </small>
           )}
           <strong

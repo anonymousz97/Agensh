@@ -1,4 +1,4 @@
-import type { Repair } from "./types";
+import type { Repair, RunRecord } from "./types";
 
 export type Step = {
   title: string;
@@ -8,6 +8,20 @@ export type Step = {
   depends_on: number[];
 };
 
+export function combined(workflow: RunRecord["workflow"]) {
+  return workflow === "integrated" || workflow === "parallel";
+}
+
+export function integrationInputs(
+  workflow: RunRecord["workflow"],
+  steps: Step[],
+) {
+  if (workflow !== "parallel") return [];
+  const used = new Set(steps.flatMap((step) => step.depends_on));
+  const leaves = steps.map((_, i) => i + 1).filter((n) => !used.has(n));
+  return leaves.length > 1 ? leaves : [];
+}
+
 export type Exchange = {
   attempt_id: string;
   asked_at: number;
@@ -15,7 +29,7 @@ export type Exchange = {
   answer?: string;
   answered_by?: string;
   answered_at?: number;
-  kind?: "repair";
+  kind?: "repair" | "integration";
 };
 
 export type PlanItem = {
@@ -40,7 +54,7 @@ export type PendingQuestion = {
   title: string;
   step: number | null;
   asked_at: number;
-  kind?: "repair" | "clarify";
+  kind?: "repair" | "clarify" | "integration";
   task_id?: string;
 };
 
@@ -59,7 +73,7 @@ type PlanBase = {
   id: string;
   run_id: string;
   run_state: string;
-  workflow?: "manual" | "verified" | "integrated" | "adaptive";
+  workflow?: RunRecord["workflow"];
   project_id: string;
   goal: string;
   state: "planning" | "review" | "running" | "completed" | "discarded";

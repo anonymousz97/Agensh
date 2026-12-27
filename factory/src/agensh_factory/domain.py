@@ -192,8 +192,8 @@ def enqueue(
     if staging.integrated(run, task):
         if runtime in ("sync", "checks"):
             raise Rejected("Plan integration needs an agent and independent verification")
-        if not (repair or flow) and (prior := staging.earlier(db, task, run)):
-            flow = dict(kind="stage", source_id=prior.id, base_sha=prior.base_sha, head_sha=prior.head_sha)
+        if not (repair or flow):
+            flow = staging.assignment(db, task, run)
     for dependency in task.dependencies:
         required = get_task(db, project_id, dependency)
         if staging.depends_on(required, task, run):

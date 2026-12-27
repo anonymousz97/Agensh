@@ -4,7 +4,7 @@ import time
 
 from sqlalchemy import select
 
-from . import questions, repairs
+from . import questions, repairs, staging
 from .agents import requested_runtime
 from .domain import Rejected, audit, enqueue
 from .models import Artifact, Attempt, Project, Task, WorkPlan
@@ -242,24 +242,29 @@ def approve(db, settings, plan, payload, user):
     from .models import identifier
 
     proposal_matches(plan, payload.proposal_id)
+    run = scoped_run(db, plan.project_id, plan.run_id, lock=True)
     steps = [step.model_dump() for step in payload.steps]
+    join = staging.combine(steps) if run.workflow == "parallel" else None
+    if bool(join) != payload.combine_leaves:
+        raise Rejected("Confirm the additional integration step for independent branches")
+    if join:
+        steps.append(join)
     if plan.approved_by:
         if (plan.approved_by, plan.summary, plan.steps) == (user, payload.summary, steps):
             return
         raise Rejected("A different decision was already recorded")
     if plan.state != "review":
         raise Rejected("Plan is not awaiting approval")
-    run = scoped_run(db, plan.project_id, plan.run_id, lock=True)
     if run.state not in ("running", "paused") or run.desired_state == "stopped":
         raise Rejected("Start or resume an active run before approving a plan")
-    if run.workflow == "integrated":
-        from .staging import current_proposal
-
-        current_proposal(db, settings, plan)
+    if run.workflow in staging.COMBINED:
+        staging.current_proposal(db, settings, plan)
     context = routing_context(db, plan.project_id)
     tasks = []
-    for n, step in enumerate(payload.steps, 1):
-        selection = {"role": step.role} if step.role else None
+    for n, step in enumerate(steps, 1):
+        selection = {"role": step["role"]} if step["role"] else None
+        if step is join:
+            selection["kind"] = "review"
         # Reject impossible assignments, including the dependent steps, before writing anything.
         resolve_agent(context, selection, run, run.runtime)
         tasks.append(
@@ -268,11 +273,11 @@ def approve(db, settings, plan, payload, user):
                 project_id=plan.project_id,
                 plan_id=plan.id,
                 plan_step=n,
-                title=step.title,
-                description=step.description,
-                criteria=step.criteria,
+                title=step["title"],
+                description=step["description"],
+                criteria=step["criteria"],
                 agent=selection,
-                dependencies=[tasks[ref - 1].id for ref in step.depends_on],
+                dependencies=[tasks[ref - 1].id for ref in step["depends_on"]],
             )
         )
     plan.approved_by, plan.dispatch_by, plan.approved_at = user, user, time.time()
@@ -311,7 +316,19 @@ def context(db, task):
     planner = db.scalar(
         select(Task).where(Task.plan_id == plan.id, Task.project_id == task.project_id, Task.plan_step == 0)
     )
-    return dict(goal=plan.goal, summary=plan.summary, decisions=planner.plan_dialogue or [])
+    result = dict(goal=plan.goal, summary=plan.summary, decisions=planner.plan_dialogue or [])
+    if task.plan_step > 1 and scoped_run(db, plan.project_id, plan.run_id).workflow == "parallel":
+        numbers = plan.steps[task.plan_step - 1]["depends_on"]
+        if task.plan_step == len(plan.steps):
+            numbers = range(1, task.plan_step)
+        if numbers:
+            # Give both the developer and the independent tester bounded acceptance context.
+            limit = min(1500, 6000 // len(numbers))
+            result["inputs"] = [
+                dict(step=n, title=plan.steps[n - 1]["title"], criteria=plan.steps[n - 1]["criteria"][:limit])
+                for n in numbers
+            ]
+    return result
 
 
 def can_dispatch(db, settings, plan):
@@ -364,18 +381,21 @@ def advance(db, settings):
             next_step = next((t for t, _ in rows if t.status != "staged"), None)
             ready = [next_step] if next_step and next_step.status == "backlog" else []
         else:
+            available = done
+            if run.workflow == "parallel":
+                available = {t.id for t, _ in rows if t.status == "staged" and t.staged_attempt_id}
             ready = [
-                task for task, _ in rows if task.status == "backlog" and done.issuperset(task.dependencies)
+                task
+                for task, _ in rows
+                if task.status == "backlog" and available.issuperset(task.dependencies)
             ]
         if not ready:
             continue
         try:
             if not can_dispatch(db, settings, plan):
                 raise Rejected("The approving operator no longer has project access")
-            if run.workflow == "integrated":
-                from .staging import current_proposal
-
-                current_proposal(db, settings, plan)
+            if run.workflow in staging.COMBINED:
+                staging.current_proposal(db, settings, plan)
             for task in ready:
                 assign(db, run, task, plan.dispatch_by)
         except Rejected as error:

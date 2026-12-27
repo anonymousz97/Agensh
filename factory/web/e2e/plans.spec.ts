@@ -126,6 +126,7 @@ test("Review UI preserves dependency order and never approves on Enter", async (
         ...plan,
         state: "review",
         run_state: "running",
+        workflow: "parallel",
         summary: "Ba bước có thứ tự",
         proposal_id,
         steps,
@@ -168,5 +169,14 @@ test("Review UI preserves dependency order and never approves on Enter", async (
       ],
     },
   ]);
+  await dialog.getByRole("button", { name: "Chỉnh sửa" }).click();
+  await dialog.getByRole("checkbox", { name: /Đọc nguồn/ }).uncheck();
+  await expect(dialog.getByText(/Thêm bước 3/)).toContainText("bước 1, 2");
+  const approve = dialog.getByRole("button", {
+    name: "Duyệt và tự giao 3 việc",
+  });
+  await approve.click();
+  await expect.poll(() => approvals.length).toBe(2);
+  expect(approvals[1]).toMatchObject({ combine_leaves: true, proposal_id });
   expect((await (await page.request.get(path)).json()).state).toBe("planning");
 });

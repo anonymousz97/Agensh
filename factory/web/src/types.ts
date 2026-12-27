@@ -146,7 +146,7 @@ export type RunRecord = {
   id: string;
   project_id: string;
   name: string;
-  workflow?: "manual" | "verified" | "integrated" | "adaptive";
+  workflow?: "manual" | "verified" | "integrated" | "parallel" | "adaptive";
   setup?: string[][] | null;
   runtime: "checks" | "codex" | "agensh" | "auto" | "antigravity";
   mgy_profile?: string | null;
