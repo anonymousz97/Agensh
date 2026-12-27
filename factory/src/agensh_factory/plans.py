@@ -335,10 +335,23 @@ def context(db, task):
         select(Task).where(Task.plan_id == plan.id, Task.project_id == task.project_id, Task.plan_step == 0)
     )
     result = dict(goal=plan.goal, summary=plan.summary, decisions=planner.plan_dialogue or [])
-    if task.plan_step > 1 and scoped_run(db, plan.project_id, plan.run_id).workflow == "parallel":
+    if scoped_run(db, plan.project_id, plan.run_id).workflow == "parallel":
+        result["total_steps"] = len(plan.steps)
         numbers = plan.steps[task.plan_step - 1]["depends_on"]
         if task.plan_step == len(plan.steps):
             numbers = range(1, task.plan_step)
+        else:
+            # The checkout includes the full ancestry of each input, but not
+            # independent siblings. Do not charge each reviewer for the whole DAG.
+            included = {task.plan_step}
+            for n in range(task.plan_step, 0, -1):
+                if n in included:
+                    included.update(plan.steps[n - 1]["depends_on"])
+            result["outside"] = [
+                dict(step=n, title=step["title"][:90])
+                for n, step in enumerate(plan.steps, 1)
+                if n not in included
+            ]
         if numbers:
             # Give both the developer and the independent tester bounded acceptance context.
             limit = min(1500, 6000 // len(numbers))

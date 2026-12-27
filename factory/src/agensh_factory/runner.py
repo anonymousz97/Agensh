@@ -458,13 +458,13 @@ class Runner:
                 if conflicts:
                     issue = conflicts[0]
                     parallel.record(db, active, issue)
-                    if active.agent_profile["permissions"] != "workspace-write":
-                        raise Rejected(
-                            "A conflict needs a writable integration step. Review the project role"
-                        )
-                    if parallel.needs_answer(path, issue, task.plan_dialogue):
+                    writable = active.agent_profile["permissions"] == "workspace-write"
+                    if writable and parallel.needs_answer(path, issue, task.plan_dialogue):
                         parallel.ask(self, db, active, issue)
                         return
+            # Commit the conflict and its audit even if the assigned role cannot resolve it.
+            if conflicts and not writable:
+                raise Rejected("A conflict needs a writable integration step. Review the project role")
             if row.runtime == "sync" or refreshing:
                 if refreshing:
                     from .plan_recheck import apply

@@ -107,7 +107,9 @@ def test_derived_join_is_only_created_for_multiple_sinks(client, project, worker
     assert sum(s["status"] == "assigned" for s in plan["items"][1:]) == leaves
 
 
-@pytest.mark.parametrize("change", ["dropped", "duplicated", "swapped", "drift", "checks", "author"])
+@pytest.mark.parametrize(
+    "change", ["dropped", "duplicated", "swapped", "drift", "checks", "author", "missing_session"]
+)
 def test_all_inputs_are_revalidated_before_an_agent_can_run(client, project, worker, change):
     run, _, _, mirror = parallel(client, project, worker)
     join, parents = roots(worker)
@@ -132,10 +134,34 @@ def test_all_inputs_are_revalidated_before_an_agent_can_run(client, project, wor
             git(mirror, "update-ref", "refs/heads/" + parents[1].branch, parents[1].base_sha)
         elif change == "checks":
             db.get(Attempt, parents[1].id).checks = []
+        elif change == "missing_session":
+            db.get(Attempt, parents[1].flow["source_id"]).native_session = None
         else:
             db.get(Attempt, parents[1].flow["source_id"]).status = "failed"
         with pytest.raises(Rejected):
             check(flow)
+
+
+def test_read_only_join_persists_the_conflict_before_failing(client, project, worker):
+    from agensh_factory.models import Conflict, Event
+
+    _, _, _, mirror = parallel(client, project, worker)
+    key, parents = roots(worker, conflict=True)
+    with worker.sessions.begin() as db:
+        row = Admission(db, 2).next()
+        assert row.id == key
+        row.agent_profile = {**row.agent_profile, "permissions": "read-only"}
+        worker.generations[key] = row.generation
+    worker.execute(key)
+    with worker.sessions() as db:
+        row = db.get(Attempt, key)
+        assert row.status == "failed" and "writable integration" in row.error
+        assert row.native_session is None
+        issue = db.scalars(select(Conflict)).one()
+        assert issue.status == "confirmed" and issue.files == ["both.txt"]
+        event = db.scalars(select(Event).where(Event.attempt_id == key, Event.kind == "plan.conflict")).one()
+        assert event.detail["id"] == issue.id and event.detail["inputs"] == [p.head_sha for p in parents]
+        assert resolve(mirror, "main") == parents[0].base_sha
 
 
 def test_conflicted_tips_never_publish_markers_or_drop_a_parent(client, project, worker):
@@ -276,6 +302,40 @@ def test_dependency_is_dispatched_without_waiting_for_unrelated_branch(client, p
         assert not db.scalar(select(Attempt.id).where(Attempt.task_id == plan["items"][4]["id"]))
 
 
+def test_scopes_separate_parallel_siblings_from_final_goal(client, project, worker):
+    from agensh_factory.assignment import instructions
+    from agensh_factory.plans import context
+
+    _, url, body = proposed(client, project, workflow="parallel", workers=2)
+    with worker.sessions.begin() as db:
+        mirror = mirror_path(worker.settings, db.get(Project, project["id"]))
+        db.get(Attempt, body["proposal_id"]).base_sha = resolve(mirror, "main")
+    body["steps"] = [
+        dict(body["steps"][0], title=name, depends_on=parents, criteria="Check " + name)
+        for name, parents in [
+            ("Contract", []),
+            ("Backend API", [1]),
+            ("UI components", [1]),
+            ("Keyboard interactions", [3]),
+            ("Integrated checkout", [2, 4]),
+        ]
+    ]
+    plan = client.post(url + "/approve", json=body).raise_for_status().json()
+    with worker.sessions.begin() as db:
+        root = Admission(db, 2).next()
+        task = db.get(Task, root.task_id)
+        prompt = instructions(worker.settings, root, task, brief=context(db, task))
+        assert "parallel step 1 of 5" in prompt and "Backend API" in prompt
+        assert "Check Backend API" not in prompt
+        fourth = db.get(Task, plan["items"][4]["id"])
+        brief = context(db, fourth)
+        assert [x["step"] for x in brief["inputs"]] == [3]
+        assert [x["step"] for x in brief["outside"]] == [2, 5]
+        last = context(db, db.get(Task, plan["items"][5]["id"]))
+        assert "outside" not in last
+        assert [x["step"] for x in last["inputs"]] == [1, 2, 3, 4]
+
+
 def test_join_agent_receives_the_scope_of_each_verified_input(client, project, worker):
     from agensh_factory.assignment import instructions
     from agensh_factory.plans import context
@@ -289,6 +349,7 @@ def test_join_agent_receives_the_scope_of_each_verified_input(client, project, w
         prompt = instructions(worker.settings, dev, final_task, brief=context(db, final_task))
         assert all(step["title"] in prompt for step in plan["steps"][:2])
         assert all(parent.head_sha in prompt for parent in parents)
+        assert "final combined checkout" in prompt
 
 
 def test_conflicting_three_input_merge_is_visible_without_a_fake_pair(client, project, worker):

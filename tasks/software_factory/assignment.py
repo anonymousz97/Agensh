@@ -110,13 +110,30 @@ and your operator's replies will be provided in the next turn. Never repeat a re
             prompt += (
                 'Factory proposes an integration step for multiple leaves before approval. '
                 'Declare real dependencies and agree on shared interfaces before branching. '
-                'Keep closely coupled changes together.\n'
+                'Keep closely coupled changes together. If a step needs another implementation '
+                'to meet its own criteria, declare that prerequisite. For parallel interface work, '
+                'give each branch a contract it can test independently.\n'
             )
         elif workflow == 'integrated':
             prompt += 'Factory executes the approved steps in order on successive verified commits.\n'
     elif brief:
         prompt += 'Approved context for this step only (do not implement other steps):\n'
         prompt += json.dumps({'goal': brief['goal'], 'summary': brief['summary']}, ensure_ascii=False) + '\n'
+        if brief.get('outside'):
+            prompt += (
+                f"This is parallel step {position} of {brief['total_steps']}. "
+                "The steps below are outside this checkout, even if their branches exist. "
+                "Evaluate this step against its own criteria, the agreed interface and included inputs. "
+                "Check integration risks and real regressions. Test an interface in isolation where possible. "
+                "Do not fetch sibling work or fail solely because a sibling is absent. "
+                "Report deferred integration checks for the final combined review.\n"
+            )
+            prompt += json.dumps(brief['outside'], ensure_ascii=False) + '\n'
+        elif brief.get('total_steps'):
+            prompt += (
+                'This is the final combined checkout. Verify the entire approved goal, '
+                'including cross-branch behavior and all deferred integration checks.\n'
+            )
         if brief.get('inputs'):
             prompt += 'Earlier verified work to preserve and check for integration regressions. '
             prompt += 'These are brief excerpts of the approved criteria, not new assignments.\n'
