@@ -55,7 +55,7 @@ def test_run_completion_locks_parent_before_audit(settings, client, project, mon
     observed = []
     original = prepare.complete
 
-    def observe(db, row, *args):
+    def observe(db, row, *args, **kwargs):
         # The supervisor holds Project before locking Run. If it can
         # acquire Project here, inserting the checkpoint can deadlock.
         with client.app.state.sessions.begin() as monitor:
@@ -65,7 +65,7 @@ def test_run_completion_locks_parent_before_audit(settings, client, project, mon
                 )
             assert failure.value.orig.args[0] == 3572
         observed.append(row.id)
-        return original(db, row, *args)
+        return original(db, row, *args, **kwargs)
 
     monkeypatch.setattr(prepare, "complete", observe)
     run = create_run(client, project)
