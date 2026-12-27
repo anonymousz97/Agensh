@@ -126,7 +126,7 @@ theo attempt.
 | --- | --- |
 | Tự đến bước duyệt | Số mục tiêu đã nghiệm thu hoặc đang chờ duyệt cuối mà không hỏi hoặc cần trợ giúp, chia cho tổng đã nghiệm thu, chờ duyệt cuối và bị chặn |
 | Tự chủ trong số đã nghiệm thu | Cùng tiêu chí, chỉ xét các mục tiêu đã nghiệm thu |
-| Cần trợ giúp | Gồm câu trả lời, thao tác đóng câu hỏi, đối soát thủ công, giao lại hoặc tiếp tục kế hoạch bị chặn và các quyết định nghiệm thu trung gian. Bỏ qua duyệt kế hoạch ban đầu và duyệt cuối |
+| Cần trợ giúp | Gồm câu trả lời, thao tác đóng câu hỏi, đối soát thủ công, giao lại, tiếp tục kế hoạch bị chặn và các quyết định nghiệm thu trung gian. Mỗi lần gia hạn thành công chỉ tính cho mục tiêu có lượt giao cả trước và sau mốc đó trong cùng run. Bỏ qua duyệt kế hoạch ban đầu và duyệt cuối |
 | Tự sửa | Lượt agent đã nhận yêu cầu sửa tự động từ lỗi kiểm thử hoặc phản hồi Tester. Tách riêng việc giao lại trước biên nhận và lượt do người dùng chỉ dẫn |
 | Token | Tổng đầu vào và đầu ra đo được của Planner, tác giả, Tester và các lần sửa. Cache đã nằm trong đầu vào. Dấu * cho biết còn thiếu dữ liệu |
 

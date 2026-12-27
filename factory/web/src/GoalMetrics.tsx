@@ -10,6 +10,7 @@ type Counts = {
   answers: number;
   auto_fixes: number;
   manual_retries: number;
+  renewals: number;
   intermediate_reviews: number;
   interventions: number;
   requeues: number;
@@ -178,6 +179,7 @@ export function GoalMetrics({
                 </span>
                 <small>
                   {g.interventions} can thiệp · {g.loop_warnings} cảnh báo lặp
+                  {g.renewals > 0 && ` · ${g.renewals} lần gia hạn run`}
                 </small>
               </div>
             </li>

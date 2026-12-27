@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import and_, func, or_, select
 
-from .models import Attempt, Event, Run, Task, Usage, WorkPlan
+from .models import Attempt, Event, Run, RunCommand, Task, Usage, WorkPlan
 from .optimization import WARNINGS
 from .repairs import AGENTS
 from .usage_queries import READ_MEASURED, TEAM, TOKENS, summed
@@ -88,6 +88,7 @@ class Goal:
     steps: dict = field(default_factory=dict)
     flags: dict = field(default_factory=lambda: defaultdict(set))
     resumes: int = 0
+    renewals: int = 0
 
     @property
     def work(self):
@@ -165,6 +166,7 @@ def cohort(db, project_id, run_id, limit):
         Attempt.recovery.is_not(None).label("recovered"),
         Attempt.independent_qa,
         Run.workflow,
+        Run.renewed_at,
         Run.state.label("run_state"),
     ).order_by(Attempt.created_at, Attempt.id)
     owners = {}
@@ -178,6 +180,33 @@ def cohort(db, project_id, run_id, limit):
             plans.add(row.plan_id)
     if plans:
         attach_plans(db, project_id, goals, plans)
+    if any(row.renewed_at is not None for _, _, row in owners.values()):
+        # A renewal is an intervention only for work spanning that command.
+        # Ignore other goals on the run, and renewals after the last attempt.
+        windows = (
+            query(
+                key.label("goal_id"),
+                Attempt.run_id,
+                func.min(Attempt.created_at).label("first_at"),
+                func.max(Attempt.created_at).label("last_at"),
+            )
+            .where(Run.renewed_at.is_not(None))
+            .group_by(key, Attempt.run_id)
+            .subquery()
+        )
+        crossed = (
+            select(windows.c.goal_id, func.count())
+            .join(RunCommand, RunCommand.run_id == windows.c.run_id)
+            .where(
+                RunCommand.action == "renew",
+                RunCommand.state == "succeeded",
+                RunCommand.created_at > windows.c.first_at,
+                RunCommand.created_at <= windows.c.last_at,
+            )
+            .group_by(windows.c.goal_id)
+        )
+        for goal_id, count in db.execute(crossed):
+            goals[goal_id].renewals = count
     assigned = query(Attempt.id, Attempt.run_id, Attempt.generation).subquery()
     attach_flags(db, project_id, owners, assigned)
     attach_costs(db, project_id, owners, assigned)

@@ -201,6 +201,45 @@ def test_manual_intermediate_approval_and_plan_resume_are_counted(client, projec
     assert row["outcome"] == "accepted" and not row["autonomous"]
 
 
+def test_only_renewals_crossed_by_the_same_goal_count_as_interventions(client, project):
+    from agensh_factory.models import Run, RunCommand
+
+    run = create_run(client, project, runtime="codex", workflow="parallel")
+    with client.app.state.sessions.begin() as db:
+        db.get(Run, run["id"]).renewed_at = 30.0
+        plan = goal(db, project, run, "completed")
+        attempt(db, work(db, project, plan=plan, index=0), run, "planned", created_at=10.0)
+        attempt(db, work(db, project, plan=plan, index=1), run, "accepted", created_at=20.0)
+        standalone = work(db, project)
+        attempt(db, standalone, run, "accepted", created_at=11.0)
+        for n, (when, action, result) in enumerate(
+            [
+                (5, "renew", "succeeded"),
+                (12, "renew", "failed"),
+                (13, "start", "succeeded"),
+                (15, "renew", "succeeded"),
+                (30, "renew", "succeeded"),
+            ],
+            1,
+        ):
+            db.add(
+                RunCommand(
+                    run_id=run["id"],
+                    version=n,
+                    actor="operator",
+                    idempotency_key=f"action-{n}",
+                    created_at=when,
+                    action=action,
+                    state=result,
+                )
+            )
+    result = read(client, project, run_id=run["id"])
+    by_kind = {g["kind"]: g for g in result["goals"]}
+    assert result["summary"]["renewals"] == 1
+    assert by_kind["plan"]["interventions"] == 1 and not by_kind["plan"]["autonomous"]
+    assert by_kind["task"]["renewals"] == 0 and by_kind["task"]["autonomous"]
+
+
 def test_unstarted_steps_and_failed_review_cannot_look_complete(client, project):
     run = create_run(client, project, runtime="codex", workflow="parallel")
     with client.app.state.sessions.begin() as db:

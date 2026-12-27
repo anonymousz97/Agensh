@@ -21,6 +21,7 @@ COUNTERS = (
     "auto_fixes",
     "testers",
     "manual_retries",
+    "renewals",
     "intermediate_reviews",
     "interventions",
     "requeues",
@@ -57,7 +58,7 @@ def outcome(goal):
 
 
 def goal_result(goal):
-    counts = Counter()
+    counts = Counter(renewals=goal.renewals)
     costs = Cost()
     result = outcome(goal)
     latest = max((s.last for s in goal.steps.values()), key=lambda r: (r.created_at, r.id))
@@ -99,6 +100,7 @@ def goal_result(goal):
         + counts["manual_retries"]
         + counts["manual_actions"]
         + counts["intermediate_reviews"]
+        + counts["renewals"]
         + goal.resumes
     )
     autonomous = result in FINAL and not counts["questions"] and not counts["interventions"]
