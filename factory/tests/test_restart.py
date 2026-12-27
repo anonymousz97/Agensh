@@ -1,9 +1,34 @@
 """Kill only the disposable API and worker. A real check survives the supervisor."""
 
 import json
+import os
 
+import pytest
 from conftest import dispatch, task
-from process_host import Host, gone, kill, until
+from process_host import Host, gone, kill, until, wait_gone
+
+
+def test_wait_for_exit_only_accepts_a_missing_process_group(monkeypatch):
+    probes = iter([PermissionError(), None, ProcessLookupError()])
+
+    def probe(pid, signal):
+        assert (pid, signal) == (1234, 0)
+        result = next(probes)
+        if result:
+            raise result
+
+    monkeypatch.setattr(os, "killpg", probe)
+    wait_gone(1234)
+    assert next(probes, "done") == "done"
+
+    def denied(pid, signal):
+        raise PermissionError
+
+    monkeypatch.setattr(os, "killpg", denied)
+    with pytest.raises(AssertionError, match="Timed out"):
+        wait_gone(1234, timeout=0.05)
+    with pytest.raises(PermissionError):
+        gone(1234)
 
 
 def test_api_and_runner_crash_recovery(settings, client, project, repository, tmp_path):
@@ -52,7 +77,7 @@ def test_api_and_runner_crash_recovery(settings, client, project, repository, tm
                 )
                 assert web.get(path).json()["status"] == "unknown"
                 release.touch()
-                until(lambda: gone(metadata["pid"]))
+                wait_gone(metadata["pid"])
                 assert host.recover(attempt).returncode == 0
                 assert web.get(path).json()["status"] == "failed"
                 assert host.recover(attempt).returncode != 0
@@ -106,7 +131,7 @@ def test_worker_crash_keeps_filtered_check_snapshot(settings, client, project, t
             assert not gone(process["pid"])
             assert host.recover(attempt).returncode != 0
             release.touch()
-            until(lambda: gone(process["pid"]))
+            wait_gone(process["pid"])
             assert host.recover(attempt).returncode == 0
             row = client.get(view).raise_for_status().json()
             assert row["status"] == "failed" and not row["checks"]

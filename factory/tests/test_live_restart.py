@@ -6,7 +6,7 @@ import signal
 
 import pytest
 from conftest import task
-from process_host import Host, gone, kill, until
+from process_host import Host, gone, kill, until, wait_gone
 from test_runs import action, create_run, dispatch_run, latest
 
 
@@ -20,6 +20,8 @@ def test_recover_live_codex_after_sigkill(settings, client, project, repository)
         client,
         project,
         runtime="agensh",
+        model="gpt-6.2-sol",
+        auto_recover=True,
         timeout=150,
         duration=280,
         token_limit=250000,
@@ -67,7 +69,7 @@ def test_recover_live_codex_after_sigkill(settings, client, project, repository)
         with host.worker() as replacement:
             until(lambda: view()["status"] == "unknown")
             assert dispatch_run(client, project, run, item).json()["id"] == attempt
-            until(lambda: gone(pid), 185)
+            wait_gone(pid, 185)
             pid = None
             native = json.loads((directory / "acp" / "receipt.json").read_text())
             assert native["state"] == "completed" and native["native_session"] == view()["native_session"]
@@ -78,6 +80,7 @@ def test_recover_live_codex_after_sigkill(settings, client, project, repository)
             result = view()
             assert result["status"] == "failed" and result["head_sha"] is None
             assert client.get(root + "/progress").json()["accepted"] == 0
+            assert not events("attempt.requeued")
             assert len(events("session.begin")) == len(events("attempt.granted")) == 1
             [recovery] = events("attempt.recovered")
             assert recovery["detail"]["receiver"] == "completed"
@@ -108,7 +111,8 @@ def test_recover_live_codex_after_sigkill(settings, client, project, repository)
         if pid and not gone(pid):
             os.killpg(pid, signal.SIGTERM)
             try:
-                until(lambda: gone(pid), 10)
+                wait_gone(pid, 10)
             except AssertionError:
-                os.killpg(pid, signal.SIGKILL)
-                until(lambda: gone(pid))
+                if not gone(pid):
+                    os.killpg(pid, signal.SIGKILL)
+                    wait_gone(pid)

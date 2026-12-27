@@ -125,7 +125,7 @@ Không dùng `factory recover` để bỏ qua bước này. Xem thêm
 | Mất phản hồi sau push và sau mở PR | `test_publish_recovery.py` | Giữ đúng branch, chỉ một PR, ngăn retry trước khi đối soát |
 | Dừng quanh merge | `test_integration.py` | Đọc lại commit đã merge hoặc chờ rút quyết định có xác minh |
 | Nhóm tiến trình đang thoát sau SIGTERM/SIGKILL | `test_runner_failures.py`, `test_live_factory.py` | Sau EPERM chỉ thử tín hiệu 0 trong tối đa hai giây. Giữ slot nếu vẫn bị từ chối hoặc nhóm còn tồn tại |
-| Dừng worker sau grant Codex thật | `test_live_restart.py` | Ghi đủ usage, không chạy lại, không tự nghiệm thu |
+| Dừng worker sau grant Codex thật | `test_live_restart.py` | Với `auto_recover` bật và `gpt-6.2-sol`, giữ usage, không chạy lại lượt đã nhận và không tự nghiệm thu |
 
 SQLite và MySQL 8.4 qua trên máy macOS ARM64. Dừng API và runner bằng SIGKILL
 chỉ trên tiến trình thử. Các lỗi giao dịch và ranh giới gửi PR/merge dùng
@@ -137,6 +137,14 @@ receiver vẫn hoàn tất trên clone riêng. Đối soát nhập thêm 10 even
 3 usage records tổng 49.318 token, không thay đổi repo nguồn và không tạo
 attempt thứ hai. Gọi CLI lại không thay đổi số token. Không khẳng định host
 mất điện, PID namespace khác hoặc model khác có cùng cách thoát tiến trình.
+
+Ngày 27-12-2026, chạy lại trên SQLite riêng với `gpt-6.2-sol` và bật
+`auto_recover`. Trong run `3963a483`, worker bị dừng sau khi cấp quyền
+cho lượt `61b32234`. Worker mới giữ lượt ở `unknown` đến khi người vận
+hành xác nhận tiến trình đã thoát. Lượt đó kết thúc ở `failed`, chưa có
+commit được nghiệm thu. Factory ghi lại 14 sự kiện và 57.051 token từ
+ba bản ghi. Gửi lại lệnh không tạo lượt thứ hai và không tính trùng token.
+Đây là phép thử ngăn chạy trùng khi một phiên thật đã nhận việc.
 
 ```sh
 uv run --project factory --locked pytest -c factory/pyproject.toml factory/tests/test_restart.py factory/tests/test_recovery.py factory/tests/test_reconcile.py

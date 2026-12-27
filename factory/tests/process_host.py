@@ -31,6 +31,19 @@ def gone(pid):
     return False
 
 
+def wait_gone(pid, timeout=20):
+    """macOS can briefly deny a probe while the last group member exits."""
+
+    def confirmed():
+        try:
+            return gone(pid)
+        except PermissionError:
+            # An inconclusive probe never proves exit. Keep one-off probes strict.
+            return False
+
+    until(confirmed, timeout)
+
+
 class Host:
     def __init__(self, settings):
         self.data = settings.data
