@@ -246,6 +246,17 @@ số lần gửi lại lệnh, không phải số lần chạy lại agent. Phé
 Kiểm tra ngắt ngay trước và sau khi nhận lệnh nằm riêng ở
 [test_safe_recovery.py](../factory/tests/test_safe_recovery.py).
 
+Để kiểm tra MySQL, dùng một instance thử riêng có schema `factory_test`
+rỗng. Đặt `FACTORY_TEST_MYSQL_URL` trong môi trường của tiến trình, theo
+dạng `mysql+pymysql://USER:PASSWORD@HOST:PORT/factory_test`. Không thêm
+tham số vào URL. Lệnh sau chỉ khởi tạo khi lấy được khóa riêng và không
+có bảng. Thư mục Git và dữ liệu tạm cục bộ được dọn sau phép thử. Dữ
+liệu DB còn lại để kiểm tra, có thể bỏ instance thử sau khi đối chiếu.
+
+```bash
+make -C factory endurance-mysql SOAK_SECONDS=172800 SOAK_INTERVAL=25
+```
+
 ## Diễn tập đã thực hiện
 
 Ngày 2026-12-23, `factory/tests/test_compose.py` dựng cụm riêng trên Docker

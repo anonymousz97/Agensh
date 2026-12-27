@@ -1,21 +1,25 @@
-"""Exercise real HTTP, Git, SQLite and worker processes on two disposable repositories."""
+"""Exercise HTTP, Git, SQLite or MySQL, and worker processes on two disposable repositories."""
 
 import argparse
 import json
+import os
 import secrets
-import sqlite3
 import sys
 import tempfile
 import time
-from contextlib import closing
+from contextlib import ExitStack
 from pathlib import Path
 
 from process_host import Host, kill, until
 from pwdlib import PasswordHash
+from sqlalchemy import func, inspect, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 from agensh_factory.config import Settings
-from agensh_factory.db import migrate
+from agensh_factory.db import connect, migrate
 from agensh_factory.gitops import git
+from agensh_factory.models import Usage
 
 
 def create(client, folder, name):
@@ -109,47 +113,77 @@ def review(client, root, repo, aid):
     return row
 
 
-def audit(database, cycles):
-    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
-        assert db.execute("pragma integrity_check").fetchone() == ("ok",)
-        assert not db.execute("pragma foreign_key_check").fetchall()
-        assert db.execute("select count(*) from usage").fetchone() == (0,)
-        assert db.execute(
+def mysql_guard(stack):
+    """Share the pytest schema lock. Never use the installed service or drop existing tables."""
+    url = os.getenv("FACTORY_TEST_MYSQL_URL", "")
+    try:
+        target = make_url(url)
+        if target.drivername != "mysql+pymysql" or target.database != "factory_test" or target.query:
+            raise ValueError
+    except (ArgumentError, ValueError):
+        raise ValueError("Set FACTORY_TEST_MYSQL_URL to a fresh MySQL factory_test database") from None
+    engine, _ = connect(url)
+    stack.callback(engine.dispose)
+    db = stack.enter_context(engine.connect())
+    if db.scalar(text("SELECT GET_LOCK('agensh_factory_test_reset', 0)")) != 1:
+        raise RuntimeError("Endurance needs exclusive use of factory_test")
+    if db.scalar(text("SELECT DATABASE()")) != "factory_test" or inspect(db).get_table_names():
+        raise RuntimeError("Use an empty factory_test database")
+    db.commit()
+    return url, db
+
+
+def audit(db, cycles):
+    read = db.exec_driver_sql
+    if db.dialect.name == "sqlite":
+        assert read("pragma integrity_check").fetchone() == ("ok",)
+        assert not read("pragma foreign_key_check").fetchall()
+    else:
+        assert read("SELECT IS_USED_LOCK('agensh_factory_test_reset') = CONNECTION_ID()").scalar() == 1
+    expected = cycles * 2
+    assert db.scalar(select(func.count()).select_from(Usage)) == 0
+    assert (
+        read(
             """select count(*) from attempts a join runs r on a.run_id=r.id
-               where a.project_id=r.project_id and r.auto_recover=1"""
-        ).fetchone() == (cycles * 2,)
-        expected = cycles * 2
-        assert (
-            db.execute(
-                "select count(*),count(distinct generation),count(distinct task_id) from attempts"
-            ).fetchone()
-            == (expected,) * 3
-        )
+           where a.project_id=r.project_id and r.auto_recover=1"""
+        ).scalar()
+        == expected
+    )
+    assert (
+        read("select count(*),count(distinct generation),count(distinct task_id) from attempts").fetchone()
+        == (expected,) * 3
+    )
+    assert read("select count(*) from attempts where status='accepted' and slot is null").scalar() == expected
+    for kind in ("session.begin", "attempt.received", "session.end", "delivery.accepted"):
         assert db.execute(
-            "select count(*) from attempts where status='accepted' and slot is null"
-        ).fetchone() == (expected,)
-        for kind in ("session.begin", "attempt.received", "session.end", "delivery.accepted"):
-            assert db.execute(
-                "select count(*),count(distinct attempt_id) from events where kind=?", (kind,)
-            ).fetchone() == (expected, expected)
+            text("select count(*),count(distinct attempt_id) from events where kind=:kind"),
+            {"kind": kind},
+        ).fetchone() == (expected, expected)
+    db.commit()
 
 
-def exercise(*, seconds, interval, restart_every):
+def exercise(*, seconds, interval, restart_every, mysql=False):
     if not __debug__:
         raise RuntimeError("Endurance requires assertions enabled")
     if not (0 <= seconds <= 604800 and 0 <= interval <= 3600 and restart_every >= 1):
         raise ValueError("Choose a valid time window and restart interval")
-    with tempfile.TemporaryDirectory(prefix="factory-endurance-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="factory-endurance-") as tmp, ExitStack() as stack:
         folder = Path(tmp).resolve()
         data = folder / "state"
         data.mkdir(mode=0o700)
         repos = folder / "repos"
         repos.mkdir()
         password = secrets.token_urlsafe(30)
-        database = data / "factory.db"
+        if mysql:
+            url, database = mysql_guard(stack)
+        else:
+            url = f"sqlite:///{data / 'factory.db'}"
+            engine, _ = connect(url)
+            stack.callback(engine.dispose)
+            database = stack.enter_context(engine.connect())
         settings = Settings(
             data=data,
-            database_url=f"sqlite:///{database}",
+            database_url=url,
             repository_root=repos,
             username="operator",
             password_hash=PasswordHash.recommended().hash(password),
@@ -227,6 +261,7 @@ def exercise(*, seconds, interval, restart_every):
                     time.sleep(min(interval, max(0, seconds - (now - start))))
         assert overlaps, "Two worker slots never made progress together"
         return dict(
+            database=database.dialect.name,
             projects=len(projects),
             runs=runs,
             seconds=round(time.monotonic() - start, 2),
@@ -246,4 +281,5 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, default=3600)
     parser.add_argument("--interval", type=int, default=15)
     parser.add_argument("--restart-every", type=int, default=60)
+    parser.add_argument("--mysql", action="store_true", help="use a new empty FACTORY_TEST_MYSQL_URL")
     print(json.dumps(exercise(**vars(parser.parse_args()))))
