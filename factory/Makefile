@@ -1,5 +1,12 @@
 .DEFAULT_GOAL := test
-.PHONY: setup test check web e2e package-check acceptance compose-smoke live live-browser
+.PHONY: setup test check web e2e package-check acceptance compose-smoke live live-browser endurance
+
+SOAK_SECONDS ?= 3600
+SOAK_INTERVAL ?= 15
+
+# No model calls. This commands only disposable HTTP/worker processes and repositories.
+endurance:
+	uv run --locked python tests/endurance.py --seconds "$(SOAK_SECONDS)" --interval "$(SOAK_INTERVAL)"
 
 setup:
 	uv sync --locked

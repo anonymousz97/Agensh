@@ -80,7 +80,7 @@ class Host:
         return self.process("worker")
 
     @contextmanager
-    def api(self):
+    def api(self, *, password="test-password-123"):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
@@ -102,7 +102,7 @@ class Host:
                     return False
 
             until(ready)
-            result = client.post("/api/login", json={"username": "operator", "password": "test-password-123"})
+            result = client.post("/api/login", json={"username": "operator", "password": password})
             result.raise_for_status()
             yield api, client
 
