@@ -490,12 +490,7 @@ class Control(Base):
 def serialize(row):
     if isinstance(row, (Account, LoginSession, Artifact)):
         raise TypeError("Private records cannot be serialized")
-    # Only the authorized checkpoint projection may expose this worker evidence.
-    return {
-        column.name: getattr(row, column.name)
-        for column in row.__table__.columns
-        if not (isinstance(row, Attempt) and column.name == "worker_checkpoint")
-    }
+    return {column.name: getattr(row, column.name) for column in row.__table__.columns}
 
 
 def public_profile(profile, *, admin=False):
@@ -525,8 +520,8 @@ def present(db, row):
                 k: v for k, v in row.flow.items() if k not in ("feedback", "tester_retry_version")
             }
         result["agent_profile"] = public_profile(row.agent_profile, admin=db.info.get("admin"))
-        # Revision-scoped feedback belongs to attempt detail only.
-        result.update(workspace=None, telemetry_identity=None, affected_ci=None)
+        # Detail uses separately authorized projections. Preserve historical null fields.
+        result.update(workspace=None, telemetry_identity=None, affected_ci=None, worker_checkpoint=None)
         # Only the scoped evidence route can disclose check log content.
         result["checks"] = [{**c, "output": ""} for c in row.checks]
     if db.info.get("role") == "owner":
@@ -534,6 +529,7 @@ def present(db, row):
     for key in ("sync_key", "idempotency_key", "source_key"):
         result.pop(key, None)
     if isinstance(row, Attempt):
+        result.pop("worker_checkpoint")
         result["checks"] = [
             {
                 "head_sha": check.get("head_sha"),

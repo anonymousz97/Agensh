@@ -81,7 +81,9 @@ def observe(settings, project, run, row, path, base, head, checkout):
         if state != expected:
             return report
         # The installation owns this module. Never import a file from the attempt or source repo.
-        if (settings.agensh_root / "core/scripts/affected_checks.py").resolve().is_relative_to(settings.data):
+        root = settings.agensh_root.resolve()
+        selector = (root / "core/scripts/affected_checks.py").resolve()
+        if not selector.is_relative_to(root) or selector.is_relative_to(settings.data.resolve()):
             return {**report, "reasons": ["planner_unavailable"]}
         planner = load_core(settings.agensh_root, "factory_affected", "core/scripts/affected_checks.py")
         if getattr(planner, "VERSION", None) != 1:
@@ -123,10 +125,13 @@ def view(row):
     report = row.affected_ci
     if report is None:
         return None
+    checkout = {} if row.head_sha else (row.checkout or {})
     if (
         report.get("generation") != row.generation
         or report.get("base_sha") != row.base_sha
         or (row.head_sha and report.get("head_sha") != row.head_sha)
+        or (checkout.get("sha") and checkout["sha"] != report.get("head_sha"))
+        or (checkout.get("branch") and checkout["branch"] != "factory/" + row.id)
     ):
         return {"mode": "stale"}
     return report

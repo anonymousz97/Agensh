@@ -366,7 +366,7 @@ class Runner:
                             snapshots.snapshot(size)
                     time.sleep(0.2)
                 return process.returncode, output
-            except (Cancelled, FileNotFoundError, PermissionError, FileExistsError):
+            except (Cancelled, Rejected, FileNotFoundError, PermissionError, FileExistsError):
                 if pooled and process is None:
                     # A rejected launch or missing executable is proof no receiver started.
                     # A crash or an ambiguous handoff keeps the conservative charge.

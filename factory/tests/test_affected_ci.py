@@ -261,6 +261,14 @@ def test_dirty_checkout_custom_commands_and_stale_revisions_never_get_priority(s
     report = affected_ci.observe(*args)
     assert report["prioritized"] == [2, 3]
     row.affected_ci = report
+    row.checkout = {"sha": start, "branch": "factory/attempt"}
+    assert affected_ci.view(row) == report  # A published receipt is already pinned.
+    row.head_sha = None
+    assert affected_ci.view(row) == {"mode": "stale"}
+    row.checkout = {"sha": end, "branch": "other"}
+    assert affected_ci.view(row) == {"mode": "stale"}
+    row.checkout = checkout
+    assert affected_ci.view(row) == report
     row.head_sha = start
     assert affected_ci.view(row) == {"mode": "stale"}
     row.head_sha, row.generation = end, "replacement"
