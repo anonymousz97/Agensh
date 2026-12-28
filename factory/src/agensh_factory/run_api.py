@@ -103,6 +103,7 @@ def register_run_routes(app, DB, USER, settings):
             timeout=timeout,
             duration=payload.duration or preparation.duration(timeout),
             checks=list(project.checks),
+            affected_ci=project.affected_ci,
             harness=provider,
             **payload.model_dump(exclude={"budget_mode", "harness", "timeout", "duration"}),
         )

@@ -16,6 +16,7 @@ class ProjectInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     repository: str = Field(min_length=1, max_length=2000)
     require_pr: bool = False
+    affected_ci: bool = Field(default=False, strict=True)
     base_branch: str = Field(default="main", min_length=1, max_length=200)
     checks: list[list[str]] = Field(default_factory=list, max_length=20)
 
@@ -98,6 +99,7 @@ class ControlInput(BaseModel):
 
 class ProjectChecks(BaseModel):
     checks: list[list[str]] = Field(min_length=1, max_length=20)
+    affected_ci: bool = Field(default=False, strict=True)
 
     setup: list[list[str]] | None = Field(default=None, max_length=12)
 

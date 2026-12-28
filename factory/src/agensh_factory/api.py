@@ -246,7 +246,13 @@ def create_app(settings: Settings | None = None):
         except Exception:
             shutil.rmtree(mirror_path(settings, project).parent, ignore_errors=True)
             raise
-        audit(db, project.id, "project.created", user, {"name": project.name})
+        audit(
+            db,
+            project.id,
+            "project.created",
+            user,
+            {"name": project.name, "affected_ci": project.affected_ci},
+        )
         return project_view(project, db.info["role"])
 
     @app.get("/api/projects/{project_id}/tasks")
@@ -291,6 +297,9 @@ def create_app(settings: Settings | None = None):
         ):
             raise Rejected("Finish or resolve active attempts before changing acceptance policy")
         project.checks = payload.checks
+        if "affected_ci" in payload.model_fields_set and project.affected_ci != payload.affected_ci:
+            project.affected_ci = payload.affected_ci
+            audit(db, project_id, "project.affected_ci_updated", user, {"enabled": project.affected_ci})
         if "setup" in payload.model_fields_set:
             project.setup = payload.setup or None
             audit(db, project_id, "project.setup_updated", user, {"count": len(project.setup or [])})
