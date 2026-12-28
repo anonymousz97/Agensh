@@ -6,6 +6,19 @@ import {
   type ReactNode,
 } from "react";
 
+export function unavailableSection(name: string) {
+  return {
+    default: () => (
+      <p role="alert" className="error">
+        Không tải được {name}.{" "}
+        <button type="button" onClick={() => location.reload()}>
+          Tải lại trang
+        </button>
+      </p>
+    ),
+  };
+}
+
 export const number = (value: number) =>
   new Intl.NumberFormat("en", {
     notation: "compact",

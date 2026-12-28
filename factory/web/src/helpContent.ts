@@ -189,6 +189,11 @@ export const topics: Topic[] = [
         title: "Kiểm tra phạm vi công việc",
         body: "Trong **Giao việc lớn**, mô tả tiêu chí cùng đường dẫn tương đối như services/dashboard/src/App.tsx. Chọn **Kiểm tra phạm vi**. Nếu lệnh chỉ chạy cho module khác, bổ sung kiểm thử đúng phần cần sửa và tạo run mới. Sau khi agent hoàn thành, mở diff trong Attempt để kiểm tra những tệp thực sự thay đổi.",
       },
+      {
+        title: "Ưu tiên lệnh liên quan với Affected CI",
+        body: "Trong **Cấu hình**, bật **Affected CI cho Agensh** và tạo run mới. Khi đã có commit, mở **Xem attempt → Tóm tắt** để xem nhóm thay đổi, SHA và thứ tự chạy. Lệnh cục bộ mà Factory nhận diện được có thể chạy trước. Các kết quả sớm chỉ giúp tìm lỗi.",
+        note: "Mọi lệnh nghiệm thu vẫn phải đạt. Trên PR, Factory giữ nguyên bộ kiểm tra Docker trên cả base và head.",
+      },
     ],
   },
   {
@@ -260,6 +265,16 @@ export const topics: Topic[] = [
         title: "Đặt quyền, giới hạn và model dự phòng",
         body: "Dùng **Chỉ đọc** để khảo sát trong run nội bộ. Dùng **Đọc và sửa** khi cần tạo thay đổi hoặc PR. Đặt thời gian chờ, token mỗi lượt và số lượt song song của vai trò trong dự án. Chọn model dự phòng hỗ trợ cùng mức reasoning.",
         note: "Dự phòng chỉ áp dụng trước khi giao nếu model chính bị khóa hoặc vắng trong danh sách còn hạn. Một lượt đã giao giữ nguyên hồ sơ. Nếu gặp lỗi quota khi agent đã bắt đầu làm việc, kiểm tra kết quả trước khi thử lại. Factory không tự chạy lại lượt có thể đã thay đổi dữ liệu.",
+      },
+      {
+        title: "Chọn run theo quỹ token",
+        body: "Chủ dự án vào **Quỹ token → Tạo quỹ**. Đặt trần mềm, mức giữ chỗ và số slot. Thêm các run đã cấu hình, sắp thứ tự ưu tiên rồi giới hạn theo vai trò, loại việc và độ phức tạp nếu cần. Trong **Giao việc**, chọn **Chọn run theo quỹ** trên một task độc lập.",
+        note: "Đối chiếu quyền, model, quy trình, đích bàn giao, số token và lý do loại từng run trước khi xác nhận. Nếu dữ liệu hết hạn, kiểm tra lại. Lượt đã cấp không tự chuyển sang tài khoản khác.",
+      },
+      {
+        title: "Xác minh bài học trước khi dùng lại",
+        body: "Từ lượt cuối đã nghiệm thu, chủ dự án chọn **Ghi lại bài học từ lượt đã nghiệm thu**, chọn lệnh và mô tả kết quả đã thấy. Vào **Bài học → Xem nguồn** để kiểm chứng rồi chọn **Xác minh → Cho phép dùng lại**. Mở số lượt nhận để đối chiếu kết quả. Chọn **Lưu trữ** để ngừng cấp gợi ý.",
+        note: "Chỉ ghi thông tin có thể gửi tới model. Lượt viết mã mới có thể nhận tối đa ba bài học phù hợp trong cùng dự án. Bài học không thay thế kiểm tra, Tester hay quyền duyệt.",
       },
     ],
   },
@@ -454,6 +469,11 @@ export const topics: Topic[] = [
         body: "Trong **Token burn**, chọn toàn kỳ và bỏ lọc theo Attempt. Mở **Token theo mục tiêu** để tìm phần việc dùng nhiều token. Xem cả số lượt Tester, tự sửa, cảnh báo lặp và phần đọc cache. Bấm tên để mở lại kế hoạch hoặc lần chạy gần nhất.",
         note: "Dự báo dùng trung vị số token của các mẫu cùng dự án đã đến bước duyệt, ưu tiên cùng model và quy trình. Từ 5 mẫu, P90 cho biết mức cao trong lịch sử. Dự báo nhiều bước nhân mức từng bước với số bước, kể cả bước tích hợp. Đây là tham khảo, không tự đặt trần.",
       },
+      {
+        title: "Tiếp tục kiểm tra từ checkpoint",
+        body: "Nếu lượt viết mã bị ngắt khi đã có commit sạch, mở **Xem attempt → Checkpoint của worker**. Đối chiếu SHA và chọn **Xem diff đã lưu**. Khi đủ điều kiện, chọn **Chạy lại toàn bộ kiểm tra**. Factory tạo lượt mới trên commit đó, giữ nguyên số token cũ và không gọi lại agent viết mã.",
+        note: "Với trạng thái unknown, đối soát tiến trình cũ trước. Mọi kiểm tra đều chạy lại. Tester độc lập vẫn phải chạy nếu quy trình yêu cầu và có thể dùng thêm token.",
+      },
     ],
   },
   {
@@ -521,6 +541,16 @@ export const topics: Topic[] = [
         title: "Duyệt độc lập",
         body: "Chủ dự án khác người giao việc đăng nhập bằng tài khoản riêng. Kiểm tra base, head, CI và đường dẫn được bảo vệ. Xác nhận các tệp nhạy cảm nếu được yêu cầu, ghi lý do rồi bấm **Duyệt và xếp hàng**. Đợi worker xác minh lại, tích hợp và báo Đã nghiệm thu.",
         note: "Vai trò agent Reviewer không cấp quyền duyệt cho người dùng. Nếu SHA đã đổi, xem lại bản mới trước khi quyết định. Gitea của run là kho riêng, chưa phải repo nguồn.",
+      },
+      {
+        title: "Nghiệm thu theo từng tiêu chí",
+        body: "Trong **Cấu hình**, chủ dự án bật **Bắt buộc đối chiếu từng tiêu chí** và tạo run mới. Viết mỗi tiêu chí trên một dòng. Mở **Nghiệm thu sản phẩm**, ghi kết quả, bằng chứng và lệnh liên quan nếu có. Có thể lưu từng phần rồi quay lại.",
+        note: "Người duyệt phải lưu bản đánh giá có đủ tiêu chí đạt trên đúng phiên bản. Với kế hoạch tích hợp, đánh giá các bước trên bản cuối. Sau đó vẫn cần duyệt bàn giao và tuân thủ chính sách PR.",
+      },
+      {
+        title: "Xem và tải gói bàn giao",
+        body: "Chủ dự án chọn **Thay đổi code → Xem gói bàn giao** khi đang chờ duyệt hoặc đã nghiệm thu. Đối chiếu cặp SHA. Chọn **Xem tệp** để đọc văn bản và diff. **Tải ZIP** cung cấp bản vá, manifest và mã kiểm tra. Trình duyệt cần HTTPS hoặc localhost để xác minh trước khi lưu.",
+        note: "Gói thiếu tệp, tệp nhạy cảm hoặc không có thay đổi sẽ không có ZIP. Xem lại nội dung trước khi dùng hay chia sẻ. Tải gói không tự duyệt hoặc đưa mã lên máy chủ.",
       },
     ],
   },

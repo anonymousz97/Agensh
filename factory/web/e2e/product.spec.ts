@@ -118,4 +118,9 @@ test("owners record individual observations before approving a product revision"
         (await (await page.request.get(root + "/progress")).json()).accepted,
     )
     .toBe(1);
+  await open();
+  const bundle = modal.getByRole("region", { name: "Gói bàn giao" });
+  await bundle.getByRole("button", { name: "Xem gói bàn giao" }).click();
+  await expect(bundle).toContainText("1 kiểm tra đạt trên head");
+  await expect(bundle).toContainText("2 tiêu chí đạt (đánh giá v2)");
 });

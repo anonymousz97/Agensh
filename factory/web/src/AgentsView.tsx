@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import QuotaPanel from "./QuotaPanel";
 import type { AgentSettings, Policy, Scope } from "./agents";
 import { api } from "./api";
-import { date } from "./components";
+import { date, unavailableSection } from "./components";
 import type { Project, RunRecord } from "./types";
 import { profileLabel, runtimeName } from "./agents";
 import { AgentEditor, type EditTarget } from "./AgentEditor";
@@ -17,7 +17,9 @@ const sections = [
   "Quỹ token",
 ];
 const lessonTab = sections.length + 1;
-const LessonLibrary = lazy(() => import("./Lessons"));
+const LessonLibrary = lazy(() =>
+  import("./Lessons").catch(() => unavailableSection("bài học dự án")),
+);
 
 export function AgentsView({
   settings,

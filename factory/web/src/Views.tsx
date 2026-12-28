@@ -30,19 +30,22 @@ import {
   short,
   labels,
   focusAttemptTrigger,
+  unavailableSection,
 } from "./components";
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
 
-const ProductAcceptance = lazy(() => import("./ProductAcceptance"));
+const ProductAcceptance = lazy(() =>
+  import("./ProductAcceptance").catch(() =>
+    unavailableSection("tiêu chí nghiệm thu"),
+  ),
+);
 const ProposeLesson = lazy(() =>
-  import("./Lessons").then((m) => ({ default: m.ProposeLesson })),
+  import("./Lessons")
+    .then((m) => ({ default: m.ProposeLesson }))
+    .catch(() => unavailableSection("biểu mẫu đề xuất bài học")),
 );
 const DeliveryArtifact = lazy(() =>
-  import("./DeliveryArtifact").catch(() => ({
-    default: () => (
-      <p role="alert">Không tải được mục bàn giao. Hãy tải lại trang.</p>
-    ),
-  })),
+  import("./DeliveryArtifact").catch(() => unavailableSection("mục bàn giao")),
 );
 
 export type ViewProps = {

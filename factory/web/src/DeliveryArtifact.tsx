@@ -28,6 +28,8 @@ type Manifest = Pins & {
   attempt_id: string;
   generation: string;
   status: string;
+  checks_passed: number;
+  product: { version: number; passed: number } | null;
   files: Entry[];
   excluded: Record<string, number>;
   download: Archive | null;
@@ -163,6 +165,7 @@ export default function DeliveryArtifact({
         next.attempt_id !== item.id ||
         next.generation !== item.generation ||
         next.status !== item.status ||
+        next.checks_passed !== item.checks.length ||
         (next.download && next.download.filename !== filename)
       )
         throw new Error(mismatch);
@@ -222,6 +225,11 @@ export default function DeliveryArtifact({
             <code>
               {report.base_sha.slice(0, 12)} → {report.head_sha.slice(0, 12)}
             </code>
+            <p>
+              {report.checks_passed} kiểm tra đạt trên head
+              {report.product &&
+                ` · ${report.product.passed} tiêu chí đạt (đánh giá v${report.product.version})`}
+            </p>
             <p className="muted">
               Gói chỉ chứa bản vá và thông tin xác minh. Tải về không thay đổi
               trạng thái nghiệm thu.
