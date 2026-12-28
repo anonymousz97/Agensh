@@ -33,7 +33,7 @@ def prepared(client, project, worker):
     queued = dispatch(client, project, item).raise_for_status().json()
     execute(worker)
     row = detail(client, project, queued)
-    assert row["status"] == "review"
+    assert row["status"] == "review", row.get("error")
     return base(project) + "/attempts/" + row["id"], row
 
 
@@ -253,8 +253,20 @@ def test_product_evidence_survives_gitea_integration(client, project, settings, 
         assert peer.put(url + "/product-acceptance", json=assessment(row)).json()["ready"]
         for _ in range(2):
             assert peer.post(url + "/accept", json=decision(row, 1)).status_code == 202
+        # The worker learns the original reviewer lost authority before sending a merge.
+        client.delete(base(project) + "/members/alice").raise_for_status()
         runner.tick()
-        observed = detail(peer, project, item)
-        assert observed["status"] == "accepted" and observed["review"]["product"]["version"] == 1
+        other = member(client, "bob")
+        client.put(base(project) + "/members/bob", json={"role": "owner"}).raise_for_status()
+        retry = detail(other, project, item)
+        assert retry["status"] == "review" and retry["product_acceptance"]["editable"]
+        assert not retry["product_acceptance"]["ready"]
+        assert other.post(url + "/accept", json=decision(row, 1)).status_code == 409
+        assert other.put(url + "/product-acceptance", json=assessment(retry)).json()["ready"]
+        assert other.post(url + "/accept", json=decision(row, 2)).status_code == 202
+        runner.tick()
+        observed = detail(other, project, item)
+        assert observed["status"] == "accepted" and observed["review"]["product"]["version"] == 2
+        assert observed["review"]["actor"] == "bob"
         assert observed["product_acceptance"]["ready"]
         assert observed["delivery"]["receipt"]["merge_sha"] == row["head_sha"]

@@ -256,6 +256,9 @@ class Integration:
                 current.state = "unknown"
                 current.lease_until = time.time() + 10
             else:
+                # No merge is outstanding. The audit retains the previous decision.
+                # A new independent owner may now assess and approve this revision.
+                current.decision = None
                 current.receipt = None
                 current.state = "review"
                 row.status = "review"
