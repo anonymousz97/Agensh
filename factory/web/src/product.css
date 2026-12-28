@@ -1,0 +1,53 @@
+.detail .product-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--canvas);
+  overflow-wrap: anywhere;
+}
+.product-review header,
+.product-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.product-review header {
+  justify-content: space-between;
+  font-weight: 600;
+}
+.detail .product-review :is(p, h3) {
+  margin: 0;
+}
+.product-complete {
+  color: var(--success);
+}
+.product-review fieldset {
+  padding: 10px 0 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  gap: 8px;
+}
+.product-review legend {
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  font-size: 13px;
+}
+.product-review legend small {
+  display: block;
+}
+.product-review select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.product-review .form-grid {
+  gap: 8px;
+}
+.product-review fieldset p {
+  white-space: pre-wrap;
+}

@@ -4,6 +4,7 @@ import time
 
 from sqlalchemy import select, update
 
+from . import product
 from .delivery import gates, matches
 from .domain import Rejected, audit
 from .models import Attempt, Delivery, Membership, Project, Run, Task, identifier, present
@@ -117,6 +118,8 @@ def validate(db, settings, row, data, run, task, actor, confirmed, *, applied_sh
         raise Rejected("Independent project owner authority required")
     if data.protected_paths and not confirmed:
         raise Rejected("Acknowledge protected path changes before approving")
+    if data.decision:
+        product.signoff(db, row, actor, decision=data.decision)
     return validate_evidence(db, settings, row, data, run, task, applied_sha=applied_sha)
 
 
@@ -133,12 +136,14 @@ def request(db, settings, row, payload, actor):
         and previous.get("reason") == payload.reason
         and previous.get("head_sha") == payload.head_sha
         and previous.get("confirm_protected") == payload.confirm_protected
+        and previous.get("product", {}).get("version") == payload.product_version
     ):
         return present(db, row)
     if row.status != "review" or data.state != "review" or (github and (previous or data.receipt)):
         raise Rejected("Delivery is already claimed or not reviewable")
     task = db.get(Task, row.task_id)
     validate(db, settings, row, data, run, task, actor, payload.confirm_protected)
+    receipt = product.signoff(db, row, actor, expected=payload.product_version)
     if github:
         # This decision never sends a GitHub merge. Leave the PR reviewable for rejection.
         if data.external.get("state") == "closed":
@@ -171,6 +176,7 @@ def request(db, settings, row, payload, actor):
         generation=data.generation,
         task_version=task.version,
         confirm_protected=payload.confirm_protected,
+        **receipt,
     )
     audit(
         db, row.project_id, "github.approved" if github else "delivery.queued", actor, data.decision, row.id

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { Preparation } from "./Preparation";
+import { ProductPolicy } from "./ProductPolicy";
 import { OverrideFields, modelChoice } from "./ModelFields";
 import { Modal } from "./components";
 import type { Project, Task, RunRecord } from "./types";
@@ -42,6 +43,7 @@ export function ProjectForm({
         repository: source || form.get("repository"),
         base_branch: form.get("base"),
         require_pr: form.has("require_pr"),
+        require_product_acceptance: form.has("require_product_acceptance"),
         checks: JSON.parse(String(form.get("checks"))),
         setup: JSON.parse(String(form.get("setup"))),
       });
@@ -108,6 +110,7 @@ export function ProjectForm({
           </small>
         </label>
         <Preparation />
+        <ProductPolicy />
         <label className="form-check">
           <input type="checkbox" name="require_pr" />
           <span>
@@ -237,6 +240,12 @@ export function TaskForm({
             defaultValue={item?.criteria}
             placeholder="Kết quả nào chứng minh công việc hoàn tất?"
           />
+          {(run?.require_product_acceptance ??
+            project.require_product_acceptance) && (
+            <small>
+              Mỗi dòng là một tiêu chí riêng cần đối chiếu khi duyệt.
+            </small>
+          )}
         </label>
         <OverrideFields
           project={project.id}

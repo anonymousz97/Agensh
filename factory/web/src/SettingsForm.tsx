@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api } from "./api";
 import { Preparation } from "./Preparation";
+import { ProductPolicy } from "./ProductPolicy";
 import { PreviewChecks } from "./Readiness";
 import { Modal } from "./components";
 import type { Project, System } from "./types";
@@ -40,15 +41,17 @@ export function SettingsForm({
       const checks = project ? JSON.parse(String(f.get("checks"))) : null;
       const setup = project ? JSON.parse(String(f.get("setup"))) : null;
       const affected_ci = f.has("affected_ci");
+      const require_product_acceptance = f.has("require_product_acceptance");
       if (
         project &&
-        (JSON.stringify(checks) !== JSON.stringify(project.checks) ||
+        (require_product_acceptance !== !!project.require_product_acceptance ||
+          JSON.stringify(checks) !== JSON.stringify(project.checks) ||
           affected_ci !== !!project.affected_ci ||
           JSON.stringify(setup) !== JSON.stringify(project.setup ?? []))
       )
         await api(
           `/projects/${project.id}/checks`,
-          { checks, setup, affected_ci },
+          { checks, setup, affected_ci, require_product_acceptance },
           "PUT",
         );
       if (admin && Number(f.get("limit")) !== system.token_limit)
@@ -148,6 +151,9 @@ export function SettingsForm({
           </label>
         )}
         {project && <Preparation key={project.id} project={project} />}
+        {project && (
+          <ProductPolicy enabled={project.require_product_acceptance} />
+        )}
         {canBind && (
           <section className="github-settings" aria-label="Bàn giao GitHub">
             <label className="form-check">

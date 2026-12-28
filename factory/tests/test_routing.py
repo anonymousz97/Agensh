@@ -168,6 +168,10 @@ def test_never_mix_acceptance_or_delivery_or_bind_a_busy_run(client, project):
     assert client.put(url, json=config(first, second)).status_code == 409
     with client.app.state.sessions.begin() as db:
         db.get(Run, second["id"]).affected_ci = False
+        db.get(Run, second["id"]).require_product_acceptance = True
+    assert client.put(url, json=config(first, second)).status_code == 409
+    with client.app.state.sessions.begin() as db:
+        db.get(Run, second["id"]).require_product_acceptance = False
         db.get(Run, second["id"]).checks = [["true"]]
     assert client.put(url, json=config(first, second)).status_code == 409
     with client.app.state.sessions.begin() as db:

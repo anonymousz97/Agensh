@@ -17,6 +17,7 @@ class ProjectInput(BaseModel):
     repository: str = Field(min_length=1, max_length=2000)
     require_pr: bool = False
     affected_ci: bool = Field(default=False, strict=True)
+    require_product_acceptance: bool = Field(False, strict=True)
     base_branch: str = Field(default="main", min_length=1, max_length=200)
     checks: list[list[str]] = Field(default_factory=list, max_length=20)
 
@@ -66,6 +67,7 @@ class Dispatch(BaseModel):
 
 
 class Review(BaseModel):
+    product_version: int | None = Field(None, ge=1, strict=True)
     head_sha: str = Field(pattern=r"^[0-9a-f]{40,64}$")
     reason: str = Field(min_length=5, max_length=2000)
     confirm_protected: bool = False
@@ -98,6 +100,7 @@ class ControlInput(BaseModel):
 
 
 class ProjectChecks(BaseModel):
+    require_product_acceptance: bool | None = Field(None, strict=True)
     checks: list[list[str]] = Field(min_length=1, max_length=20)
     affected_ci: bool = Field(default=False, strict=True)
 

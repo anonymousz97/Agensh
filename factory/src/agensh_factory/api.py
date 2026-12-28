@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import approval, claims, maintenance
+from . import approval, claims, maintenance, product
 from .attempt_pages import attempt_page
 from .auth import COOKIE, MAX_AGE, Auth
 from .config import Settings
@@ -304,6 +304,18 @@ def create_app(settings: Settings | None = None):
         if "affected_ci" in payload.model_fields_set and project.affected_ci != payload.affected_ci:
             project.affected_ci = payload.affected_ci
             audit(db, project_id, "project.affected_ci_updated", user, {"enabled": project.affected_ci})
+        if (
+            payload.require_product_acceptance is not None
+            and project.require_product_acceptance != payload.require_product_acceptance
+        ):
+            project.require_product_acceptance = payload.require_product_acceptance
+            audit(
+                db,
+                project_id,
+                "project.product_policy",
+                user,
+                {"required": project.require_product_acceptance},
+            )
         if "setup" in payload.model_fields_set:
             project.setup = payload.setup or None
             audit(db, project_id, "project.setup_updated", user, {"count": len(project.setup or [])})
@@ -441,7 +453,13 @@ def create_app(settings: Settings | None = None):
             "affected_ci": affected_ci.view(row),
             "checkpoint": checkpoint_view(db, settings, row, user),
             "delivery": approval.view(db, row, user),
+            "product_acceptance": product.view(db, row, user),
         }
+
+    @app.put("/api/projects/{project_id}/attempts/{attempt_id}/product-acceptance")
+    def assess_product(project_id: str, attempt_id: str, payload: product.Assessment, db=DB, user=USER):
+        db.get(Project, project_id, with_for_update=True)
+        return product.record(db, attempt_for(db, project_id, attempt_id), user, payload)
 
     @app.post("/api/projects/{project_id}/attempts/{attempt_id}/cancel")
     def cancel(project_id: str, attempt_id: str, db=DB, user=USER):
@@ -501,6 +519,7 @@ def create_app(settings: Settings | None = None):
         if task.status != "review":
             raise Rejected("Task is not awaiting review")
         integration = staging.review(db, settings, project, run, task, row)
+        receipt = product.signoff(db, row, user, expected=payload.product_version)
         changed = db.execute(
             update(Attempt)
             .where(Attempt.id == attempt_id, Attempt.status == "review")
@@ -511,6 +530,7 @@ def create_app(settings: Settings | None = None):
             raise Rejected("Another review decision already claimed this attempt")
         integrate(settings, project, row)
         row.review = {
+            **receipt,
             "actor": user,
             "reason": payload.reason,
             "head_sha": payload.head_sha,

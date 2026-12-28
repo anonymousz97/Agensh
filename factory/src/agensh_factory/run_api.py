@@ -100,6 +100,7 @@ def register_run_routes(app, DB, USER, settings):
             project_id=project_id,
             setup=project.setup if payload.delivery == "local" else None,
             github_config=github,
+            require_product_acceptance=project.require_product_acceptance,
             timeout=timeout,
             duration=payload.duration or preparation.duration(timeout),
             checks=list(project.checks),

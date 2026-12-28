@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { DiffText, gitLink, readPatch } from "./PinnedDiff";
 import { EvidencePanel, useEvidence } from "./EvidencePanel";
 import { TaskLogs } from "./TaskLogs";
@@ -32,6 +32,8 @@ import {
   focusAttemptTrigger,
 } from "./components";
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
+
+const ProductAcceptance = lazy(() => import("./ProductAcceptance"));
 
 export type ViewProps = {
   project: Project;
@@ -618,6 +620,7 @@ export function AttemptDetail({
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(false);
   const [patch, setPatch] = useState<Awaited<
     ReturnType<typeof readPatch>
   > | null>(null);
@@ -627,6 +630,7 @@ export function AttemptDetail({
   >(null);
   const [detailError, setDetailError] = useState("");
   useEffect(() => {
+    setEditingProduct(false);
     let active = true;
     let timer: number;
     async function read() {
@@ -642,7 +646,17 @@ export function AttemptDetail({
         if (next.id !== id)
           throw new Error("Phản hồi không khớp với lượt đã chọn.");
         if (active) {
-          setLive(next);
+          setLive((previous) =>
+            previous?.id === next.id &&
+            previous.product_acceptance &&
+            next.product_acceptance &&
+            previous.product_acceptance.revision ===
+              next.product_acceptance.revision &&
+            previous.product_acceptance.version >
+              next.product_acceptance.version
+              ? { ...next, product_acceptance: previous.product_acceptance }
+              : next,
+          );
           if (
             [
               "failed",
@@ -884,6 +898,27 @@ export function AttemptDetail({
           evidence={evidence}
           showAttemptError={!item.tester_handoff_sha}
         />
+        {live?.product_acceptance && (
+          <Suspense fallback={<p role="status">Đang tải tiêu chí…</p>}>
+            <ProductAcceptance
+              key={
+                live.id + (live.product_acceptance.editable ? "-edit" : "-read")
+              }
+              project={project.id}
+              item={live}
+              report={live.product_acceptance}
+              disabled={busy || !!detailError}
+              editing={setEditingProduct}
+              saved={(report) =>
+                setLive((prev) =>
+                  prev?.id === live.id
+                    ? { ...prev, product_acceptance: report }
+                    : prev,
+                )
+              }
+            />
+          </Suspense>
+        )}
         {project.role === "owner" &&
           live?.delivery?.state === "unknown" &&
           item.status === "accepting" && (
@@ -935,6 +970,7 @@ export function AttemptDetail({
                     `/projects/${project.id}/attempts/${item.id}/accept`,
                     {
                       head_sha: item.head_sha,
+                      product_version: live?.product_acceptance?.version,
                       reason,
                       confirm_protected: confirmed,
                     },
@@ -1010,6 +1046,9 @@ export function AttemptDetail({
                     busy ||
                     !live ||
                     submitted ||
+                    editingProduct ||
+                    (!!live.product_acceptance &&
+                      !live.product_acceptance.ready) ||
                     reason.trim().length < 5 ||
                     !!detailError ||
                     (!!live.delivery &&

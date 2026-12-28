@@ -61,6 +61,7 @@ def policy(db, project, task, run, row):
         project.setup,
         project.checks,
         (run or project).affected_ci,
+        (run or project).require_product_acceptance,
     ]
     if run:
         fields.extend([run.runtime, run.delivery, run.workflow, run.setup, run.checks, run.github_config])

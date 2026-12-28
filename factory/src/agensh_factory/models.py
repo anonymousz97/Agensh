@@ -57,6 +57,7 @@ class Project(Base):
     setup: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
     require_pr: Mapped[bool] = mapped_column(Boolean, default=False)
     affected_ci: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    require_product_acceptance: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     github_config: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     checks: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
@@ -187,6 +188,7 @@ class Run(Base):
     workflow: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
     auto_recover: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     affected_ci: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    require_product_acceptance: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     delivery: Mapped[str] = mapped_column(String(16), default="local")
     github_config: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     grace_seconds: Mapped[int] = mapped_column(Integer, default=60)
@@ -282,6 +284,18 @@ class QuotaClaim(Base):
     generation: Mapped[str] = mapped_column(String(100))
     launched_at: Mapped[float | None] = mapped_column(Double)
     acknowledged_at: Mapped[float | None] = mapped_column(Double)
+
+
+class ProductReview(Base):
+    """Immutable owner observations, keyed by attempt and compare-and-swap version."""
+
+    __tablename__ = "product_reviews"
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[str] = mapped_column(String(64))
+    actor: Mapped[str] = mapped_column(String(120))
+    entries: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
 
 
 class SessionTrace(Base):
@@ -488,7 +502,7 @@ class Control(Base):
 
 
 def serialize(row):
-    if isinstance(row, (Account, LoginSession, Artifact)):
+    if isinstance(row, (Account, LoginSession, Artifact, ProductReview)):
         raise TypeError("Private records cannot be serialized")
     return {column.name: getattr(row, column.name) for column in row.__table__.columns}
 

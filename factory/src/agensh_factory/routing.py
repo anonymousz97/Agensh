@@ -27,6 +27,7 @@ def delivery_policy(run):
         run.github_config,
         run.auto_recover,
         run.affected_ci,
+        run.require_product_acceptance,
     )
 
 

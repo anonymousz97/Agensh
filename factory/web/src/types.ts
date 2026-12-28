@@ -62,6 +62,7 @@ export type Project = {
   base_branch: string;
   require_pr: boolean;
   affected_ci?: boolean;
+  require_product_acceptance?: boolean;
   github_config?: GitHubConfig | null;
   checks?: string[][];
   setup?: string[][] | null;
@@ -139,6 +140,7 @@ export type Attempt = {
       }
     | null;
   routing?: import("./Routing").RouteDecision | null;
+  product_acceptance?: import("./ProductAcceptance").ProductReview | null;
   waiting?: { reason: string; reset_at?: number | null } | null;
   recovery?: {
     reason: "worker_restart" | "lost_ack";
@@ -232,6 +234,7 @@ export type AttemptPage = {
 };
 export type RunRecord = {
   quota_pool_id?: string | null;
+  require_product_acceptance?: boolean;
   id: string;
   project_id: string;
   name: string;

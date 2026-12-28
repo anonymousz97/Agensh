@@ -220,9 +220,10 @@ class Integration:
                 or task.status != "review"
             ):
                 raise Rejected("Stored intent no longer matches the merged PR")
-            from . import staging
+            from . import product, staging
 
             chain = staging.review(db, self.settings, project, db.get(Run, current.run_id), task, active)
+            product.signoff(db, active, self.actor, decision=current.decision)
             sha = integrate(self.settings, project, active)
             current.receipt = {
                 **current.receipt,
