@@ -137,6 +137,21 @@ class Task(Base):
     plan_dialogue: Mapped[list | None] = mapped_column(JSON)
 
 
+class QuotaPool(Base):
+    __tablename__ = "quota_pools"
+    __table_args__ = (UniqueConstraint("project_id", "name", name="uq_quota_pool_name"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    name: Mapped[str] = mapped_column(String(80))
+    version: Mapped[int] = mapped_column(Integer)
+    token_limit: Mapped[int] = mapped_column(BigInteger)
+    reservation_tokens: Mapped[int] = mapped_column(BigInteger)
+    max_workers: Mapped[int] = mapped_column(Integer)
+    paused: Mapped[bool] = mapped_column(Boolean)
+    rules: Mapped[list] = mapped_column(JSON)
+    updated_at: Mapped[float] = mapped_column(Double)
+
+
 class Run(Base):
     __tablename__ = "runs"
     __table_args__ = (
@@ -148,6 +163,7 @@ class Run(Base):
     name: Mapped[str] = mapped_column(String(120))
     runtime: Mapped[str] = mapped_column(String(16))
     harness: Mapped[str] = mapped_column(String(16), default="codex")
+    quota_pool_id: Mapped[str | None] = mapped_column(ForeignKey("quota_pools.id", name="fk_run_pool"))
     mgy_profile: Mapped[str | None] = mapped_column(String(64))
     model: Mapped[str | None] = mapped_column(String(120))
     effort: Mapped[str | None] = mapped_column(String(32))
@@ -220,6 +236,7 @@ class Attempt(Base):
     requested_by: Mapped[str | None] = mapped_column(String(120))
     agent_role: Mapped[str | None] = mapped_column(String(32))
     agent_profile: Mapped[dict | None] = mapped_column(JSON)
+    routing: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     independent_qa: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     waiting: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     recovery: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
@@ -254,6 +271,17 @@ class Attempt(Base):
     error: Mapped[str | None] = mapped_column(Text)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+
+class QuotaClaim(Base):
+    """One receipt per admitted attempt. The lease and the usage ledger remain authoritative."""
+
+    __tablename__ = "quota_claims"
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"), primary_key=True)
+    pool_id: Mapped[str] = mapped_column(ForeignKey("quota_pools.id"), index=True)
+    generation: Mapped[str] = mapped_column(String(100))
+    launched_at: Mapped[float | None] = mapped_column(Double)
+    acknowledged_at: Mapped[float | None] = mapped_column(Double)
 
 
 class SessionTrace(Base):

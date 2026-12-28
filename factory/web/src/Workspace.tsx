@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "./api";
 import { date, Icon } from "./components";
 import { TaskForm } from "./forms";
@@ -15,9 +15,21 @@ import {
   type ViewProps,
 } from "./Views";
 import { UsageView } from "./UsageView";
-import { AgentsView } from "./AgentsView";
 import { useWorkspaceData } from "./useWorkspaceData";
 import { useRuns } from "./useRuns";
+
+const AgentsView = lazy(() =>
+  import("./AgentsView")
+    .then(({ AgentsView }) => ({ default: AgentsView }))
+    .catch(() => ({
+      default: () => (
+        <p role="alert" className="banner error">
+          Chưa tải được giao diện agent.{" "}
+          <button onClick={() => location.reload()}>Tải lại trang</button>
+        </p>
+      ),
+    })),
+);
 function Content({
   project,
   tab,
@@ -162,6 +174,7 @@ function Content({
       ) : tab === "tasks" ? (
         <TasksView
           {...props}
+          refresh={refresh}
           runs={runs}
           filter={filter}
           filterBy={filterBy}
@@ -179,13 +192,16 @@ function Content({
           aria-label="Đang tải dữ liệu dự án"
         />
       ) : tab === "agents" && data.agents ? (
-        <AgentsView
-          settings={data.agents}
-          run={run}
-          project={project}
-          refresh={refresh}
-          stale={!!readError}
-        />
+        <Suspense fallback={<p role="status">Đang tải cấu hình agent…</p>}>
+          <AgentsView
+            settings={data.agents}
+            observed={refreshed ?? 0}
+            run={run}
+            project={project}
+            refresh={refresh}
+            stale={!!readError}
+          />
+        </Suspense>
       ) : (
         <View {...props} />
       )}

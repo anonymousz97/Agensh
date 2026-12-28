@@ -113,7 +113,7 @@ class Runner:
                 active = db.scalar(
                     select(Run.id)
                     .where(
-                        Run.auto_recover.is_(True),
+                        or_(Run.auto_recover.is_(True), Run.quota_pool_id.is_not(None)),
                         Run.runtime.in_(("codex", "agensh", "auto")),
                         Run.state.in_(("running", "starting")),
                     )
@@ -226,21 +226,30 @@ class Runner:
         renew(db, row, generation)
         return row, run
 
-    def checkpoint(self, attempt_id, generation):
+    def checkpoint(self, attempt_id, generation, *, launch=False):
         with write(self.sessions) as db:
             active, run = self.assignment(db, attempt_id, generation)
             interrupt_if_exhausted(db, active, run)
             cancel = active.cancel_requested
+            pooled = bool(launch and run and run.quota_pool_id)
+            if pooled and not cancel:
+                self.authorize_agent(db, active, run, mark=True)
         if cancel or self.stopping.is_set():
             raise Cancelled("Cancellation requested before execution")
+        return pooled
 
-    def authorize_agent(self, db, row, run):
+    def authorize_agent(self, db, row, run, *, mark=False):
         if row.cancel_requested or self.stopping.is_set():
             raise Cancelled("Cancellation requested before execution")
         if not repairs.can_assign(db, self.settings, row.project_id, row.requested_by):
             raise Cancelled("The assigning operator no longer has project access")
         if blocked := repairs.model_block(db, row, run):
             raise Cancelled(blocked)
+        if run and run.quota_pool_id:
+            from .quota import launch_hold
+
+            if reason := launch_hold(db, row, run, mark=mark):
+                raise Cancelled("Quota pool launch blocked: " + reason)
 
     def process(
         self,
@@ -255,7 +264,7 @@ class Runner:
         activity=None,
         env=None,
     ):
-        self.checkpoint(attempt_id, generation)
+        pooled = self.checkpoint(attempt_id, generation, launch=name in ("agent", "agent-acp"))
         logs = self.settings.data / "attempts" / attempt_id
         logs.mkdir(parents=True, exist_ok=True)
         output = logs / f"{name}.log"
@@ -342,7 +351,7 @@ class Runner:
                         timeout = run.timeout if run else direct_timeout
                         if name in ("agent", "agent-acp") and row.agent_profile:
                             timeout = min(timeout, row.agent_profile.get("timeout") or timeout)
-                            if row.agent_profile.get("token_limit"):
+                            if row.agent_profile.get("token_limit") or (run and run.quota_pool_id):
                                 interrupt_if_exhausted(db, row, run)
                         cancel = row.cancel_requested
                     if cancel or self.stopping.is_set():
@@ -357,6 +366,16 @@ class Runner:
                             snapshots.snapshot(size)
                     time.sleep(0.2)
                 return process.returncode, output
+            except (Cancelled, FileNotFoundError, PermissionError, FileExistsError):
+                if pooled and process is None:
+                    # A rejected launch or missing executable is proof no receiver started.
+                    # A crash or an ambiguous handoff keeps the conservative charge.
+                    from .quota import did_not_start
+
+                    with write(self.sessions) as db:
+                        active, _ = self.assignment(db, attempt_id, generation)
+                        did_not_start(db, active)
+                raise
             finally:
                 finished = False
                 try:

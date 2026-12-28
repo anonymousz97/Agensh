@@ -5,8 +5,8 @@ from collections import Counter
 
 from sqlalchemy import case, func, select
 
-from . import availability
-from .budget import Budgets, allocation, forecast
+from . import availability, quota
+from .budget import Budgets, allocation
 from .domain import audit, worker_harness
 from .leases import claim, free_slot
 from .models import Allocation, Attempt, Run, Task
@@ -37,6 +37,8 @@ def candidates(db):
                     Attempt.runtime,
                     Attempt.agent_role,
                     Attempt.agent_profile["model"].as_string(),
+                    Attempt.agent_profile["effort"].as_string(),
+                    Attempt.agent_profile["max_concurrency"].as_integer(),
                 ),
                 order_by=(priority, Attempt.created_at, Attempt.id),
             )
@@ -60,6 +62,7 @@ class Admission:
     def __init__(self, db, capacity, settings=None):
         self.db = db
         self.budgets = Budgets(db)
+        self.quotas = quota.Quotas(db)
         self.capacity = capacity
         self.settings = settings
         self.needs_probe = False
@@ -114,14 +117,14 @@ class Admission:
         limit = (row.agent_profile or {}).get("max_concurrency")
         if limit and self.roles[row.project_id, row.agent_role] >= limit:
             return "role_capacity"
-        waiting = availability.hold(self.db, row, run)
+        amount = quota.amount(policy, run, row.runtime, quota.pool_for(self.db, run))
+        waiting = availability.hold(self.db, row, run) or self.quotas.hold(row, run, amount)
         if observe:
             availability.observe(self.db, row, waiting)
         if waiting:
             if waiting["reason"] == "provider_check":
                 self.needs_probe = True
             return waiting["reason"]
-        amount = forecast(policy, run, row.runtime)
         level = self.budgets.blocked(policy, run, amount)
         return level + "_budget" if level else None
 
@@ -147,8 +150,9 @@ class Admission:
             if self.reason(row, observe=True):
                 continue
             policy = allocation(self.db, row.project_id, create=True)
-            row.reservation_tokens = forecast(policy, run, row.runtime)
+            row.reservation_tokens = quota.amount(policy, run, row.runtime, quota.pool_for(self.db, run))
             if claim(self.db, row, self.slot):
+                quota.grant(self.db, row, run)
                 policy.last_dispatch_at = row.started_at
                 return row
         return None

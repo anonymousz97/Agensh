@@ -1,4 +1,5 @@
 import { useState } from "react";
+import QuotaPanel from "./QuotaPanel";
 import type { AgentSettings, Policy, Scope } from "./agents";
 import { api } from "./api";
 import { date } from "./components";
@@ -9,19 +10,26 @@ import { Profiles, Rules } from "./AgentTables";
 import { AntigravityAccounts } from "./Antigravity";
 import { ModelRegistry, registryState } from "./ModelRegistry";
 
-const sections = ["Hồ sơ agent", "Quy tắc định tuyến", "Model Registry"];
+const sections = [
+  "Hồ sơ agent",
+  "Quy tắc định tuyến",
+  "Model Registry",
+  "Quỹ token",
+];
 
 export function AgentsView({
   settings,
   project,
   run,
   refresh,
+  observed,
   stale,
 }: {
   settings: AgentSettings;
   project: Project;
   run: RunRecord | null;
   refresh: () => Promise<void>;
+  observed: number;
   stale: boolean;
 }) {
   const [section, switchTo] = useState(0);
@@ -97,7 +105,7 @@ export function AgentsView({
             ),
           )}
         </div>
-        {section !== 3 && (
+        {section < 3 && (
           <div className="agent-connection">
             <strong>
               Codex ·{" "}
@@ -201,7 +209,15 @@ export function AgentsView({
             void commit(changes).catch((e) => setError(String(e)))
           }
         />
-      ) : section === 3 && settings.antigravity ? (
+      ) : section === 3 ? (
+        <QuotaPanel
+          key={project.id}
+          project={project}
+          settings={settings}
+          observed={observed}
+          stale={stale}
+        />
+      ) : section === 4 && settings.antigravity ? (
         <AntigravityAccounts catalog={settings.antigravity} stale={stale} />
       ) : (
         <ModelRegistry

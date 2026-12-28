@@ -1,9 +1,10 @@
 """Hold queued work on provider evidence. No token reservation, model switch or command replay."""
 
+import hashlib
 import re
 import time
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from . import antigravity
 from .assignment import options
@@ -43,6 +44,18 @@ def limits(entries, previous):
     return denied
 
 
+def profile_key(profile):
+    # Run IDs change. Never put account names into the durable denial history.
+    return hashlib.sha256(profile.encode()).hexdigest()
+
+
+def profile_denials(memory, profile, model):
+    windows = memory.get("profiles", {}).get(profile_key(profile), {})
+    # Antigravity LABEL excludes ':' in both group and window.
+    groups = [{"group": key.split(":", 1)[0], "key": key} for key in windows]
+    return {item["key"]: windows[item["key"]] for item in matching(groups, model.casefold())}
+
+
 def publish(db, provider, samples):
     """Keep a denial even when the worker currently has no slot to inspect queued work."""
     now = time.time()
@@ -50,17 +63,20 @@ def publish(db, provider, samples):
     key = DENIALS[provider]
     previous = db.get(WorkerSnapshot, key)
     holds = {}
-    active = select(Run.id, Run.model, Run.mgy_profile).where(
-        Run.auto_recover.is_(True),
+    active = select(Run.id, Run.model, Run.mgy_profile, Run.quota_pool_id).where(
+        or_(Run.auto_recover.is_(True), Run.quota_pool_id.is_not(None)),
         Run.state.in_(("starting", "running", "pausing", "paused")),
         Run.runtime == "antigravity"
         if provider == ANTIGRAVITY
         else Run.runtime.in_(("codex", "agensh", "auto")),
     )
     profiles = {p["name"]: p for p in samples.get("profiles", [])}
-    for run_id, model, profile in db.execute(active):
+    pooled = set()
+    for run_id, model, profile, pool_id in db.execute(active):
         denied = previous.samples.get(run_id, {}) if previous else {}
         if provider == ANTIGRAVITY:
+            if pool_id and profile:
+                pooled.add(profile)
             entries = profiles.get(profile, {}).get("quotas", [])
             denied = limits(matching(entries, model), denied) if model else {}
         else:
@@ -71,6 +87,20 @@ def publish(db, provider, samples):
                 denied = {}
         if denied:
             holds[run_id] = denied
+    if provider == ANTIGRAVITY:
+        # A newly approved run using this same account cannot bypass a
+        # previously denied window by presenting a partial, positive sample.
+        shared = dict(previous.samples.get("profiles", {})) if previous else {}
+        for name, profile in profiles.items():
+            account = profile_key(name)
+            if name in pooled or account in shared:
+                denied = limits(profile.get("quotas", []), shared.get(account, {}))
+                if denied:
+                    shared[account] = denied
+                else:
+                    shared.pop(account, None)
+        if shared:
+            holds["profiles"] = shared
     if holds or previous:
         db.merge(WorkerSnapshot(id=key, observed_at=now, samples=holds))
 

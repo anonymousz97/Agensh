@@ -169,6 +169,14 @@ def request_stop(db, row, reason):
 
 
 def interrupt_if_exhausted(db, row, run):
+    if run and run.quota_pool_id and row.runtime not in ("checks", "sync") and not row.cancel_requested:
+        from . import quota
+
+        pool = quota.pool_for(db, run)
+        state = quota.balance(db, pool)
+        if (state["used"] or 0) + state["unconfirmed"] >= pool.token_limit:
+            request_stop(db, row, "pool_tokens")
+            return
     limit = (row.agent_profile or {}).get("token_limit")
     if limit and not row.cancel_requested:
         used = db.scalar(

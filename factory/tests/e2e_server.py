@@ -748,6 +748,18 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitSta
         app = create_app(settings)
         history_fixtures(app, settings, repo)
 
+        if os.getenv("FACTORY_LIVE_CODEX") != "1":
+
+            @app.post("/__test__/routing")
+            def routing_fixture(enabled: bool):
+                marker = Path(settings.codex_binary).with_suffix(".routing")
+                if enabled:
+                    marker.touch()
+                else:
+                    marker.unlink(missing_ok=True)
+                runner.observe_harness()
+                return {"ok": True}
+
         @app.post("/__test__/github-change")
         def github_change():
             if github.pulls:

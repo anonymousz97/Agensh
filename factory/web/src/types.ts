@@ -138,6 +138,7 @@ export type Attempt = {
         next_id?: string | null;
       }
     | null;
+  routing?: import("./Routing").RouteDecision | null;
   waiting?: { reason: string; reset_at?: number | null } | null;
   recovery?: {
     reason: "worker_restart" | "lost_ack";
@@ -230,6 +231,7 @@ export type AttemptPage = {
   next_cursor: string | null;
 };
 export type RunRecord = {
+  quota_pool_id?: string | null;
   id: string;
   project_id: string;
   name: string;

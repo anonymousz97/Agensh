@@ -18,6 +18,8 @@ import {
   taskRecovery,
 } from "./AttemptRecovery";
 import { AssignmentInfo } from "./AssignmentInfo";
+import { RouteDialog, type PoolRef } from "./Routing";
+import { useObserved } from "./useObserved";
 import { providerWait } from "./CapacityPanel";
 import { runtimeName } from "./agents";
 import {
@@ -72,6 +74,7 @@ function TaskNote({ task }: { task: Task }) {
 }
 
 export function TasksView({
+  refresh,
   project,
   data,
   system,
@@ -88,6 +91,7 @@ export function TasksView({
   loaded,
   readError,
 }: ViewProps & {
+  refresh: () => Promise<void>;
   runs: RunRecord[];
   filter: string;
   filterBy: (value: string) => void;
@@ -97,6 +101,16 @@ export function TasksView({
   readError: string;
 }) {
   const [logs, openLogs] = useState<Attempt | null>(null);
+  const [routing, setRouting] = useState<{
+    task: Task;
+    pools: PoolRef[];
+  } | null>(null);
+  const pools = useObserved<{ pools: PoolRef[] }>(
+    project.role === "viewer"
+      ? ""
+      : "/projects/" + project.id + "/routing?summary=true",
+    system?.observed_at ?? 0,
+  );
   const [searchText, setSearchText] = useState(search);
   const [verification, chooseVerification] = useState<Record<string, boolean>>(
     {},
@@ -127,6 +141,16 @@ export function TasksView({
         ))}
       </div>
       <Readiness state={preview} inspect={inspect} />
+      {run?.quota_pool_id && (
+        <p className="footnote">
+          Lượt agent trong run này dùng quỹ{" "}
+          <b>
+            {pools.data?.pools.find((p) => p.id === run.quota_pool_id)?.name ??
+              short(run.quota_pool_id)}
+          </b>
+          , kể cả khi giao trực tiếp.
+        </p>
+      )}
       <PlanList rows={data.plans ?? []} open={openPlan} />
       <Panel
         title="Danh sách công việc"
@@ -417,6 +441,22 @@ export function TasksView({
                               >
                                 Kiểm tra baseline
                               </button>
+                              {!!pools.data?.pools.length && (
+                                <button
+                                  disabled={
+                                    !!task.blocked_by?.length || !!readError
+                                  }
+                                  onClickCapture={focusAttemptTrigger}
+                                  onClick={() =>
+                                    setRouting({
+                                      task,
+                                      pools: pools.data!.pools,
+                                    })
+                                  }
+                                >
+                                  Chọn run theo quỹ
+                                </button>
+                              )}
                               {!run && !project.require_pr && (
                                 <label className="form-check">
                                   <input
@@ -509,6 +549,25 @@ export function TasksView({
             <TaskLogs project={project} item={logs} />
           </div>
         </Modal>
+      )}
+      {pools.error && (
+        <p role="alert" className="warning">
+          Chưa đọc được quỹ token.{" "}
+          <button onClick={() => pools.reload()}>Thử lại</button>
+        </p>
+      )}
+      {routing && project.role !== "viewer" && (
+        <RouteDialog
+          project={project}
+          task={routing.task}
+          pools={routing.pools}
+          stale={!!readError || !!pools.error}
+          close={() => setRouting(null)}
+          done={() => {
+            setRouting(null);
+            void refresh();
+          }}
+        />
       )}
       <p className="footnote">
         {!run && (

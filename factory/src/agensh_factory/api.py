@@ -138,12 +138,14 @@ def create_app(settings: Settings | None = None):
     from .history import register_history_routes
     from .plan_api import register_plans
     from .progress import register_progress
+    from .routing_api import register_routing
     from .run_api import register_run_routes
     from .session_queries import register_sessions
     from .source_sync import register_source_routes
     from .task_logs import register_task_logs
 
     register_agents(app, DB, USER, settings)
+    register_routing(app, DB, USER, settings)
     register_autonomy(app, DB, USER)
     register_budget_routes(app, DB, USER, settings)
     register_capacity(app, DB, USER, settings)

@@ -62,6 +62,22 @@ def worker_harness(db):
     return online, snapshot.samples.get("codex"), snapshot.samples.get("version")
 
 
+def ensure_unclaimed(db, task):
+    if task.status in ("assigned", "running", "blocked", "review"):
+        current = db.scalar(
+            select(Attempt)
+            .where(
+                Attempt.task_id == task.id,
+                Attempt.project_id == task.project_id,
+                Attempt.status.in_(("queued", "running", "unknown", "review", "accepting")),
+            )
+            .order_by(Attempt.created_at.desc(), Attempt.id.desc())
+            .limit(1)
+        )
+        if current:
+            raise ClaimCollision(current)
+
+
 def enqueue(
     db,
     project_id,
@@ -103,19 +119,7 @@ def enqueue(
         ensure_assignment(db, task, run_id, from_plan)
     if not (repair or flow) and runtime == "codex" and run_id is None and worker_harness(db)[1] is not True:
         raise Rejected("Cannot confirm Codex on the worker. Check installation, login and runner heartbeat")
-    if task.status in ("assigned", "running", "blocked", "review"):
-        current = db.scalar(
-            select(Attempt)
-            .where(
-                Attempt.task_id == task_id,
-                Attempt.project_id == project_id,
-                Attempt.status.in_(("queued", "running", "unknown", "review", "accepting")),
-            )
-            .order_by(Attempt.created_at.desc(), Attempt.id.desc())
-            .limit(1)
-        )
-        if current:
-            raise ClaimCollision(current)
+    ensure_unclaimed(db, task)
     if task.version != version or task.status not in ("backlog", "ready", "failed", "cancelled"):
         raise Rejected("Task changed or already has an active/delivered attempt; refresh first")
     if db.scalar(select(Attempt.id).where(Attempt.task_id == task_id, Attempt.runtime == "sync").limit(1)):

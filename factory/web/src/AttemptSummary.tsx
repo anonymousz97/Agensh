@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { roleNames, runtimeName } from "./agents";
 import { AssignmentDetail } from "./AssignmentInfo";
+import { RouteEvidence } from "./Routing";
 import { providerWait } from "./CapacityPanel";
 import { Badge, date, short } from "./components";
 import { DispatchStatus } from "./DispatchStatus";
@@ -436,6 +437,12 @@ export function AttemptSummary({
         <Suspense fallback={<p role="status">Đang tải Affected CI…</p>}>
           <AffectedCI report={item.affected_ci} running={running} />
         </Suspense>
+      )}
+      {item.routing && (
+        <details className="attempt-technical">
+          <summary>Lý do chọn run</summary>
+          <RouteEvidence decision={item.routing} />
+        </details>
       )}
       <AgentReport {...evidence} tester={item.flow?.kind === "qa"} />
       <details className="attempt-technical">

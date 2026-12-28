@@ -1,0 +1,70 @@
+.quota-card {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+  font-size: 13px;
+}
+.quota-card .agent-role {
+  flex-wrap: wrap;
+}
+.quota-controls,
+.quota-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+.quota-totals {
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  margin: 0;
+  background: var(--canvas);
+  padding: 12px;
+  border-radius: var(--radius);
+}
+.quota-totals > div,
+.routing-evidence {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+.quota-totals strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.quota-totals progress {
+  accent-color: var(--accent);
+  height: 8px;
+  width: 100%;
+}
+.routing-list {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  padding-left: 22px;
+  font-size: 13px;
+}
+.routing-list li {
+  padding: 6px 10px;
+  border-left: 2px solid var(--line);
+}
+.routing-list small {
+  display: block;
+  margin-block: 3px;
+}
+.routing-list .chosen {
+  background: var(--selection);
+  border-color: var(--accent);
+}
+.routing-list .chosen b {
+  color: var(--accent);
+}
+@media (max-width: 620px) {
+  .quota-controls,
+  .quota-totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quota-card {
+    padding: 12px;
+  }
+}

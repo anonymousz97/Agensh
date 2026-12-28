@@ -28,6 +28,13 @@ if sys.argv[1:2] == ["app-server"]:
         result = {}
         if method == "model/list":
             result = {"data": [], "nextCursor": None}
+            if Path(__file__).with_suffix(".routing").is_file():
+                result["data"].append({
+                    "model": "fixture-primary", "isDefault": True, "defaultReasoningEffort": "low",
+                    "supportedReasoningEfforts": [{"reasoningEffort": "low"}]
+                })
+        if method == "account/rateLimits/read" and Path(__file__).with_suffix(".routing").is_file():
+            result = {"ordinaryUsageAllowed": True}
         if method == "thread/start":
             model = params["model"]
             result = {"thread": {"id": "fixture-acp-thread"}, "model": model}
