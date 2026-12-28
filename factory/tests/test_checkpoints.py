@@ -36,13 +36,41 @@ def interrupt_before(agent, monkeypatch, phase="check-0", *, crash=False):
             step(agent)
 
 
-def interrupted(client, project, agent, monkeypatch, *, workflow="manual", crash=False):
+def ask_and_answer(client, root, agent, row, plan_url=None):
+    from pathlib import Path
+
+    binary = Path(agent.settings.codex_binary)
+    original = binary.read_text()
+    try:
+        binary.write_text(
+            original.partition("if 'read-only' in sys.argv:")[0]
+            + """event('item.completed', item=dict(type='agent_message', text='{"question":"Which dates?"}'))
+event('turn.completed', usage=dict(input_tokens=11, cached_input_tokens=4, output_tokens=3))
+"""
+        )
+        step(agent)
+    finally:
+        binary.write_text(original)
+    url = root + "/attempts/" + row["id"]
+    question = client.get(url).raise_for_status().json()
+    assert question["status"] == "question", question.get("error")
+    answer = dict(attempt_id=row["id"], answer="Include Sundays.")
+    endpoint = plan_url + "/answers" if plan_url else url + "/question"
+    for _ in range(2):
+        client.post(endpoint, json=answer).raise_for_status()
+    [response] = [item for item in client.get(root + "/attempts").json() if item["status"] == "queued"]
+    return response
+
+
+def interrupted(client, project, agent, monkeypatch, *, workflow="manual", crash=False, clarify=False):
     root = project_path(project)
     checks = [["python3", "-c", f"print('receipt {index}')"] for index in range(2)]
     client.put(root + "/checks", json=dict(checks=checks)).raise_for_status()
     run = open_run(client, project, workflow=workflow)
     job = task(client, project, agent={"role": "developer", "kind": "feature"})
     row = dispatch_run(client, project, run, job).raise_for_status().json()
+    if clarify:
+        row = ask_and_answer(client, root, agent, row)
     url = root + "/attempts/" + row["id"]
     interrupt_before(agent, monkeypatch, "check-1", crash=crash)
     row = client.get(url).raise_for_status().json()
@@ -214,6 +242,53 @@ def test_github_rechecks_base_and_head_before_protected_review(
     assert resolve(repository, "HEAD") == base and not git(repository, "status", "--porcelain")
 
 
+def test_checkpoint_allows_only_audited_tester_answers_after_resume(client, project, agent, monkeypatch):
+    root = project_path(project)
+    url, source = interrupted(client, project, agent, monkeypatch, workflow="verified", clarify=True)
+    child = client.post(url + "/resume-checkpoint", json=payload(source)).raise_for_status().json()
+    step(agent)
+    [first] = [a for a in client.get(root + "/attempts").json() if a["agent_role"] == "tester"]
+    second = ask_and_answer(client, root, agent, first)
+    final = ask_and_answer(client, root, agent, second)
+    step(agent)
+    url = root + "/attempts/" + final["id"]
+    qa = client.get(url).raise_for_status().json()
+    assert qa["status"] == "review" and qa["flow"]["verdict"] == "pass"
+    assert qa["flow"]["source_id"] == child["id"] and qa["head_sha"] == payload(source)["head_sha"]
+    decision = dict(head_sha=qa["head_sha"], reason="Checked the original change and all answers")
+    with agent.sessions() as db:
+        messages = db.get(Task, source["task_id"]).plan_dialogue
+        assert len(messages) == 3
+        event = db.scalars(
+            select(Event).where(Event.kind == "task.answered", Event.attempt_id == second["id"])
+        ).one()
+        asked = db.scalars(
+            select(Event).where(Event.kind == "task.question", Event.attempt_id == first["id"])
+        ).one()
+    for model, key, field, value in [
+        (Task, source["task_id"], "plan_dialogue", [{**messages[0], "answer": "Other"}, *messages[1:]]),
+        (Task, source["task_id"], "plan_dialogue", [*messages[:-1], {**messages[-1], "answer": "Other"}]),
+        (Task, source["task_id"], "plan_dialogue", messages[:-1]),
+        (Task, source["task_id"], "plan_dialogue", [*messages, messages[-1]]),
+        (Attempt, first["id"], "flow", {**first["flow"], "source_id": source["id"]}),
+        (Attempt, first["id"], "agent_role", "developer"),
+        (Attempt, first["id"], "run_id", None),
+        (Attempt, first["id"], "generation", "9" * 32),
+        (Event, asked.id, "detail", {**asked.detail, "task_id": source["id"]}),
+        (Event, event.id, "actor", "other"),
+    ]:
+        with agent.sessions.begin() as db:
+            obj = db.get(model, key)
+            old = getattr(obj, field)
+            setattr(obj, field, value)
+        assert client.post(url + "/accept", json=decision).status_code == 409, field
+        with agent.sessions.begin() as db:
+            setattr(db.get(model, key), field, old)
+    accepted = client.post(url + "/accept", json=decision)
+    assert accepted.status_code == 200, accepted.text
+    assert client.get(root + "/progress").json()["accepted"] == 1
+
+
 def test_unconfirmed_attempt_or_changed_pin_cannot_pass_final_review(client, project, agent, monkeypatch):
     url, source = interrupted(client, project, agent, monkeypatch, workflow="verified")
     child = client.post(url + "/resume-checkpoint", json=payload(source)).raise_for_status().json()
@@ -376,6 +451,7 @@ def test_run_task_budget_and_policy_changes_fence_the_command(client, project, a
         (Attempt, "id", "requested_by", "alice"),
         (Task, "task_id", "version", source["request_version"] + 4),
         (Task, "task_id", "criteria", "different"),
+        (Task, "task_id", "plan_dialogue", [{"answer": "unverified"}]),
     ]:
         with agent.sessions.begin() as db:
             obj = db.get(model, source[key])
@@ -471,11 +547,14 @@ def test_plan_checkpoint_binds_every_staged_input_and_requires_fresh_tester(
     checked = client.get(root + "/attempts/" + resumed["id"]).json()
     assert checked["status"] == "tested", checked.get("error")
     assert checked["head_sha"] == cp["head_sha"]
+    if workflow == "parallel":
+        [pending] = [a for a in client.get(root + "/attempts").json() if a["status"] == "queued"]
+        ask_and_answer(client, root, agent, pending, plan_url)
     step(agent)
     [qa] = [
         a
         for a in client.get(root + "/attempts").json()
-        if a["task_id"] == row["task_id"] and a["agent_role"] == "tester"
+        if a["task_id"] == row["task_id"] and a["agent_role"] == "tester" and a["status"] == "review"
     ]
     assert qa["status"] == "review" and qa["flow"]["verdict"] == "pass", qa.get("error")
     assert qa["native_session"] != row["native_session"]

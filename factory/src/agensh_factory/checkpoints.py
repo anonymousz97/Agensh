@@ -29,7 +29,7 @@ def ref(source_id):
     return "refs/factory/checkpoints/" + source_id
 
 
-def policy(db, project, task, run, row):
+def policy(db, project, task, run, row, *, reviewing=None):
     """Compare the immutable assignment, task and check policy without exposing private argv."""
     fields = [
         row.id,
@@ -55,7 +55,7 @@ def policy(db, project, task, run, row):
         task.dependencies,
         task.plan_id,
         task.plan_step,
-        task.plan_dialogue,
+        task.plan_dialogue if reviewing is None else original_dialogue(db, task, row, reviewing),
         project.base_branch,
         project.require_pr,
         project.setup,
@@ -158,7 +158,12 @@ def save(db, settings, project, task, run, row, path, head):
         created_at=time.time(),
     )
     row.worker_checkpoint = dict(
-        **public, slot=row.slot, policy=policy(db, project, task, run, row), digest=digest, completed=[]
+        **public,
+        slot=row.slot,
+        policy=policy(db, project, task, run, row),
+        dialogue_size=len(task.plan_dialogue) if task.plan_dialogue is not None else None,
+        digest=digest,
+        completed=[],
     )
     audit(db, project.id, "checkpoint.saved", "runner", {**public, "run_id": row.run_id}, row.id)
     return True
@@ -308,13 +313,116 @@ def pinned(settings, project, data, *, applied_sha=None):
     raise Rejected("Checkpoint or project base changed")
 
 
+def answer_digest(child, question, followup, message):
+    fields = [
+        child.id,
+        child.generation,
+        question.id,
+        question.generation,
+        question.native_session,
+        question.request_version,
+        question.agent_profile,
+        question.flow,
+        followup.id,
+        message,
+    ]
+    return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
+
+
+def bind_answer(db, task, question, followup):
+    """Keep an ordered, private receipt in the transaction that queued the next Tester."""
+    child = db.get(Attempt, question.flow["source_id"])
+    if not child or not resumed(child):
+        return
+    source = author(db, child)
+    data = source.worker_checkpoint
+    digest = answer_digest(child, question, followup, task.plan_dialogue[-1])
+    source.worker_checkpoint = {**data, "qa_answers": [*data.get("qa_answers", []), digest]}
+
+
+def original_dialogue(db, task, source, child):
+    """Exclude only proven post-resume Tester exchanges from the original assignment hash."""
+    proofs = source.worker_checkpoint.get("qa_answers", [])
+    if proofs == []:
+        return task.plan_dialogue
+    history = task.plan_dialogue
+    size = source.worker_checkpoint.get("dialogue_size")
+    if (
+        not child.independent_qa
+        or not isinstance(history, list)
+        or not isinstance(proofs, list)
+        or (size is not None and (type(size) is not int or size < 0))
+        or len(history) != (size or 0) + len(proofs)
+    ):
+        raise Rejected("Missing checkpoint Tester dialogue")
+    scope = "plan" if task.plan_id else "task"
+    for message, digest in zip(history[size or 0 :], proofs, strict=True):
+        if (
+            not isinstance(message, dict)
+            or not message.get("answer")
+            or not isinstance(message.get("attempt_id"), str)
+        ):
+            raise Rejected("Incomplete checkpoint Tester answer")
+        question = db.get(Attempt, message["attempt_id"])
+        key = ("reverify:" if message.get("reverify") else "answer:") + message["attempt_id"]
+        followup = db.scalar(
+            select(Attempt).where(Attempt.task_id == task.id, Attempt.idempotency_key == key)
+        )
+        for turn in (question, followup):
+            if (
+                not turn
+                or turn.project_id != child.project_id
+                or turn.task_id != child.task_id
+                or turn.run_id != child.run_id
+                or not turn.independent_qa
+                or turn.agent_role != "tester"
+                or (turn.agent_profile or {}).get("permissions") != "read-only"
+                or (turn.flow or {}).get("kind") != "qa"
+                or any(turn.flow.get(k) != v for k, v in repairs.pin(child).items())
+            ):
+                raise Rejected("Mismatched checkpoint Tester assignment")
+        detail = dict(task_id=task.id, run_id=child.run_id, previous_id=question.id)
+        if task.plan_id:
+            detail["plan_id"] = task.plan_id
+        asked = db.scalar(
+            select(Event.detail).where(
+                Event.project_id == child.project_id,
+                Event.attempt_id == question.id,
+                Event.kind == scope + ".question",
+                Event.actor == "runner",
+            )
+        )
+        answered = db.scalar(
+            select(Event.detail).where(
+                Event.project_id == child.project_id,
+                Event.attempt_id == followup.id,
+                Event.kind == scope + ".answered",
+                Event.actor == followup.requested_by,
+            )
+        )
+        if (
+            asked != dict(task_id=task.id, plan_id=task.plan_id, run_id=child.run_id, base_sha=child.base_sha)
+            or answered != detail
+            or question.status != "question"
+            or question.base_sha != child.base_sha
+            or not complete(db, question)
+            or question.native_session == source.native_session
+            or question.request_version is None
+            or followup.request_version != question.request_version + repairs.FINISHED_VERSION_DELTA
+            or followup.requested_by != message.get("answered_by")
+            or answer_digest(child, question, followup, message) != digest
+        ):
+            raise Rejected("Missing or changed checkpoint Tester answer")
+    return history[:size] if size is not None else None
+
+
 def review(db, settings, project, task, run, row, applied_sha):
     """Re-establish provenance at review, including GitHub merge reconciliation."""
     if resumed(row):
         source = author(db, row)
         if (
             row.head_sha != row.flow["head_sha"]
-            or source.worker_checkpoint["policy"] != policy(db, project, task, run, source)
+            or source.worker_checkpoint["policy"] != policy(db, project, task, run, source, reviewing=row)
             or (run and run.delivery == "github" and source.requested_by != row.requested_by)
         ):
             raise Rejected("The reviewed revision is no longer bound to the original assignment")

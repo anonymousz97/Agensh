@@ -162,6 +162,15 @@ def resume(db, settings, row, task, message, payload, user):
 
 
 def followup(db, settings, row, task, run, user):
+    from . import checkpoints, verification
+
+    child = _schedule(db, settings, row, task, run, user)
+    if verification.is_tester(row) and verification.is_tester(child):
+        checkpoints.bind_answer(db, task, row, child)
+    return child
+
+
+def _schedule(db, settings, row, task, run, user):
     from . import verification
 
     response = (task.plan_dialogue or [{}])[-1]
