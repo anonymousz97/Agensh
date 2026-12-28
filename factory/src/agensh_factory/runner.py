@@ -23,6 +23,7 @@ from . import (
     affected_ci,
     availability,
     baseline,
+    checkpoints,
     maintenance,
     parallel,
     plans,
@@ -397,7 +398,9 @@ class Runner:
                     raise Cancelled("Cancelled before assignment receipt")
                 from . import continuations
 
-                if row.flow:
+                if checkpoints.resumed(row):
+                    original = checkpoints.verify_child(db, self.settings, project, task, run, row)
+                elif row.flow:
                     continuations.source_for(db, self.settings, project, task, run, row.flow)
                 if row.runtime in repairs.AGENTS and row.independent_qa and not verification.is_tester(row):
                     from .integration_repair import validate
@@ -495,6 +498,15 @@ class Runner:
             base_checks = None
             preparation.prepare(self, run, row, project, path)
             precheck = bool(run and run.delivery in PR_DELIVERIES and row.independent_qa)
+            if checkpoints.resumed(row) and run and run.delivery == "github":
+                from .github_forge import preflight as github_preflight
+                from .isolated_ci import remaining
+
+                phase = "forge"
+                if remaining(run, original):
+                    raise Unconfirmed("Inspect isolated CI for the previous checkpoint before resuming")
+                github_preflight(project, run, base, pinned=True)
+                precheck = True
             if row.runtime in repairs.AGENTS:
                 phase = "instructions"
                 assignment_head = (row.repair or {}).get("head_sha", checkout_head)
@@ -609,7 +621,9 @@ class Runner:
                 raise ValueError("Unrecognized execution runtime")
             phase = "commit"
             self.checkpoint(attempt_id, generation)
-            read_only = (row.agent_profile or {}).get("permissions") == "read-only"
+            read_only = (
+                checkpoints.resumed(row) or (row.agent_profile or {}).get("permissions") == "read-only"
+            )
             if read_only:
                 verify_read_only(path, checkout_head)
             if row.runtime in repairs.AGENTS and not refreshing:
@@ -662,6 +676,7 @@ class Runner:
                 active, _ = self.assignment(db, attempt_id, generation)
                 active.checkout = observation
                 active.affected_ci = feedback
+                tracked = checkpoints.save(db, self.settings, project, task, run, active, path, head)
             if run and run.delivery in PR_DELIVERIES:
                 from .delivery import stage
 
@@ -690,6 +705,8 @@ class Runner:
                 }
                 if index + 1 in prioritized:
                     affected_ci.record(self, row, index + 1, code)
+                if tracked:
+                    checkpoints.progress(self, row, index, code)
             checks = [receipts[i] for i in range(len(commands))]
             phase = "verify"
             self.checkpoint(attempt_id, generation)
@@ -700,7 +717,11 @@ class Runner:
                 active, current_run = self.assignment(db, attempt_id, generation)
                 if active.cancel_requested:
                     raise Cancelled("Cancelled before delivery")
-                if pinned := active.repair or active.flow:
+                if checkpoints.resumed(active):
+                    checkpoints.verify_child(db, self.settings, project, task, current_run, active)
+                    if head != active.flow["head_sha"]:
+                        raise Rejected("Checked revision differs from the checkpoint")
+                elif pinned := active.repair or active.flow:
                     repairs.verify_pin(self.settings, project, pinned)
                 git(
                     path,

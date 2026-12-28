@@ -63,6 +63,7 @@ PROJECT_OPERATE = {
     "dispatch",
     "cancel",
     "retry_attempt",
+    "resume_checkpoint",
     "command",
     "create_run",
     "check_conflict",

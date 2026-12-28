@@ -283,6 +283,7 @@ export function AttemptSummary({
                 qa: "Kiểm thử độc lập",
                 qa_fix: "Sửa theo kết quả kiểm thử",
                 stage: "Tiếp nối kế hoạch",
+                checkpoint: "Kiểm tra từ checkpoint",
               }[item.flow.kind]
             }
             {item.flow.verdict === "pass" && " · Đạt"}

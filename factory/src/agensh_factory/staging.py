@@ -4,6 +4,7 @@ import time
 
 from sqlalchemy import select
 
+from . import checkpoints
 from .continuations import delivery_checks, green, implementation, runner_receipt
 from .domain import Rejected, audit, get_project
 from .gitops import GitError, git, mirror_path, resolve
@@ -167,7 +168,7 @@ def stage(runner, db, project, run, task, row):
         )
 
 
-def verified(db, settings, repo, project, task, run, qa):
+def verified(db, settings, repo, project, task, run, qa, *, applied_sha=None):
     """Recheck both receipts and both immutable refs, including previously staged work."""
     from .integration_repair import validate
 
@@ -192,7 +193,10 @@ def verified(db, settings, repo, project, task, run, qa):
         or any(flow.get(k) != v for k, v in pin(author).items())
     ):
         raise Rejected("Independent verification is missing or mismatched")
-    validate(db, settings, project, task, run, author, current=False)
+    if checkpoints.resumed(author):
+        checkpoints.review(db, settings, project, task, run, author, applied_sha)
+    else:
+        validate(db, settings, project, task, run, author, current=False)
     if flow.get("evidence_retry_id") or flow.get("recheck_id"):
         runner_receipt(db, qa, author)
     for row in (qa, author):
@@ -211,16 +215,22 @@ def verified(db, settings, repo, project, task, run, qa):
 
 def review(db, settings, project, run, task, row, *, applied_sha=None):
     """Validate the whole chain before claiming approval or moving any branch."""
+    if row.independent_qa or checkpoints.resumed(row):
+        repo = mirror_path(settings, project)
+        current = resolve(repo, "refs/heads/" + project.base_branch)
+        if current not in (row.base_sha, row.head_sha, applied_sha):
+            raise Rejected("Branch changed during verification. Refresh the plan on the new base")
+        # A local fast-forward to the exact reviewed tip may outlive the DB transaction.
+        if current == row.head_sha and (not run or run.delivery == "local"):
+            applied_sha = current
     if not row.independent_qa:
+        checkpoints.review(db, settings, project, task, run, row, applied_sha)
         if run and run.workflow == "adaptive" and low_risk(settings, project, task, row):
             return None
         if run and run.workflow != "manual" and row.runtime != "sync":
             raise Rejected("A verified run cannot bypass the tester")
         return None
-    repo = mirror_path(settings, project)
-    if resolve(repo, "refs/heads/" + project.base_branch) not in (row.base_sha, row.head_sha, applied_sha):
-        raise Rejected("Branch changed during verification. Refresh the plan on the new base")
-    verified(db, settings, repo, project, task, run, row)
+    verified(db, settings, repo, project, task, run, row, applied_sha=applied_sha)
     if not integrated(run, task):
         return None
     plan = active_plan(db, task, run)
@@ -252,7 +262,7 @@ def review(db, settings, project, run, task, row, *, applied_sha=None):
             candidate = db.get(Attempt, step.staged_attempt_id) if step.staged_attempt_id else None
             if step.status != "staged" or not candidate or candidate.status != "staged":
                 raise Rejected("Missing verified integration step")
-            verified(db, settings, repo, project, step, run, candidate)
+            verified(db, settings, repo, project, step, run, candidate, applied_sha=applied_sha)
             chain.append((step, candidate))
         required = tips[-1:]
         if run.workflow == "parallel":

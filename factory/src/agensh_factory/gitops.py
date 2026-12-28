@@ -160,7 +160,14 @@ def workspace(settings, project, attempt, *, conflicts=None):
 
         raise Rejected("The previewed base changed before execution. Review the new revision")
     start = base
-    if pinned := attempt.repair or getattr(attempt, "flow", None):
+    pinned = attempt.repair or getattr(attempt, "flow", None)
+    checkpoint = (pinned or {}).get("kind") == "checkpoint"
+    if checkpoint:
+        from .checkpoints import pinned as verify_checkpoint
+
+        verify_checkpoint(settings, project, pinned)
+        start = pinned["head_sha"]
+    elif pinned:
         from .repairs import verify_pin
 
         verify_pin(settings, project, pinned)
@@ -168,6 +175,18 @@ def workspace(settings, project, attempt, *, conflicts=None):
     path = settings.data / "attempts" / attempt.id / "work"
     path.parent.mkdir(parents=True, exist_ok=True)
     git(path.parent, "clone", "--no-local", "--no-hardlinks", "--", str(repository), str(path), timeout=120)
+    if checkpoint:
+        git(
+            path,
+            "fetch",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--no-recurse-submodules",
+            "--",
+            str(repository),
+            start,
+            timeout=60,
+        )
     branch = "factory/" + attempt.id
     git(path, "config", "user.name", "Factory Worker")
     git(path, "config", "user.email", "worker@localhost")

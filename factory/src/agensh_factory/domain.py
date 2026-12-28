@@ -126,6 +126,9 @@ def enqueue(
     if runtime == "agensh" and run_id is None:
         raise Rejected("Agensh ACP dispatch requires a Project Run")
     run = None
+    # Only the checkpoint command constructs this internal flow. The public
+    # dispatch envelope cannot substitute checks for a run's required agent.
+    checkpoint = runtime == "checks" and (flow or {}).get("kind") == "checkpoint"
     if run_id:
         from .runs import scoped_run
 
@@ -133,7 +136,7 @@ def enqueue(
         refreshing = (
             from_plan and task.plan_id and task.plan_step and runtime == "checks" and run.delivery == "local"
         )
-        if run.runtime != runtime and runtime != "sync" and not refreshing:
+        if run.runtime != runtime and runtime != "sync" and not refreshing and not checkpoint:
             raise Rejected("Dispatch runtime must match the immutable run configuration")
         if run.state in ("stopped", "stopping", "failed", "blocked") or run.desired_state == "stopped":
             raise Rejected("Run is not accepting work")
@@ -143,7 +146,7 @@ def enqueue(
         from .github_forge import enabled
 
         enabled(project, run)
-    if run and run.delivery in PR_DELIVERIES and runtime == "checks":
+    if run and run.delivery in PR_DELIVERIES and runtime == "checks" and not checkpoint:
         raise Rejected("A PR requires a worker change or a source sync")
 
     from .budget import Budgets, allocation
@@ -157,7 +160,10 @@ def enqueue(
         raise Rejected("Agent assignment changed. Refresh the task before dispatch")
     if profile:
         runtime = profile["runtime"]
-    if run:
+    if checkpoint:
+        if run and independent_qa != (run.workflow != "manual"):
+            raise Rejected("The checkpoint would change the verification workflow")
+    elif run:
         if independent_qa and run.workflow == "manual":
             raise Rejected("Choose the verification mode when creating a run")
         independent_qa = (
@@ -180,7 +186,7 @@ def enqueue(
         )
         if latest and (not independent_qa or latest.run_id != run_id) and pending_tester_commit(latest):
             raise Rejected("Restarting this task requires mandatory independent verification")
-    if independent_qa and (flow or {}).get("kind") != "qa":
+    if independent_qa and (flow or {}).get("kind") not in ("qa", "checkpoint"):
         # Fail before spending on an author if verification is already impossible.
         resolve_agent(
             routing_context(db, project_id),
@@ -198,7 +204,7 @@ def enqueue(
     from . import staging
 
     if staging.integrated(run, task):
-        if runtime in ("sync", "checks"):
+        if runtime in ("sync", "checks") and not checkpoint:
             raise Rejected("Plan integration needs an agent and independent verification")
         if not (repair or flow):
             flow = staging.assignment(db, task, run)

@@ -153,4 +153,8 @@ def run_suite(runner, run, attempt, path, sha, *, base=False):
                 image_id=run.preflight["docker"]["ci_image_id"],
             )
         )
+        if not base and getattr(attempt, "worker_checkpoint", None):
+            from .checkpoints import progress
+
+            progress(runner, attempt, index, code)
     return results

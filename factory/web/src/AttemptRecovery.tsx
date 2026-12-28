@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { api, ApiError } from "./api";
 import { labels, short } from "./components";
 import type {
@@ -9,6 +9,16 @@ import type {
   Task,
 } from "./types";
 import { useObserved } from "./useObserved";
+
+const WorkerCheckpoint = lazy(() =>
+  import("./WorkerCheckpoint").catch(() => ({
+    default: () => (
+      <p role="alert">
+        Chưa tải được checkpoint. Kiểm tra kết nối và tải lại trang.
+      </p>
+    ),
+  })),
+);
 
 export const retryableTaskStates = ["failed", "cancelled"];
 
@@ -114,10 +124,14 @@ function retryLabel(item: Attempt, fresh: boolean) {
       (item.retry_stage === "qa" ? "Chạy lại Tester" : "Giao sửa theo Tester") +
       " · Dùng token"
     );
-  if (item.runtime === "checks" && item.source_sha)
+  if (
+    item.runtime === "checks" &&
+    (item.source_sha || item.flow?.kind === "checkpoint")
+  )
     return "Giao lại cho agent · Dùng token";
   if (item.can_revise && !fresh)
     return "Sửa tiếp từ " + short(item.head_sha) + " · Dùng token";
+  if (item.checkpoint?.can_resume) return "Giao lại cho agent · Dùng token";
   return "Thử lại trong lượt mới";
 }
 
@@ -207,6 +221,18 @@ export function AttemptRecovery({
   }
   return (
     <>
+      {command && !item.checks.length && item.checkpoint && (
+        <Suspense fallback={<p role="status">Đang tải checkpoint…</p>}>
+          <WorkerCheckpoint
+            key={item.id}
+            item={item}
+            project={project}
+            disabled={disabled}
+            inspect={inspect}
+            action={action}
+          />
+        </Suspense>
+      )}
       {blockedHandoff && (
         <section className="tester-handoff" aria-label="Bước Tester">
           <h3>
@@ -296,7 +322,7 @@ export function AttemptRecovery({
           )}
           {canRetry && (
             <button
-              className="primary"
+              className={item.checkpoint?.can_resume ? "" : "primary"}
               disabled={disabled}
               onClick={() =>
                 action(async () => {
@@ -310,7 +336,10 @@ export function AttemptRecovery({
                       version: retryVersion,
                       idempotency_key: retryKey,
                       ...(canChooseFresh ? { fresh } : {}),
-                      ...(item.runtime === "checks" && item.source_sha
+                      ...(item.runtime === "checks" &&
+                      (item.source_sha ||
+                        (item.flow?.kind === "checkpoint" &&
+                          (fresh || !item.tester_handoff_sha)))
                         ? { use_agent: true }
                         : {}),
                     },

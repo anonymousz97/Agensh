@@ -116,6 +116,28 @@ export type Repair = {
   continued: boolean;
 };
 export type Attempt = {
+  checkpoint?:
+    | {
+        state: "unavailable";
+        can_resume: false;
+        reason: string;
+      }
+    | {
+        state: string;
+        delivery: "local" | "github";
+        can_resume: boolean;
+        version?: number;
+        generation: string;
+        base_sha: string;
+        head_sha: string;
+        created_at: number;
+        total: number;
+        completed: { index: number; exit_code: number }[];
+        inputs: { source_id: string; base_sha: string; head_sha: string }[];
+        reason?: string;
+        next_id?: string | null;
+      }
+    | null;
   waiting?: { reason: string; reset_at?: number | null } | null;
   recovery?: {
     reason: "worker_restart" | "lost_ack";
@@ -144,7 +166,7 @@ export type Attempt = {
   integrated_review?: boolean;
   independent_qa?: boolean;
   flow?: {
-    kind: "revision" | "qa" | "qa_fix" | "stage";
+    kind: "revision" | "qa" | "qa_fix" | "stage" | "checkpoint";
     tester_id?: string;
     evidence_retry_id?: string;
     recheck_id?: string;

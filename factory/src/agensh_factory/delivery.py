@@ -3,8 +3,8 @@
 import subprocess
 from fnmatch import fnmatchcase
 
+from . import checkpoints, isolated_ci, repairs, stack, staging, verification
 from . import forge_policy as policy
-from . import isolated_ci, repairs, stack, staging, verification
 from .db import write
 from .domain import Rejected, audit
 from .execution import Unconfirmed
@@ -197,7 +197,11 @@ def stage(runner, run, row, project, task, path, base, head, branch, *, base_che
         active, _ = runner.assignment(db, row.id, row.generation)
         if active.cancel_requested or active.base_sha != base or active.branch != branch:
             raise Rejected("Revision or command changed before delivery")
-        if pinned := active.repair or active.flow:
+        if checkpoints.resumed(active):
+            checkpoints.verify_child(db, settings, project, task, run, active)
+            if head != active.flow["head_sha"]:
+                raise Rejected("PR revision differs from the checkpoint")
+        elif pinned := active.repair or active.flow:
             repairs.verify_pin(settings, project, pinned)
         try:
             git(path, "push", str(mirror), f"{head}:refs/heads/{branch}", timeout=60)
@@ -210,7 +214,7 @@ def stage(runner, run, row, project, task, path, base, head, branch, *, base_che
     with write(runner.sessions) as db:
         runner.assignment(db, row.id, row.generation)
         db.get(Delivery, row.id).base_checks = base_checks
-    checks = isolated_ci.run_suite(runner, run, row, path, head)
+    checks = isolated_ci.run_suite(runner, run, active, path, head)
     runner.checkpoint(row.id, row.generation)
     with write(runner.sessions) as db:
         active, run = runner.assignment(db, row.id, row.generation)

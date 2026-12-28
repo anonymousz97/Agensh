@@ -163,6 +163,11 @@ def requeue(runner, db, row, reason):
                 "round": count + 1,
                 "reason": reason,
             }
+            if (row.flow or {}).get("kind") == "checkpoint":
+                from .checkpoints import author
+
+                source = author(db, row)
+                source.worker_checkpoint = {**source.worker_checkpoint, "next_id": child.id}
             audit(
                 db,
                 row.project_id,

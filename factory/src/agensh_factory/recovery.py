@@ -26,7 +26,7 @@ def archived(directory, filename):
         raise Rejected("Invalid archived " + filename + ". Verify private evidence before recovery") from None
 
 
-def stopped(directory, row):
+def stopped(directory, row, *, archived_slot=None):
     if directory.resolve() != directory or (directory / "acp").is_symlink():
         raise Rejected("Unexpected assignment directory")
     process = archived(directory, "process.json")
@@ -48,7 +48,7 @@ def stopped(directory, row):
     if expected is None:
         if row.received_at is not None or process is not None or (directory / "acp").exists():
             raise Rejected("Execution receipt missing. Verify private evidence before recovery")
-    elif expected != identity(row):
+    elif expected != {**identity(row), "slot": archived_slot if archived_slot is not None else row.slot}:
         raise Rejected("Execution receipt belongs to a different assignment")
     return process
 

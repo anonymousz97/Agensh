@@ -223,6 +223,7 @@ class Attempt(Base):
     independent_qa: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     waiting: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     recovery: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    worker_checkpoint: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     flow: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     repair: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     request_version: Mapped[int | None] = mapped_column(Integer)
@@ -486,6 +487,7 @@ def present(db, row):
         result.pop("prepare_token")
         result.pop("prepare_until")
     if isinstance(row, Attempt):
+        result.pop("worker_checkpoint")
         if row.flow:
             result["flow"] = {
                 k: v for k, v in row.flow.items() if k not in ("feedback", "tester_retry_version")

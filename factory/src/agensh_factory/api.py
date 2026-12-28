@@ -130,6 +130,7 @@ def create_app(settings: Settings | None = None):
     from .autonomy import register_autonomy
     from .budget_api import register_budget_routes
     from .capacity import register_capacity
+    from .checkpoint_api import checkpoint_view, register_checkpoints
     from .conflict_api import register_conflicts
     from .evidence import register_evidence
     from .git_inventory import register_git
@@ -146,6 +147,7 @@ def create_app(settings: Settings | None = None):
     register_autonomy(app, DB, USER)
     register_budget_routes(app, DB, USER, settings)
     register_capacity(app, DB, USER, settings)
+    register_checkpoints(app, DB, USER, settings)
     register_sessions(app, DB, USER, settings)
     register_history_routes(app, DB, USER, settings)
     register_git(app, DB, USER, settings)
@@ -435,6 +437,7 @@ def create_app(settings: Settings | None = None):
             "task_accepted": row.status == "accepted" and task_status == "done" and accepted_id == row.id,
             "command": command_status(db, row),
             "affected_ci": affected_ci.view(row),
+            "checkpoint": checkpoint_view(db, settings, row, user),
             "delivery": approval.view(db, row, user),
         }
 

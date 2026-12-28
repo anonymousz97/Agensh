@@ -5,7 +5,7 @@ import time
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
-from . import continuations, verification
+from . import checkpoints, continuations, verification
 from .agents import requested_runtime
 from .capacity import fresh, session_observed
 from .domain import Rejected, audit, enqueue
@@ -90,10 +90,17 @@ def register_sessions(app, DB, USER, settings):
         )
         if not previous and retry_version(db, row) != payload.version:
             raise Rejected("Retry requires the latest failed or cancelled work on an active run")
-        rework = row.runtime == "checks" and bool(row.source_sha)
+        rework = row.runtime == "checks" and (
+            bool(row.source_sha)
+            or checkpoints.resumed(row)
+            and (payload.fresh or not verification.pending_tester_commit(row))
+        )
         if rework != payload.use_agent:
-            raise Rejected("Retrying a failed plan recheck requires an explicit new agent assignment")
-        runtime = scoped_run(db, project_id, row.run_id).runtime if rework else requested_runtime(row)
+            raise Rejected("Retrying failed revision checks requires an explicit new agent assignment")
+        if rework and checkpoints.resumed(row):
+            runtime = requested_runtime(checkpoints.author(db, row))
+        else:
+            runtime = scoped_run(db, project_id, row.run_id).runtime if rework else requested_runtime(row)
         stage = None
         if not payload.fresh:
             options = verification.retry_options(db, row, payload.version)

@@ -563,6 +563,7 @@ tbody tr:focus-within {
 .detail .dispatch-status,
 .detail .session-trace,
 .detail .tester-handoff,
+.detail .worker-checkpoint,
 .detail .pr-evidence {
   background: var(--canvas);
   border: 1px solid var(--line);

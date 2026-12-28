@@ -129,6 +129,10 @@ def implementation(db, row):
     """Recover the developer from a checks-only merge of already reviewed branches."""
     seen = set()
     while row.runtime == "checks":
+        if (row.flow or {}).get("kind") == "checkpoint":
+            from .checkpoints import author
+
+            return author(db, row)
         key = row.idempotency_key
         if row.id in seen or not key.startswith("plan-recheck:") or not row.source_sha:
             raise Rejected("Missing plan recheck provenance")
@@ -247,7 +251,7 @@ def requirements(db, row):
             if current != row:
                 context.append(link["feedback"])
             break
-        if link.get("kind") == "stage" or not link.get("source_id"):
+        if link.get("kind") in ("stage", "checkpoint") or not link.get("source_id"):
             break
         source = db.get(Attempt, link["source_id"])
         if (
