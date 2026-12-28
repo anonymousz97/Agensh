@@ -137,7 +137,7 @@ def test_local_feedback_precedes_remaining_checks_and_cannot_replace_them(
     assert report["head_sha"] == request["source_sha"] == row["head_sha"]
     assert report["generation"] == row["generation"]
     assert not list(runner.settings.data.rglob("injected"))
-    assert "affected_ci" not in client.get(base(agensh) + "/attempts").json()[0]
+    assert client.get(base(agensh) + "/attempts").json()[0]["affected_ci"] is None
     assert (
         client.post(url + "/accept", json={"head_sha": row["head_sha"], "reason": "No bypass"}).status_code
         == 409

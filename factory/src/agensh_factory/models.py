@@ -486,13 +486,13 @@ def present(db, row):
         result.pop("prepare_token")
         result.pop("prepare_until")
     if isinstance(row, Attempt):
-        result.pop("affected_ci")  # Revision-scoped feedback belongs to attempt detail only.
         if row.flow:
             result["flow"] = {
                 k: v for k, v in row.flow.items() if k not in ("feedback", "tester_retry_version")
             }
         result["agent_profile"] = public_profile(row.agent_profile, admin=db.info.get("admin"))
-        result.update(workspace=None, telemetry_identity=None)
+        # Revision-scoped feedback belongs to attempt detail only.
+        result.update(workspace=None, telemetry_identity=None, affected_ci=None)
         # Only the scoped evidence route can disclose check log content.
         result["checks"] = [{**c, "output": ""} for c in row.checks]
     if db.info.get("role") == "owner":

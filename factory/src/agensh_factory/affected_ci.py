@@ -82,10 +82,10 @@ def observe(settings, project, run, row, path, base, head, checkout):
             return report
         # The installation owns this module. Never import a file from the attempt or source repo.
         if (settings.agensh_root / "core/scripts/affected_checks.py").resolve().is_relative_to(settings.data):
-            return {**report, "reasons": ["planner"]}
+            return {**report, "reasons": ["planner_unavailable"]}
         planner = load_core(settings.agensh_root, "factory_affected", "core/scripts/affected_checks.py")
         if getattr(planner, "VERSION", None) != 1:
-            return {**report, "reasons": ["planner"]}
+            return {**report, "reasons": ["planner_unavailable"]}
         raw = read(path, *planner.DIFF, "--raw", "-z", base, head, "--", timeout=2)
         _, _, status = bounded(path, "merge-base", "--is-ancestor", base, head, limit=100, timeout=2)
         if status not in (0, 1):
