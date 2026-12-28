@@ -608,6 +608,9 @@ tbody tr:focus-within {
   display: block;
   overflow-wrap: anywhere;
 }
+.github-summary a {
+  text-decoration: underline;
+}
 .github-sync {
   display: flex;
   gap: 8px;

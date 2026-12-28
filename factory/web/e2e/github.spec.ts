@@ -147,11 +147,14 @@ test("GitHub publishes the reviewed source once, then observes a human merge", a
       .getByRole("region", { name: "Bàn giao PR" })
       .screenshot({ path: info.outputPath("github-desktop.png") });
     await page.keyboard.press("Escape");
-    await expect(
-      page
-        .getByRole("region", { name: "Checkout của worker" })
-        .getByRole("link", { name: "GitHub PR #1" }),
-    ).toHaveAttribute("href", pr, { timeout: 10000 });
+    const checkoutPR = page
+      .getByRole("region", { name: "Checkout của worker" })
+      .getByRole("link", { name: "GitHub PR #1" });
+    await expect(checkoutPR).toHaveAttribute("href", pr, { timeout: 10000 });
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(checkoutPR).toHaveCSS("text-decoration-line", "underline");
+    }
     await page.getByRole("link", { name: "Tiến độ" }).click();
     await expect(
       page
