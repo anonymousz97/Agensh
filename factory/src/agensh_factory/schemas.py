@@ -79,6 +79,7 @@ class Review(BaseModel):
 
 class Rejection(Review):
     revision: bool = Field(default=False, strict=True)
+    merged_sha: str | None = Field(default=None, pattern="^[0-9a-f]{40}$")
 
 
 class ConflictInput(BaseModel):

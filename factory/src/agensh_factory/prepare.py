@@ -46,6 +46,8 @@ def policy(settings, run, project, report):
         snapshot.update(auto_recover=run.auto_recover, workflow=run.workflow)
     if run.runtime == "antigravity":
         snapshot["mgy_profile"] = run.mgy_profile
+    if run.delivery == "github":
+        snapshot["github"] = {**run.github_config, "identity": report["github"]}
     if run.effort:
         snapshot["effort"] = run.effort
     snapshot.update(
@@ -183,6 +185,8 @@ def complete(db, run, checked, stop, error, report, *, unavailable=False):
     else:
         run.reason = error
         run.preflight = report or {"ok": False, "at": now, "runtime": run.runtime}
+        if not error and run.delivery == "github":
+            run.github_config = {**run.github_config, "identity": report["github"]}
         count = (run.checkpoint or {}).get("round", 0)
         if unavailable and run.auto_recover and not checked and count < len(RETRY_DELAYS):
             # No outstanding preparation lease. A pause or stop supersedes this delay immediately.

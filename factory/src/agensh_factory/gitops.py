@@ -10,8 +10,20 @@ class GitError(ValueError):
     pass
 
 
+def worker_environment():
+    """Keep ambient worker credentials out of agent, check and Git subprocesses."""
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("GIT_", "FACTORY_", "GH_", "GITHUB_"))
+        and key not in ("SSH_AUTH_SOCK", "SSH_AGENT_PID")
+    }
+    env["GH_CONFIG_DIR"] = os.devnull
+    return env
+
+
 def git_environment():
-    env = {key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "FACTORY_"))}
+    env = worker_environment()
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
     return env
 

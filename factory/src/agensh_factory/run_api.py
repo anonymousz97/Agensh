@@ -21,7 +21,7 @@ class RunInput(BaseModel):
     runtime: Runtime = "agensh"
     harness: Literal["codex", "antigravity"] | None = None
     mgy_profile: str | None = Field(default=None, max_length=64)
-    delivery: Literal["local", "gitea"] = "local"
+    delivery: Literal["local", "gitea", "github"] = "local"
     workflow: Literal["manual", "verified", "integrated", "parallel", "adaptive"] = "manual"
     auto_recover: bool = False
     grace_seconds: int = Field(default=60, ge=0, le=3600)
@@ -69,8 +69,13 @@ def register_run_routes(app, DB, USER, settings):
             raise Rejected("Independent verification requires a run with an agent")
         if payload.runtime == "checks" and (payload.model or payload.effort):
             raise Rejected("Checks-only runs do not use models")
-        if project.require_pr and payload.delivery != "gitea":
-            raise Rejected("Project policy requires a Gitea PR run")
+        if project.require_pr and payload.delivery == "local":
+            raise Rejected("Project policy requires a PR run")
+        github = None
+        if payload.delivery == "github":
+            if not project.github_config:
+                raise Rejected("Enable GitHub delivery for this project before creating a run")
+            github = {**project.github_config, "base_branch": project.base_branch}
         if payload.workers > settings.max_workers:
             raise Rejected("Run workers exceed configured host capacity")
         if not project.checks:
@@ -94,6 +99,7 @@ def register_run_routes(app, DB, USER, settings):
         row = Run(
             project_id=project_id,
             setup=project.setup if payload.delivery == "local" else None,
+            github_config=github,
             timeout=timeout,
             duration=payload.duration or preparation.duration(timeout),
             checks=list(project.checks),

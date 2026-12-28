@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from . import isolated_ci, preparation
 from .domain import audit
 from .gitops import export_branch, git, resolve, safe_check
+from .models import PR_DELIVERIES
 
 
 def observed(db, row, status):
@@ -23,7 +24,7 @@ def check(runner, run, row, project, path, branch, base):
     checks = run.checks if run else project.checks
     if not checks:
         raise ValueError("No baseline commands configured")
-    isolated = run and run.delivery == "gitea"
+    isolated = run and run.delivery in PR_DELIVERIES
     with TemporaryDirectory(prefix="baseline-", dir=path.parent) as temp:
         checkout = Path(temp) / "tree"
         # Never pass the PR commands to the host. Local checks get a separate copy

@@ -1,6 +1,6 @@
 """Single-host, separate-process runner. A queued Attempt is the durable command outbox.
 
-Local runtime executes trusted repositories only. No upstream push or merge occurs.
+Only explicitly configured GitHub runs can publish an external pull request.
 On restart, fence every uncertain receiver. Only untouched local handoffs can be redelivered.
 """
 
@@ -42,10 +42,11 @@ from .domain import Rejected, audit
 from .evidence import check_excerpt
 from .evidence import index as index_evidence
 from .execution import CleanupUnconfirmed, Unconfirmed, cleanup_group, diagnostic, private_json
-from .gitops import GitError, git, mirror_path, redact, resolve, workspace
+from .github_sync import advance as sync_github
+from .gitops import GitError, git, mirror_path, redact, resolve, worker_environment, workspace
 from .integration import advance as integrate_next
 from .leases import Fenced, fence, renew
-from .models import Attempt, Control, Project, Run, Task, WorkerSnapshot
+from .models import PR_DELIVERIES, Attempt, Control, Project, Run, Task, WorkerSnapshot
 from .optimization import ToolWatch
 from .preflight import harness
 from .prepare import advance
@@ -144,6 +145,7 @@ class Runner:
             with self.sessions() as db:
                 maintenance.writable(db)
             self.controls()
+            sync_github(self.sessions, self.settings)
             check_next(self.sessions, self.settings)
         queued = None
         for future in list(self.futures):
@@ -284,13 +286,7 @@ class Runner:
                         stderr=subprocess.DEVNULL if env is not None else subprocess.STDOUT,
                         stdin=subprocess.PIPE if name == "agent-acp" else archive or subprocess.DEVNULL,
                         start_new_session=True,
-                        env=env
-                        if env is not None
-                        else {
-                            key: value
-                            for key, value in os.environ.items()
-                            if not key.startswith(("FACTORY_", "GIT_"))
-                        },
+                        env=env if env is not None else worker_environment(),
                     )
                 self.processes.add(attempt_id, generation, process)
                 private_json(
@@ -497,6 +493,7 @@ class Runner:
             phase = "setup"
             base_checks = None
             preparation.prepare(self, run, row, project, path)
+            precheck = bool(run and run.delivery in PR_DELIVERIES and row.independent_qa)
             if row.runtime in repairs.AGENTS:
                 phase = "instructions"
                 assignment_head = (row.repair or {}).get("head_sha", checkout_head)
@@ -515,7 +512,13 @@ class Runner:
 
                     phase = "forge"
                     before_agent(self, run, row, project, base)
-            precheck = bool(run and run.delivery == "gitea" and row.independent_qa)
+                elif run and run.delivery == "github":
+                    from .github_forge import preflight as github_preflight
+
+                    phase = "forge"
+                    github_preflight(project, run, base, pinned=True)
+                    # Use the required Docker receipt before spending tokens on a change.
+                    precheck = not (row.agent_profile or {}).get("planning")
             if precheck or (
                 row.runtime in repairs.AGENTS and (row.agent_profile or {}).get("baseline_checks")
             ):
@@ -643,7 +646,9 @@ class Runner:
                     # distinct revision even if Git finds no new file changes.
                     git(path, "commit", "--no-verify", "--allow-empty", "-m", f"Factory repair: {row.id}")
                 elif git(path, "status", "--porcelain"):
-                    git(path, "commit", "--no-verify", "-m", f"Factory: {task.title[:150]}")
+                    # A task title is internal text. GitHub receives only the identifier.
+                    title = task.id if run and run.delivery == "github" else task.title[:150]
+                    git(path, "commit", "--no-verify", "-m", f"Factory: {title}")
             head = resolve(path, "HEAD")
             if joining:
                 from .staging import contains
@@ -654,7 +659,7 @@ class Runner:
             with write(self.sessions) as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 active.checkout = observation
-            if run and run.delivery == "gitea":
+            if run and run.delivery in PR_DELIVERIES:
                 from .delivery import stage
 
                 phase = "delivery"
@@ -787,12 +792,14 @@ class Runner:
                 # Keep supervision, cancellation and slot heartbeats responsive during cold stack starts.
                 from .antigravity import REFRESH
 
-                with ThreadPoolExecutor(max_workers=5, thread_name_prefix="control") as lifecycle:
-                    controller = sampler = checker = capability = agy = None
+                with ThreadPoolExecutor(max_workers=6, thread_name_prefix="control") as lifecycle:
+                    controller = sampler = checker = capability = agy = github = None
                     next_sample = next_harness = next_agy = 0
                     while not self.stopping.is_set():
                         if completed(controller, "lifecycle"):
                             controller = lifecycle.submit(self.controls)
+                        if completed(github, "GitHub delivery"):
+                            github = lifecycle.submit(sync_github, self.sessions, self.settings)
                         if time.monotonic() >= next_sample and completed(sampler, "container sampling"):
                             sampler = lifecycle.submit(observe_containers, self.sessions)
                             next_sample = time.monotonic() + 8

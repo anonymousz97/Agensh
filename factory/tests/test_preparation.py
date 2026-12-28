@@ -178,13 +178,14 @@ def test_schema_upgrade_keeps_legacy_runs_and_prevents_loss_of_new_policies(
             db.get(Run, run["id"]).renewed_at = 1234
         with pytest.raises(RuntimeError, match="Cannot discard the renewal history"):
             command.downgrade(config, "0027")
+        migrate(settings.database_url)
     else:
         command.downgrade(config, "0026")
         with pytest.raises(RuntimeError, match="Cannot discard existing workflow history"):
             command.downgrade(config, "0025")
         migrate(settings.database_url)
     with worker.sessions.begin() as db:
-        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0028"
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0029"
         assert db.get(Run, run["id"]).renewed_at == (1234 if policy == "renewed" else None)
         restored = db.get(Run, run["id"])
         assert restored.auto_recover is (policy == "recovery")

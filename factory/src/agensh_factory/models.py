@@ -17,6 +17,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+PR_DELIVERIES = ("gitea", "github")
+
 
 def identifier():
     return uuid.uuid4().hex
@@ -54,6 +56,7 @@ class Project(Base):
     base_branch: Mapped[str] = mapped_column(String(200), default="main")
     setup: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
     require_pr: Mapped[bool] = mapped_column(Boolean, default=False)
+    github_config: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     checks: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
 
@@ -167,6 +170,7 @@ class Run(Base):
     workflow: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
     auto_recover: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     delivery: Mapped[str] = mapped_column(String(16), default="local")
+    github_config: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     grace_seconds: Mapped[int] = mapped_column(Integer, default=60)
     grace_until: Mapped[float | None] = mapped_column(Double)
     prepare_token: Mapped[str | None] = mapped_column(String(32))
@@ -278,6 +282,7 @@ class Delivery(Base):
         UniqueConstraint("locked_project", name="uq_delivery_active_integration"),
         UniqueConstraint("run_id", "pull", name="uq_delivery_pull"),
         Index("ix_delivery_queue", "state", "updated_at"),
+        Index("ix_delivery_sync", "next_sync_at", "attempt_id"),
         Index("ix_delivery_project", "project_id", "updated_at"),
     )
     attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"), primary_key=True)
@@ -288,6 +293,8 @@ class Delivery(Base):
     head_sha: Mapped[str] = mapped_column(String(64))
     issue: Mapped[int | None] = mapped_column(Integer)
     pull: Mapped[int | None] = mapped_column(Integer)
+    external: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    next_sync_at: Mapped[float | None] = mapped_column(Double)
     protected_paths: Mapped[list] = mapped_column(JSON, default=list)
     base_checks: Mapped[list] = mapped_column(JSON, default=list)
     state: Mapped[str] = mapped_column(String(24))
@@ -507,7 +514,9 @@ def present(db, row):
         result.pop("checks", None)
         if row.preflight:
             result["preflight"] = {
-                key: row.preflight.get(key) for key in ("ok", "transport", "harness_version", "checks", "at")
+                key: row.preflight.get(key)
+                for key in ("ok", "transport", "harness_version", "checks", "at", "github")
+                if key in row.preflight
             }
     if isinstance(row, Event):
         result["detail"] = {

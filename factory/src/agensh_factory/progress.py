@@ -92,7 +92,12 @@ def _scope(db, project_id, run_id, *, summary=False):
         )
     if not summary:
         query = query.outerjoin(Attempt, Attempt.id == latest).outerjoin(
-            Delivery, and_(Delivery.attempt_id == Attempt.id, Delivery.project_id == project_id)
+            Delivery,
+            and_(
+                Delivery.attempt_id == Attempt.id,
+                Delivery.project_id == project_id,
+                Delivery.run_id == Attempt.run_id,
+            ),
         )
     return query, state
 
@@ -138,7 +143,7 @@ def _rows(db, project_id, run_id, rows):
     if run_id:
         attempts = attempts.where(Attempt.run_id == run_id)
     counts = dict(db.execute(attempts).all()) if rows else {}
-    for task, status, attempt, pull, delivery, sync_run_name in rows:
+    for task, status, attempt, pull, delivery, external, sync_run_name in rows:
         checks = attempt.checks if attempt else []
         matching = [c for c in checks if attempt.head_sha and c.get("head_sha") == attempt.head_sha]
         yield {
@@ -151,6 +156,7 @@ def _rows(db, project_id, run_id, rows):
             "repair": attempt.repair if attempt else None,
             "head_sha": attempt.head_sha if attempt else None,
             "delivery": delivery,
+            "external": external,
             "pull": pull,
             "reviewer": (attempt.review or {}).get("actor") if attempt and status == "done" else None,
             "checks": {
@@ -194,7 +200,9 @@ def register_progress(app, DB, USER, settings):
         user=USER,
     ):
         query, stage = _scope(db, project_id, run_id)
-        query = with_sync_run(query.add_columns(Task, stage, Attempt, Delivery.pull, Delivery.state))
+        query = with_sync_run(
+            query.add_columns(Task, stage, Attempt, Delivery.pull, Delivery.state, Delivery.external)
+        )
         if status:
             query = query.where(stage == status)
         signer = URLSafeSerializer(

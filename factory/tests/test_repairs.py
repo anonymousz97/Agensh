@@ -509,7 +509,7 @@ def test_question_cannot_replay_or_restart_the_chain(client, target, worker, tmp
 
         archive = tmp_path / "repair-backup"
         backup(worker.settings, worker.sessions, archive)
-        assert verify(archive)["schema"] == "0028"
+        assert verify(archive)["schema"] == "0029"
         assert "fixture-secret-for-tests-123" not in (archive / "artifacts.jsonl").read_text()
         destination = tmp_path / "restored"
         destination.mkdir()

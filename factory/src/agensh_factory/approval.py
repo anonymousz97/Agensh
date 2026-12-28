@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from .delivery import gates, matches
 from .domain import Rejected, audit
 from .models import Attempt, Delivery, Membership, Project, Run, Task, identifier, present
+from .repairs import run_open
 
 
 def owner(db, settings, project_id, user):
@@ -52,6 +53,14 @@ def independent(db, row, user):
     return True
 
 
+def reviewable(run):
+    return (
+        run.state in ("running", "paused")
+        and run.desired_state != "stopped"
+        and (run.delivery != "github" or run_open(run))
+    )
+
+
 def view(db, row, user):
     data = db.get(Delivery, row.id)
     if data is None or data.project_id != row.project_id:
@@ -67,89 +76,105 @@ def view(db, row, user):
         base_sha=data.base_sha,
         issue=data.issue,
         pull=data.pull,
+        external=data.external,
+        sync_pending=bool(data.external and (data.lease_id or data.next_sync_at == 0)),
         protected_paths=data.protected_paths,
         base_checks=checks,
         error=data.error if privileged else ("Integration blocked" if data.error else None),
         can_approve=privileged
+        and not (data.external and (data.decision or data.receipt or data.external.get("state") == "closed"))
         and row.status == data.state == "review"
         and independent(db, row, user)
-        and db.get(Run, row.run_id).state in ("running", "paused"),
+        and reviewable(db.get(Run, row.run_id)),
         decision=data.decision if privileged else None,
         receipt=data.receipt,
         updated_at=data.updated_at,
     )
 
 
-def validate(db, settings, row, data, run, task, actor, confirmed):
+def validate_evidence(db, settings, row, data, run, task, *, applied_sha=None):
     if (
         not matches(data, row, run)
-        or not data.pull
-        or not data.issue
+        or (run.delivery == "gitea" and (not data.pull or not data.issue))
         or row.cancel_requested
         or not task
         or task.status != "review"
         or task.project_id != row.project_id
         or row.request_version is None
         or task.version != row.request_version + 3
-        or run.state not in ("running", "paused")
-        or run.desired_state == "stopped"
+        or (applied_sha is None and not reviewable(run))
     ):
         raise Rejected("Assignment, task, revision or run changed before integration")
-    if not independent(db, row, actor) or not owner(db, settings, row.project_id, actor):
-        raise Rejected("Independent project owner authority required")
-    if data.protected_paths and not confirmed:
-        raise Rejected("Acknowledge protected path changes before approving")
     if any(v != "success" for v in gates(settings, data, run, row.checks).values()):
         raise Rejected("All declared checks must pass on the current base and head")
     from .staging import review
 
-    review(db, settings, db.get(Project, row.project_id), run, task, row)
+    return review(db, settings, db.get(Project, row.project_id), run, task, row, applied_sha=applied_sha)
+
+
+def validate(db, settings, row, data, run, task, actor, confirmed, *, applied_sha=None):
+    if not independent(db, row, actor) or not owner(db, settings, row.project_id, actor):
+        raise Rejected("Independent project owner authority required")
+    if data.protected_paths and not confirmed:
+        raise Rejected("Acknowledge protected path changes before approving")
+    return validate_evidence(db, settings, row, data, run, task, applied_sha=applied_sha)
 
 
 def request(db, settings, row, payload, actor):
     data = db.get(Delivery, row.id, with_for_update=True)
     if not data or row.head_sha != payload.head_sha:
-        raise Rejected("No Gitea delivery for this revision")
+        raise Rejected("No PR delivery for this revision")
+    run = db.get(Run, row.run_id)
+    github = run.delivery == "github"
     previous = data.decision or {}
     if (
-        row.status == "accepting"
+        (row.status == "accepting" or (github and row.status == "review"))
         and previous.get("actor") == actor
         and previous.get("reason") == payload.reason
         and previous.get("head_sha") == payload.head_sha
         and previous.get("confirm_protected") == payload.confirm_protected
     ):
         return present(db, row)
-    if row.status != "review" or data.state != "review":
+    if row.status != "review" or data.state != "review" or (github and (previous or data.receipt)):
         raise Rejected("Delivery is already claimed or not reviewable")
-    run = db.get(Run, row.run_id)
     task = db.get(Task, row.task_id)
     validate(db, settings, row, data, run, task, actor, payload.confirm_protected)
-    changed = db.execute(
-        update(Attempt)
-        .where(
-            Attempt.id == row.id,
-            Attempt.status == "review",
-            Attempt.head_sha == payload.head_sha,
-            Attempt.cancel_requested.is_(False),
+    if github:
+        # This decision never sends a GitHub merge. Leave the PR reviewable for rejection.
+        if data.external.get("state") == "closed":
+            raise Rejected("Reject the closed GitHub revision or synchronize a reopened PR first")
+        data.external = {**data.external, "approved": True}
+        data.next_sync_at = data.external.get("retry_at", 0)
+    else:
+        changed = db.execute(
+            update(Attempt)
+            .where(
+                Attempt.id == row.id,
+                Attempt.status == "review",
+                Attempt.head_sha == payload.head_sha,
+                Attempt.cancel_requested.is_(False),
+            )
+            .values(status="accepting")
         )
-        .values(status="accepting")
-    )
-    if changed.rowcount != 1:
-        raise Rejected("Another reviewer already claimed this revision")
-    data.state, data.error = "queued", None
+        if changed.rowcount != 1:
+            raise Rejected("Another reviewer already claimed this revision")
+        data.state = "queued"
+    data.error = None
     data.decision = dict(
         id=identifier(),
         actor=actor,
         reason=payload.reason,
         at=time.time(),
-        policy="gitea-ff-v1",
+        policy="github-observe-v1" if github else "gitea-ff-v1",
         base_sha=data.base_sha,
         head_sha=data.head_sha,
         generation=data.generation,
         task_version=task.version,
         confirm_protected=payload.confirm_protected,
     )
-    audit(db, row.project_id, "delivery.queued", actor, data.decision, row.id)
+    audit(
+        db, row.project_id, "github.approved" if github else "delivery.queued", actor, data.decision, row.id
+    )
     db.flush()
     return present(db, row)
 

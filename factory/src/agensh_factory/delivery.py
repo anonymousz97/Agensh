@@ -1,4 +1,4 @@
-"""Publish a revision and its evidence. No Gitea operation here can merge the PR."""
+"""Check a pinned revision. GitHub publication begins only after the review transaction commits."""
 
 import subprocess
 from fnmatch import fnmatchcase
@@ -9,7 +9,7 @@ from .db import write
 from .domain import Rejected, audit
 from .execution import Unconfirmed
 from .gitops import GitError, git, mirror_path, redact, resolve
-from .models import Delivery, Task
+from .models import PR_DELIVERIES, Delivery, Task
 
 PROTECTED = ("CODEOWNERS", ".github/**", ".gitea/**", "AGENTS.md", "**/AGENTS.md", ".gitmodules")
 
@@ -54,7 +54,8 @@ def matches(delivery, row, run):
     return (
         delivery
         and run
-        and run.delivery == "gitea"
+        and run.delivery in PR_DELIVERIES
+        and ((delivery.external or {}).get("provider") == "github") == (run.delivery == "github")
         and delivery.generation == row.generation
         and delivery.attempt_id == row.id
         and delivery.project_id == row.project_id == run.project_id
@@ -69,7 +70,7 @@ def gates(settings, delivery, run, checks):
     rules = policy.rules(settings)
 
     def result(items, sha):
-        if run.workflow != "manual":
+        if run.workflow != "manual" or run.delivery == "github":
             image = ((run.preflight or {}).get("docker") or {}).get("ci_image_id")
             if not image or any(
                 not isinstance(item, dict) or item.get("source") != "docker" or item.get("image_id") != image
@@ -134,8 +135,36 @@ def check_base(runner, run, row, path, base):
     """An ineligible base must stop the metered assignment before it starts."""
     checks = isolated_ci.run_suite(runner, run, row, path, base, base=True)
     if policy.rules(runner.settings).check_result(run.checks, checks, base) != "success":
-        raise ValueError("Gitea base checks failed. Inspect the filtered base-check logs before retrying")
+        raise ValueError("PR base checks failed. Inspect the filtered base-check logs before retrying")
     return checks
+
+
+def queue_github(runner, db, project, run, row, delivery, mirror):
+    """Only a final verified candidate can leave the private mirror."""
+    from .github_evidence import outgoing
+
+    count, paths = outgoing(mirror, row.base_sha, row.head_sha)
+    delivery.protected_paths = sorted(set(delivery.protected_paths) | set(paths))
+    delivery.state = "review"
+    verification.publish(runner, db, row, project, run)
+    if row.status != "review":
+        raise Rejected("Only a verified final revision can publish to GitHub")
+    hold = bool(delivery.protected_paths or count > 1 or row.runtime == "sync")
+    delivery.external = {
+        **delivery.external,
+        "phase": "ready",
+        "commits": count,
+        "approval_before_push": hold,
+    }
+    delivery.next_sync_at = None if hold else 0
+    audit(
+        db,
+        project.id,
+        "github.ready",
+        "runner",
+        dict(run_id=run.id, head_sha=row.head_sha, approval_before_push=hold),
+        row.id,
+    )
 
 
 def stage(runner, run, row, project, task, path, base, head, branch, *, base_checks=None):
@@ -153,6 +182,16 @@ def stage(runner, run, row, project, task, path, base, head, branch, *, base_che
         protected_paths=protected_paths(path, base, head),
         state="checking",
     )
+    if run.delivery == "github":
+        from .github_forge import enabled
+
+        enabled(project, run)
+        delivery.external = dict(
+            provider="github",
+            **run.github_config["identity"],
+            state="unpublished",
+            required_checks=run.github_config["required_checks"],
+        )
     runner.checkpoint(row.id, row.generation)
     with write(runner.sessions) as db:
         active, _ = runner.assignment(db, row.id, row.generation)
@@ -180,11 +219,13 @@ def stage(runner, run, row, project, task, path, base, head, branch, *, base_che
         if not matches(delivery, active, run) or active.cancel_requested:
             raise Rejected("Delivery no longer matches its assignment")
         results = gates(settings, delivery, run, checks)
+        passed = all(state == "success" for state in results.values())
+        head_failed = results == {policy.BASE: "success", policy.HEAD: "failure"}
         if active.independent_qa:
             # Do not ask for a PR review of an unverified change or partial plan.
             # Both the author branch and the tested branch have their own isolated CI.
             current_task = db.get(Task, active.task_id)
-            if all(state == "success" for state in results.values()):
+            if passed:
                 verification.assess(db, settings, active, project, current_task, run)
                 tester = verification.is_tester(active)
                 partial = staging.integrated(run, current_task) and current_task.plan_step < len(
@@ -194,18 +235,23 @@ def stage(runner, run, row, project, task, path, base, head, branch, *, base_che
                     delivery.state = "staged" if tester else "tested"
                     verification.publish(runner, db, active, project, run)
                     return
-            elif verification.is_tester(active) and results == {
-                policy.BASE: "success",
-                policy.HEAD: "failure",
-            }:
+            elif verification.is_tester(active) and head_failed:
                 delivery.state = "blocked"
                 active.error = delivery.error = "Isolated acceptance checks failed during verification"
                 verification.suite_failed(runner, db, active, current_task, run.checks)
                 return
+        repairable = head_failed and repairs.eligible(active, task, checks, run.checks, base, head)
+        if run.delivery == "github":
+            if passed:
+                queue_github(runner, db, project, run, active, delivery, mirror)
+            else:
+                delivery.state = "blocked"
+                active.error = delivery.error = (
+                    "Required checks did not pass on both the base and proposed revision"
+                )
+                repairs.after_checks(runner, db, active, project, run, repairable=repairable)
+            return
         delivery.state = "publishing"
-    repairable = results == {policy.BASE: "success", policy.HEAD: "failure"} and repairs.eligible(
-        row, task, checks, run.checks, base, head
-    )
     if resolve(mirror, project.base_branch) != base or resolve(mirror, branch) != head:
         raise Rejected("Private mirror changed during CI. Re-run on the current base")
     with stack.connect(settings, run) as repo:
@@ -249,9 +295,8 @@ def stage(runner, run, row, project, task, path, base, head, branch, *, base_che
         active, run = runner.assignment(db, row.id, row.generation)
         if not matches(current, active, run) or active.cancel_requested:
             raise Rejected("Delivery no longer matches its assignment")
-        ok = all(state == "success" for state in results.values())
-        current.state = "review" if ok else "blocked"
-        if not ok:
+        current.state = "review" if passed else "blocked"
+        if not passed:
             active.error = current.error = (
                 "Required checks did not pass on both the base and proposed revision"
             )
@@ -271,7 +316,7 @@ def stage(runner, run, row, project, task, path, base, head, branch, *, base_che
             ),
             row.id,
         )
-        if ok:
+        if passed:
             verification.publish(runner, db, active, project, run)
         else:
             repairs.after_checks(runner, db, active, project, run, repairable=repairable)

@@ -8,7 +8,7 @@ from .domain import Rejected
 from .execution import Unconfirmed
 from .git_read import SHA, read
 from .gitops import GitError, mirror_path
-from .models import Delivery, Project, Run
+from .models import PR_DELIVERIES, Delivery, Project, Run
 
 
 def mirror(settings, project, row):
@@ -128,7 +128,7 @@ def reconcile(db, settings, row, detail, *, close_unmerged):
         row.head_sha = head
     run = db.get(Run, row.run_id) if row.run_id else None
     ticket = db.get(Delivery, row.id, with_for_update=True)
-    if not ticket and (not run or run.delivery != "gitea"):
+    if not ticket and (not run or run.delivery not in PR_DELIVERIES):
         return
     if not run or run.project_id != project.id or not row.generation:
         raise Rejected("Cannot identify the CI assignment")
@@ -146,7 +146,10 @@ def reconcile(db, settings, row, detail, *, close_unmerged):
             or ticket.locked_project
         ):
             raise Rejected("The delivery requires a separate integration reconciliation")
-        if ticket.state != "checking":
+        if run.delivery == "github":
+            if ticket.pull or ticket.next_sync_at is not None:
+                raise Rejected("Reconcile the GitHub publication separately")
+        elif ticket.state != "checking":
             try:
                 inspect_pull(settings, run, project, row, ticket, close_unmerged)
             except (KeyError, TypeError, AttributeError, IndexError):

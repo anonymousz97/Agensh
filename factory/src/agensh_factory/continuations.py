@@ -6,7 +6,7 @@ from . import repairs
 from .agents import requested_runtime
 from .domain import Rejected, audit, enqueue, get_project, get_task
 from .evidence import excerpt
-from .models import Artifact, Attempt, Run
+from .models import PR_DELIVERIES, Artifact, Attempt, Run
 
 
 def green(row, commands):
@@ -22,8 +22,8 @@ def green(row, commands):
 
 
 def delivery_checks(db, settings, row, run):
-    """Check both CI receipts on any Gitea pin, even when no PR was opened for that step."""
-    if not run or run.delivery != "gitea":
+    """Check both CI receipts even when no PR was opened for that step."""
+    if not run or run.delivery not in PR_DELIVERIES:
         return
     from .delivery import gates, matches
     from .models import Delivery
@@ -41,6 +41,7 @@ def delivery_checks(db, settings, row, run):
 def can_revise(row):
     return (
         row.status in ("review", "rejected")
+        and not (row.review or {}).get("retired_merge_sha")
         and row.runtime in repairs.AGENTS
         and (
             (row.agent_profile or {}).get("permissions") == "workspace-write"

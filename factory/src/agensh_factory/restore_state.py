@@ -26,6 +26,8 @@ def hold(db, settings, manifest):
     if set(projects) != set(manifest["projects"]):
         raise Rejected("The archived project set does not match the Git bundles")
     for pid, project in projects.items():
+        # The worker account on the new host requires an explicit new opt-in.
+        project.github_config = None
         source = manifest["projects"][pid]
         if project.base_branch != source["base"]:
             raise Rejected("Restored project has a different base branch")
@@ -66,6 +68,13 @@ def hold(db, settings, manifest):
             lease_until=None,
         )
     )
+
+    # A rejected PR can still have a close in flight after its attempt ended.
+    for ticket in db.scalars(
+        select(Delivery).where(Delivery.external.is_not(None), Delivery.state.in_(("review", "rejected")))
+    ):
+        ticket.lease_id = ticket.lease_until = ticket.next_sync_at = None
+        ticket.external = {**ticket.external, "phase": "archived"}
 
     recorded_tasks = set()
     from .repairs import FINISHED_VERSION_DELTA, retire

@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from .domain import Rejected
-from .gitops import mirror_path, resolve, safe_check
+from .gitops import mirror_path, resolve, safe_check, worker_environment
 from .sources import source_head
 
 GITEA_IMAGE = "docker.gitea.com/gitea:1.22.6"
@@ -29,7 +29,13 @@ class SandboxBlocked(Rejected):
 def output(args, failure, *, cwd=None):
     try:
         result = subprocess.run(
-            args, capture_output=True, stdin=subprocess.DEVNULL, timeout=12, check=True, cwd=cwd
+            args,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=12,
+            check=True,
+            cwd=cwd,
+            env=worker_environment(),
         )
         return result.stdout[:1024].decode("utf-8", "replace").strip()
     except (OSError, subprocess.SubprocessError) as error:
@@ -67,7 +73,7 @@ def ci_flags(run):
     return flags
 
 
-def docker_host():
+def docker_host(*, ci_only=False):
     missing = "Docker unavailable. Check the runner's daemon, context and permissions"
     info = output(["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}} {{.ServerVersion}}"], missing)
     match = re.fullmatch(r"(\d+) (\d+) (\d+\.\d+\.\d+)[\w.+-]*", info)
@@ -76,14 +82,18 @@ def docker_host():
     cpus, memory = int(match[1]), int(match[2])
     if cpus < 1 or memory < 1024**3:
         raise Rejected("Increase Docker capacity to at least 1 CPU and 1 GiB RAM")
-    failure = "Install the Docker Compose v2 or later CLI plugin on the runner"
-    compose = output(["docker", "compose", "version", "--short"], failure)
-    version = re.fullmatch(r"v?(\d+)\.\d+\.\d+[\w.+-]*", compose)
-    if not version or int(version[1]) < 2:
-        raise Rejected(failure)
     flags, identity = engines()
-    result = dict(cpus=cpus, memory_bytes=memory, version=match[3], compose_version=compose, **identity)
-    for label, image in (("gitea", GITEA_IMAGE), ("ci", CI_IMAGE)):
+    result = dict(cpus=cpus, memory_bytes=memory, version=match[3], **identity)
+    images = [("ci", CI_IMAGE)]
+    if not ci_only:
+        failure = "Install the Docker Compose v2 or later CLI plugin on the runner"
+        compose = output(["docker", "compose", "version", "--short"], failure)
+        version = re.fullmatch(r"v?(\d+)\.\d+\.\d+[\w.+-]*", compose)
+        if not version or int(version[1]) < 2:
+            raise Rejected(failure)
+        result["compose_version"] = compose
+        images.insert(0, ("gitea", GITEA_IMAGE))
+    for label, image in images:
         failure = f"Missing local Docker image. Load {image} on the {label} daemon"
         args = flags if label == "ci" else []
         identifier = output(["docker", *args, "image", "inspect", image, "--format", "{{.Id}}"], failure)
@@ -216,4 +226,9 @@ def probe(settings, project, run):
         raise ProviderUnavailable(str(error)) from None
     if run.delivery == "gitea":
         result["docker"] = docker_host()
+    elif run.delivery == "github":
+        from . import github_forge
+
+        result["docker"] = docker_host(ci_only=True)
+        result["github"] = github_forge.preflight(project, run, mirror)
     return result

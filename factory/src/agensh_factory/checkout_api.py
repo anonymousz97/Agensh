@@ -52,6 +52,7 @@ def _summary(row, title, delivery, sync_run_name, branch_sha=None):
         "stale": stale,
         "pull": delivery.pull if delivery else None,
         "delivery": delivery.state if delivery else None,
+        "external": delivery.external if delivery else None,
         "observation": row.checkout or {"state": "unavailable", "seen_at": None},
     }
 

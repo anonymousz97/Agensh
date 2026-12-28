@@ -56,7 +56,7 @@ def environment(profile):
             raise Rejected("The selected mgy profile is missing or unsafe. Check mgy list on the worker")
     keys = ("PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "SHELL", "TMPDIR", "SSL_CERT_FILE", "SSL_CERT_DIR")
     env = {key: os.environ[key] for key in keys if key in os.environ}
-    return dict(env, HOME=str(home), USERPROFILE=str(home))
+    return dict(env, HOME=str(home), USERPROFILE=str(home), GH_CONFIG_DIR=os.devnull)
 
 
 def query(binary, arg, env):

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := test
-.PHONY: setup test check web e2e package-check acceptance compose-smoke live live-browser endurance endurance-mysql
+.PHONY: setup test check web e2e package-check acceptance compose-smoke live live-browser github-smoke endurance endurance-mysql
 
 SOAK_SECONDS ?= 3600
 SOAK_INTERVAL ?= 15
@@ -39,6 +39,7 @@ acceptance: export FACTORY_TEST_GITEA = 1
 acceptance: export FACTORY_LIVE_CODEX = 0
 acceptance: export FACTORY_LIVE_PLANNER = 0
 acceptance: export FACTORY_LIVE_GITEA_REPAIR = 0
+acceptance: export FACTORY_LIVE_GITHUB = 0
 acceptance: export FACTORY_LIVE_ANTIGRAVITY = 0
 acceptance: export FACTORY_TEST_AGY = 0
 acceptance: export FACTORY_TEST_DEPLOY = 0
@@ -59,3 +60,8 @@ live:
 # Separate opt-in for one billable browser-to-PR workflow on a temporary project.
 live-browser: web
 	FACTORY_TEST_GITEA=1 FACTORY_LIVE_CODEX=1 npm --prefix web run test:e2e -- live.spec.ts
+
+# Writes to a chosen disposable private GitHub.com repo. Leaves its branch and closed draft for inspection.
+github-smoke:
+	@test -n "$$FACTORY_GITHUB_SMOKE_REPO" || { echo "Set FACTORY_GITHUB_SMOKE_REPO to a disposable private owner/repo" >&2; exit 2; }
+	env -u FACTORY_TEST_MYSQL_URL FACTORY_LIVE_GITHUB=1 uv run --locked pytest -c pyproject.toml tests/github_smoke.py -qs --tb=short

@@ -209,7 +209,7 @@ def verified(db, settings, repo, project, task, run, qa):
             raise Rejected("Verified evidence or candidate revision changed before acceptance")
 
 
-def review(db, settings, project, run, task, row):
+def review(db, settings, project, run, task, row, *, applied_sha=None):
     """Validate the whole chain before claiming approval or moving any branch."""
     if not row.independent_qa:
         if run and run.workflow == "adaptive" and low_risk(settings, project, task, row):
@@ -218,7 +218,7 @@ def review(db, settings, project, run, task, row):
             raise Rejected("A verified run cannot bypass the tester")
         return None
     repo = mirror_path(settings, project)
-    if resolve(repo, "refs/heads/" + project.base_branch) not in (row.base_sha, row.head_sha):
+    if resolve(repo, "refs/heads/" + project.base_branch) not in (row.base_sha, row.head_sha, applied_sha):
         raise Rejected("Branch changed during verification. Refresh the plan on the new base")
     verified(db, settings, repo, project, task, run, row)
     if not integrated(run, task):
@@ -281,8 +281,14 @@ def accept(db, integration, row):
             ticket = db.get(Delivery, attempt.id)
             ticket.state = "included"
             ticket.receipt = dict(
-                phase="included", integration_id=row.id, merge_sha=row.head_sha, pull=row.review["pull"]
+                phase="included",
+                integration_id=row.id,
+                merge_sha=row.review.get("merge_sha", row.head_sha),
+                pull=row.review["pull"],
             )
+            parent = db.get(Delivery, row.id)
+            if parent.external:
+                ticket.external = {**parent.external, "phase": "included"}
         task.status, task.accepted_attempt_id, task.staged_attempt_id = "done", attempt.id, None
         task.version += 1
         task.updated_at = time.time()

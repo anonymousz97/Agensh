@@ -11,7 +11,7 @@ from .assignment import options
 from .domain import Rejected, audit, enqueue
 from .evidence import compact_check_excerpt
 from .gitops import GitError, mirror_path, resolve
-from .models import Artifact, Attempt, Delivery, Event, Membership, Run, Task
+from .models import PR_DELIVERIES, Artifact, Attempt, Delivery, Event, Membership, Run, Task
 
 LIMIT = 2
 # Enqueue, claim and finish each increment the task revision once.
@@ -79,7 +79,7 @@ def published_failure(db, settings, project, task, run, row):
     commands = run.checks if run else project.checks
     if not eligible(row, task, row.checks, commands, row.base_sha, row.head_sha):
         return False
-    if not run or run.delivery != "gitea":
+    if not run or run.delivery not in PR_DELIVERIES:
         return True
     from .delivery import gates, matches
     from .forge_policy import BASE, HEAD
@@ -88,7 +88,7 @@ def published_failure(db, settings, project, task, run, row):
     return bool(
         matches(delivery, row, run)
         and delivery.state == "blocked"
-        and delivery.pull
+        and (run.delivery == "github" or delivery.pull)
         and gates(settings, delivery, run, row.checks) == {BASE: "success", HEAD: "failure"}
     )
 

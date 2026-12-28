@@ -4,7 +4,7 @@ import time
 
 from sqlalchemy import select, update
 
-from .models import Attempt, Control, Event, Project, Task, WorkerSnapshot
+from .models import PR_DELIVERIES, Attempt, Control, Event, Project, Task, WorkerSnapshot
 
 
 class Rejected(ValueError):
@@ -137,9 +137,13 @@ def enqueue(
             raise Rejected("Dispatch runtime must match the immutable run configuration")
         if run.state in ("stopped", "stopping", "failed", "blocked") or run.desired_state == "stopped":
             raise Rejected("Run is not accepting work")
-    if project.require_pr and (not run or run.delivery != "gitea"):
-        raise Rejected("Project policy requires a Gitea PR run")
-    if run and run.delivery == "gitea" and runtime == "checks":
+    if project.require_pr and (not run or run.delivery not in PR_DELIVERIES):
+        raise Rejected("Project policy requires a PR run")
+    if run and run.delivery == "github":
+        from .github_forge import enabled
+
+        enabled(project, run)
+    if run and run.delivery in PR_DELIVERIES and runtime == "checks":
         raise Rejected("A PR requires a worker change or a source sync")
 
     from .budget import Budgets, allocation

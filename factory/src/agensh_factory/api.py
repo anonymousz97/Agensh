@@ -133,6 +133,7 @@ def create_app(settings: Settings | None = None):
     from .conflict_api import register_conflicts
     from .evidence import register_evidence
     from .git_inventory import register_git
+    from .github_api import register_github
     from .history import register_history_routes
     from .plan_api import register_plans
     from .progress import register_progress
@@ -148,6 +149,7 @@ def create_app(settings: Settings | None = None):
     register_sessions(app, DB, USER, settings)
     register_history_routes(app, DB, USER, settings)
     register_git(app, DB, USER, settings)
+    register_github(app, DB, USER, settings)
     register_evidence(app, DB, USER)
     register_conflicts(app, DB, USER, settings)
     claims.register_claims(app, DB, USER, settings)
@@ -466,7 +468,7 @@ def create_app(settings: Settings | None = None):
         get_project(db, project_id)
         project = db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
         row = attempt_for(db, project_id, attempt_id)
-        if project.require_pr or (row.run_id and db.get(Run, row.run_id).delivery == "gitea"):
+        if project.require_pr or (row.run_id and db.get(Run, row.run_id).delivery != "local"):
             response.status_code = 202
             return approval.request(db, settings, row, payload, user)
         approval.ensure_unlocked(db, project.id)
@@ -516,6 +518,15 @@ def create_app(settings: Settings | None = None):
         get_project(db, project_id)
         db.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
         row = attempt_for(db, project_id, attempt_id)
+        if payload.merged_sha:
+            from .github_api import acknowledge_rejected_merge, pinned
+
+            if payload.revision:
+                raise Rejected("A merged GitHub PR cannot be revised")
+            _, ticket = pinned(db, project_id, attempt_id, payload.head_sha, lock=True)
+            if row.status == "rejected":
+                acknowledge_rejected_merge(db, row, ticket, payload, user)
+                return present(db, row)
         if payload.revision and (previous := continuations.replay(db, row, user, payload)):
             return present(db, previous)
         if row.status != "review" or row.head_sha != payload.head_sha:
@@ -529,8 +540,12 @@ def create_app(settings: Settings | None = None):
         if changed.rowcount != 1:
             raise Rejected("Another review decision already claimed this attempt")
         row.status = "rejected"
-        delivery = db.get(Delivery, row.id)
+        delivery = db.get(Delivery, row.id, with_for_update=True)
         if delivery:
+            if delivery.external:
+                from .github_api import reject_pull
+
+                reject_pull(delivery, payload.merged_sha)
             delivery.state = "rejected"
         row.review = {
             "actor": user,
@@ -539,6 +554,11 @@ def create_app(settings: Settings | None = None):
             "at": time.time(),
         }
         task = get_task(db, project_id, row.task_id)
+        if payload.merged_sha:
+            if task.status != "review" or task.accepted_attempt_id:
+                raise Rejected("Task no longer awaits this GitHub revision")
+            row.review = {**row.review, "retired_merge_sha": payload.merged_sha, "pull": delivery.pull}
+            audit(db, project_id, "github.retired", user, row.review, attempt_id)
         task.status, task.version, task.updated_at = "failed", task.version + 1, time.time()
         audit(db, project_id, "delivery.rejected", user, row.review, attempt_id)
         if payload.revision:

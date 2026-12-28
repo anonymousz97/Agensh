@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sqlalchemy import select
 
 from .domain import Rejected
-from .models import AgentPolicy, public_profile
+from .models import PR_DELIVERIES, AgentPolicy, public_profile
 
 Role = Literal[
     "main", "helper", "planner", "architect", "developer", "junior", "reviewer", "tester", "documentation"
@@ -175,7 +175,11 @@ def resolve_agent(context, task_agent, run, runtime, *, planning=False, verifyin
         spec.update(permissions="read-only", baseline_checks=False)
     if run:
         spec["timeout"] = min(run.timeout, spec["timeout"] or run.timeout)
-        if not (planning or verifying) and run.delivery == "gitea" and spec["permissions"] == "read-only":
+        if (
+            not (planning or verifying)
+            and run.delivery in PR_DELIVERIES
+            and spec["permissions"] == "read-only"
+        ):
             raise Rejected("Read-only assignments cannot deliver a PR. Use a local run")
     if runtime == "antigravity":
         if selection.get("model") or selection.get("effort"):

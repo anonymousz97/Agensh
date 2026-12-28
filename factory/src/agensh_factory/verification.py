@@ -13,7 +13,7 @@ from .activity import activity
 from .agents import Strict, requested_runtime, resolve_agent, routing_context
 from .continuations import green, implementation, runner_receipt, source_for
 from .domain import Rejected, audit, enqueue
-from .models import Artifact, Attempt, Event, Project, Run, Task
+from .models import PR_DELIVERIES, Artifact, Attempt, Event, Project, Run, Task
 from .plan_protocol import Question, Text, checked, unique
 
 
@@ -287,10 +287,9 @@ def consume(runner, db, row):
     )
     if report.verdict == "needs_checks":
         row.flow = {**row.flow, "verdict": "needs_checks"}
-        # Local checks run under the runner, never under a writable tester. A Gitea
-        # review already has isolated CI and must not open a PR without a pass.
+        # A PR delivery already has isolated CI and must not open a PR without a pass.
         if (
-            (run and run.delivery == "gitea")
+            (run and run.delivery in PR_DELIVERIES)
             or row.flow.get("evidence_retry_id")
             or row.flow.get("format_retry")
             or row.flow.get("recheck_id")
@@ -397,7 +396,7 @@ def publish(runner, db, row, project, run):
         else:
             runner.finish(db, row, "review")
         return
-    if not run or run.delivery != "gitea":
+    if not run or run.delivery not in PR_DELIVERIES:
         assess(db, runner.settings, row, project, task, run)
     if not row.independent_qa:
         runner.finish(db, row, "review")
