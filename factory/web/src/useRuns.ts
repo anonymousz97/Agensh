@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import { readSession, writeSession } from "./browserState";
 import type { RunRecord } from "./types";
 import type { Page } from "./useWorkspaceData";
 
@@ -7,9 +8,7 @@ export function useRuns(projectId: string) {
   const root = "/projects/" + projectId + "/runs";
   const key = "factory-run:" + projectId;
   const [runs, setRuns] = useState<RunRecord[]>([]);
-  const [selected, setSelected] = useState(
-    () => sessionStorage.getItem(key) ?? "",
-  );
+  const [selected, setSelected] = useState(() => readSession(key) ?? "");
   const [error, setError] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadingMore, setMore] = useState(false);
@@ -17,7 +16,7 @@ export function useRuns(projectId: string) {
   const [reset, resnapshot] = useState(0);
   const paged = useRef(false);
   useEffect(() => {
-    sessionStorage.setItem(key, selected);
+    writeSession(key, selected);
   }, [selected, key]);
   const refresh = useCallback(async () => {
     const request = ++version.current;

@@ -9,7 +9,13 @@ import {
 import { roleNames } from "./agents";
 import { awaitingTester } from "./AttemptRecovery";
 import { readLocal, writeLocal } from "./browserState";
-import { focusAttemptTrigger, Icon, labels, short } from "./components";
+import {
+  focusAttemptTrigger,
+  Icon,
+  initial,
+  labels,
+  short,
+} from "./components";
 import type { Task } from "./types";
 import type { ViewProps } from "./Views";
 import "./board.css";
@@ -169,7 +175,7 @@ function Assignee({ task }: { task: Task }) {
     <span className="board-person" title={label} data-preview={preview}>
       {name ? (
         <span className="board-initial" aria-hidden="true">
-          {name[0]?.toUpperCase()}
+          {initial(name)}
         </span>
       ) : (
         <svg

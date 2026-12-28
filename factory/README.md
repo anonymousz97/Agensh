@@ -71,7 +71,10 @@ quyền truy cập. Cấu hình TLS và `FACTORY_SECURE_COOKIE=1` khi dùng HTTP
 
 **Giao việc** mở ở dạng Kanban. Chọn **Danh sách** để so sánh nhiều task
 theo cột. Mở **Giao diện** ở cuối thanh điều hướng để chọn Than chì, Sáng
-hoặc Theo hệ thống. Trình duyệt ghi nhớ hai lựa chọn này trên thiết bị.
+hoặc Theo hệ thống. Trên màn hình rộng, dùng nút cạnh logo để thu gọn
+hoặc mở rộng thanh bên. Trình duyệt ghi nhớ các lựa chọn trên thiết bị.
+Nếu trình duyệt chặn lưu tùy chọn, bạn vẫn có thể đổi bố cục trong phiên
+hiện tại. Khi tải lại, giao diện trở về mặc định.
 
 - Nhấn **⌘K** hoặc **Ctrl+K** ngoài ô nhập và hộp thoại. Gõ tên màn hình,
   tiêu đề công việc hoặc mã như `#1234abcd`. Từ hai ký tự, Factory tìm

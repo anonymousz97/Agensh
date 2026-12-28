@@ -62,6 +62,8 @@ test("the compact sidebar keeps navigation, account and project actions", async 
   ).toEqual([]);
   await toggle.press("Enter");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(await width()).toBeLessThan(expanded);
   await expect(navigation(page).getByRole("link")).toHaveCount(8);
   for (const name of [
@@ -94,6 +96,46 @@ test("the compact sidebar keeps navigation, account and project actions", async 
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(await width()).toBe(expanded);
   await expect(projectPicker(page)).toHaveValue(project);
+});
+
+test("workspace controls survive blocked storage and preserve the first visible character", async ({
+  page,
+}) => {
+  const headers = { "x-factory-request": "1" };
+  await page.request.post("/api/login", {
+    headers,
+    data: { username: "operator", password: "browser-tests-only-123" },
+  });
+  const system = await (await page.request.get("/api/system")).json();
+  const project = await page.request.post("/api/projects", {
+    headers,
+    data: {
+      name: "🇻🇳 Xưởng phần mềm",
+      repository: system.repository_root + "/fixture",
+      checks: [],
+    },
+  });
+  expect(project.ok()).toBeTruthy();
+  await page.addInitScript(() => {
+    for (const key of ["localStorage", "sessionStorage"]) {
+      Object.defineProperty(window, key, {
+        get() {
+          throw new DOMException("Storage blocked", "SecurityError");
+        },
+      });
+    }
+  });
+  await page.goto("/#/tasks");
+  await projectPicker(page).selectOption((await project.json()).id);
+  await expect(page.locator(".project-stamp")).toHaveText("🇻🇳");
+  await expect(page.getByRole("combobox", { name: "Project Run" })).toHaveValue(
+    "",
+  );
+  const toggle = page.getByRole("button", { name: /thanh bên/ });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
 });
 
 test("the folder and project name share one focus ring and click target", async ({

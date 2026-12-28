@@ -1,22 +1,31 @@
 export const sessionChanged = "factory-session-changed";
 export const answersChanged = "factory-plan-answers-changed";
 
-export function readLocal(key: string) {
+// Access to the storage object itself can throw in restricted WebViews.
+type Area = "localStorage" | "sessionStorage";
+function read(area: Area, key: string) {
   try {
-    return localStorage.getItem(key);
+    return window[area].getItem(key);
   } catch {
     return null;
   }
 }
 
-export function writeLocal(key: string, value: string) {
+function write(area: Area, key: string, value: string) {
   try {
-    localStorage.setItem(key, value);
+    window[area].setItem(key, value);
     return true;
   } catch {
     return false;
   }
 }
+
+export const readLocal = (key: string) => read("localStorage", key);
+export const readSession = (key: string) => read("sessionStorage", key);
+export const writeLocal = (key: string, value: string) =>
+  write("localStorage", key, value);
+export const writeSession = (key: string, value: string) =>
+  write("sessionStorage", key, value);
 
 export function signal(key: string) {
   writeLocal(key, `${Date.now()}:${Math.random()}`);

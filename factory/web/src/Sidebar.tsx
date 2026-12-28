@@ -1,6 +1,6 @@
 import { useRef, useEffect } from "react";
 import { Appearance } from "./Appearance";
-import { Icon } from "./components";
+import { Icon, initial } from "./components";
 import { tabs } from "./navigation";
 import type { Project, System } from "./types";
 
@@ -41,8 +41,8 @@ export function Sidebar({
     system?.runner_online == null
       ? "Chưa rõ"
       : system.runner_online
-        ? "Online"
-        : "Offline";
+        ? "Đã kết nối"
+        : "Ngoại tuyến";
   const tones = ["sand", "jade", "clay"];
   return (
     <aside className="sidebar" id="sidebar">
@@ -75,7 +75,7 @@ export function Sidebar({
           </button>
         </div>
       </div>
-      <div className="project-context">
+      <div className="project-context" id="project-context">
         <div className="context-project">
           <div
             className={
@@ -84,7 +84,7 @@ export function Sidebar({
             }
             aria-hidden="true"
           >
-            {project?.name.trim()[0]?.toUpperCase() ?? "A"}
+            {initial(project?.name ?? "Agensh")}
           </div>
           <div>
             <strong title={project?.name}>{project?.name ?? "Agensh"}</strong>
@@ -112,11 +112,13 @@ export function Sidebar({
               <i />
               Runner · {health}
             </span>
-            <small>{system?.max_workers ?? "—"} slots</small>
+            <small title="Số slot tối đa của runner">
+              {system?.max_workers ?? "—"} slot
+            </small>
           </div>
           <div className="operator">
             <span className="avatar" aria-hidden="true">
-              {identity[0].toUpperCase()}
+              {initial(identity)}
             </span>
             <div title={identity + " · " + role}>
               <strong>{identity}</strong>

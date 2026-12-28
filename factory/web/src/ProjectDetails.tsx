@@ -3,7 +3,7 @@ import { api } from "./api";
 import { Modal, date } from "./components";
 import type { Project, Role } from "./types";
 
-const roles = {
+export const projectRoles = {
   viewer: "Chỉ xem",
   operator: "Điều phối",
   owner: "Chủ dự án",
@@ -55,7 +55,9 @@ function Members({ project, user }: { project: Project; user: string }) {
         {members.map((row) => (
           <li key={row.username}>
             <strong>{row.username}</strong>
-            <span>{row.bootstrap ? "Chủ Factory" : roles[row.role]}</span>
+            <span>
+              {row.bootstrap ? "Chủ Factory" : projectRoles[row.role]}
+            </span>
             {!row.bootstrap && row.username !== user && (
               <button
                 disabled={busy}
@@ -93,7 +95,7 @@ function Members({ project, user }: { project: Project; user: string }) {
               value={role}
               onChange={(e) => setRole(e.target.value as Role)}
             >
-              {Object.entries(roles).map(([key, label]) => (
+              {Object.entries(projectRoles).map(([key, label]) => (
                 <option key={key} value={key}>
                   {label}
                 </option>
@@ -136,7 +138,7 @@ export function ProjectDetails({
         <h3>{project.name}</h3>
         <dl>
           <dt>Quyền của bạn</dt>
-          <dd>{roles[project.role]}</dd>
+          <dd>{projectRoles[project.role]}</dd>
           <dt>Nhánh gốc</dt>
           <dd>
             <code>{project.base_branch}</code>

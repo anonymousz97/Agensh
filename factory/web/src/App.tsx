@@ -17,13 +17,20 @@ import { QuickNavigator } from "./QuickNavigator";
 import { Sidebar } from "./Sidebar";
 import { Workspace } from "./Workspace";
 import { SettingsForm } from "./SettingsForm";
-import { ProjectDetails } from "./ProjectDetails";
+import { ProjectDetails, projectRoles } from "./ProjectDetails";
+import { usePreference } from "./Appearance";
 import { gitTarget } from "./PinnedDiff";
 import { QuestionInbox, questionInboxId } from "./QuestionInbox";
 import { QuestionPlan } from "./QuestionPlan";
 import { useQuestionAlerts } from "./useQuestionAlerts";
 import type { PendingQuestion } from "./plans";
-import { answersChanged, sessionChanged, signal } from "./browserState";
+import {
+  answersChanged,
+  readSession,
+  sessionChanged,
+  signal,
+  writeSession,
+} from "./browserState";
 
 const HelpView = lazy(() =>
   import("./HelpView").catch(() => ({
@@ -90,7 +97,11 @@ function Dashboard({
   setAccount: (value: Identity | null) => void;
 }) {
   const identity = account.username;
-  const [compact, setCompact] = useState(false);
+  const [sidebar, chooseSidebar] = usePreference("factory.sidebar", [
+    "expanded",
+    "compact",
+  ]);
+  const compact = sidebar === "compact";
   const [context, setContext] = useState<HTMLDivElement | null>(null);
   const [wide, setWide] = useState(
     () => matchMedia("(min-width: 1060px)").matches,
@@ -112,10 +123,10 @@ function Dashboard({
   const [projects, setProjects] = useState<Project[]>([]);
   const key = "factory-project:" + identity;
   const [selected, setSelected] = useState(
-    () => gitTarget()?.project || sessionStorage.getItem(key) || "",
+    () => gitTarget()?.project || readSession(key) || "",
   );
   useEffect(() => {
-    sessionStorage.setItem(key, selected);
+    writeSession(key, selected);
   }, [key, selected]);
   const [system, setSystem] = useState<System | null>(null);
   const [error, setError] = useState("");
@@ -313,7 +324,13 @@ function Dashboard({
     <div className={compact ? "app compact" : "app"}>
       <Sidebar
         identity={identity}
-        role={admin ? "Factory owner" : (project?.role ?? "Thành viên")}
+        role={
+          admin
+            ? "Chủ Factory"
+            : project
+              ? projectRoles[project.role]
+              : "Thành viên"
+        }
         system={error ? null : system}
         current={current.id}
         project={project}
@@ -328,11 +345,11 @@ function Dashboard({
             </a>
             <button
               className="icon-button sidebar-toggle"
-              aria-controls="sidebar"
+              aria-controls="project-context"
               aria-expanded={!compact}
               title={toggleLabel}
               aria-label={toggleLabel}
-              onClick={() => setCompact(!compact)}
+              onClick={() => chooseSidebar(compact ? "expanded" : "compact")}
             >
               <Icon name="sidebar" />
             </button>

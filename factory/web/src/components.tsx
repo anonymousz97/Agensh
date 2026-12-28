@@ -19,6 +19,17 @@ export function unavailableSection(name: string) {
   };
 }
 
+const initials =
+  typeof Intl.Segmenter === "function" ? new Intl.Segmenter("vi") : null;
+export function initial(name: string) {
+  const text = name.trim().normalize();
+  return (
+    initials?.segment(text).containing(0)?.segment ??
+    Array.from(text)[0] ??
+    "A"
+  ).toUpperCase();
+}
+
 export const number = (value: number) =>
   new Intl.NumberFormat("en", {
     notation: "compact",
