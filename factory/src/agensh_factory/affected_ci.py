@@ -1,6 +1,6 @@
 """Worker-only Agensh feedback. Never issue receipts or add commands to the policy."""
 
-import subprocess
+import logging
 import time
 
 from .acp_runtime import load_core
@@ -104,8 +104,10 @@ def observe(settings, project, run, row, path, base, head, checkout):
                 planner, selection["groups"], policy.checks
             )
         return {**report, **selection, "diff_check": "passed" if status == 0 else "failed"}
-    except (ImportError, OSError, SyntaxError, AttributeError, ValueError, subprocess.SubprocessError):
-        # Missing/older installations and unreadable or oversized diffs keep the original suite.
+    except Exception as error:
+        # Contain errors from the optional installed selector and bounded Git reads.
+        # Lease renewal, cancellation and durable writes stay outside this boundary.
+        logging.warning("Affected CI unavailable (%s). Keeping configured order", type(error).__name__)
         return {**report, "reasons": ["unavailable"]}
 
 

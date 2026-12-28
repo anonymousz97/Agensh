@@ -194,6 +194,19 @@ def test_missing_selector_keeps_the_suite(client, agensh, repository, runner, tm
     assert row["affected_ci"]["diff_check"] == "unknown"
 
 
+def test_broken_worker_selector_is_not_a_gate(client, agensh, repository, runner, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("private worker installation detail")
+
+    monkeypatch.setattr(affected_ci, "load_core", broken)
+    url, _ = request_sync(client, agensh, repository)
+    execute(runner)
+    row = client.get(url).json()
+    assert len(row["checks"]) == 2 and row["status"] == "failed"
+    assert row["affected_ci"]["mode"] == "unavailable"
+    assert "private worker" not in str(row["affected_ci"])
+
+
 @pytest.mark.parametrize("protected", [False, True])
 def test_pr_requires_every_base_and_head_receipt_and_independent_review(
     client, agensh, repository, runner, protected
