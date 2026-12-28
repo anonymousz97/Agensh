@@ -137,6 +137,16 @@ def test_github_quota_respects_retry_after_reset_and_secondary_limits():
     assert not normal.until
 
 
+def test_github_quota_rounds_deadlines_up_for_json_and_double_storage():
+    # MySQL 8.4 reads 1798428082.7761207 back as 1798428082.776121 in JSON.
+    now = 1_798_427_902.7761207
+    budget = forge.Quota()
+    budget.observe(httpx.Response(429, headers={"Retry-After": "180"}), now)
+    assert budget.until == 1_798_428_083
+    budget.observe(httpx.Response(429), budget.until + 0.25)
+    assert budget.until == 1_798_428_144
+
+
 def test_github_ci_preflight_only_needs_ci_image(monkeypatch):
     calls, _ = simulate(monkeypatch)
     result = preflight.docker_host(ci_only=True)

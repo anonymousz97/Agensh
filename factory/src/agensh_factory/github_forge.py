@@ -1,5 +1,6 @@
 """GitHub.com only. Build both destinations from the validated project binding."""
 
+import math
 import os
 import re
 import subprocess
@@ -108,7 +109,9 @@ class Quota:
             if resume <= now:
                 self.delay = 60 if now > self.until + 900 else min(900, max(60, self.delay * 2))
                 resume = now + self.delay
-            self.until = max(self.until, resume)
+            # Whole seconds round-trip identically through MySQL JSON and DOUBLE.
+            # Round up so the scheduler never shortens GitHub's requested wait.
+            self.until = max(self.until, math.ceil(resume))
 
     def check(self, method):
         if self.until > time.time():

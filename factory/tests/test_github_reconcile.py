@@ -261,6 +261,7 @@ def test_quota_deferred_even_after_restart_or_manual_refresh(
     assert seen[-1] == target
     deferred = detail(client, project, row)["delivery"]
     retry = deferred["external"]["retry_at"]
+    assert type(retry) is int
     assert retry >= before + 180 and deferred["external"]["sync_failed"]
     assert "secret-value" not in str(deferred)
     worker.recover()
@@ -270,7 +271,7 @@ def test_quota_deferred_even_after_restart_or_manual_refresh(
     assert len(host.requests) == count
     with worker.sessions.begin() as db:
         ticket = db.get(Delivery, row["id"])
-        assert ticket.next_sync_at >= retry
+        assert ticket.next_sync_at == retry
         ticket.external = {**ticket.external, "retry_at": 0}
         ticket.next_sync_at = 0
     worker.tick()
