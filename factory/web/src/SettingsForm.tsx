@@ -20,6 +20,13 @@ export function SettingsForm({
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [previous] = useState(project?.github_config ?? null);
+  const [github, setGitHub] = useState(!!previous);
+  const canBind =
+    admin &&
+    project?.repository &&
+    !project.repository.includes("://") &&
+    !project.base_branch.startsWith("factory/");
   const [draft, setDraft] = useState(() =>
     JSON.stringify(project?.checks ?? [], null, 2),
   );
@@ -29,7 +36,7 @@ export function SettingsForm({
     setError("");
     const f = new FormData(e.currentTarget);
     try {
-      // Validate JSON before either mutation; API independently enforces the policy boundary.
+      // Validate JSON before updating the project. The server checks each permission.
       const checks = project ? JSON.parse(String(f.get("checks"))) : null;
       const setup = project ? JSON.parse(String(f.get("setup"))) : null;
       if (
@@ -44,6 +51,32 @@ export function SettingsForm({
           { paused: system.paused, token_limit: Number(f.get("limit")) },
           "PUT",
         );
+      // A rejected checks or budget update must not silently enable publication.
+      if (project && canBind) {
+        const config = github
+          ? {
+              repo: String(f.get("github-repo")).trim(),
+              remote: String(f.get("github-remote")).trim(),
+              draft_pr: f.has("github-draft"),
+              required_checks: String(f.get("github-checks"))
+                .split(/\r?\n/)
+                .map((s) => s.trim())
+                .filter(Boolean),
+            }
+          : null;
+        if (
+          previous?.remote !== config?.remote ||
+          previous?.repo !== config?.repo ||
+          previous?.draft_pr !== config?.draft_pr ||
+          JSON.stringify(previous?.required_checks) !==
+            JSON.stringify(config?.required_checks)
+        )
+          await api(
+            `/projects/${project.id}/github`,
+            { previous, config },
+            "PUT",
+          );
+      }
       saved();
       close();
     } catch (error) {
@@ -91,6 +124,74 @@ export function SettingsForm({
         )}
         {project && <PreviewChecks project={project.id} draft={draft} />}
         {project && <Preparation key={project.id} project={project} />}
+        {canBind && (
+          <section className="github-settings" aria-label="Bàn giao GitHub">
+            <label className="form-check">
+              <input
+                type="checkbox"
+                checked={github}
+                onChange={(e) => setGitHub(e.target.checked)}
+              />
+              <span>
+                Cho phép mở PR trên GitHub.com
+                <small>
+                  Chỉ dùng với kho tin cậy. Worker dùng tài khoản gh trên máy
+                  chủ để đẩy nhánh và mở PR. GitHub Actions có thể chạy ngay khi
+                  đẩy.
+                </small>
+              </span>
+            </label>
+            {github && (
+              <>
+                <div className="form-grid">
+                  <label>
+                    Kho GitHub
+                    <input
+                      name="github-repo"
+                      required
+                      maxLength={140}
+                      defaultValue={previous?.repo}
+                      autoComplete="off"
+                      placeholder="owner/repo"
+                    />
+                  </label>
+                  <label>
+                    Tên remote
+                    <input
+                      name="github-remote"
+                      required
+                      maxLength={64}
+                      defaultValue={previous?.remote ?? "origin"}
+                      autoComplete="off"
+                    />
+                  </label>
+                </div>
+                <label className="form-check">
+                  <input
+                    type="checkbox"
+                    name="github-draft"
+                    defaultChecked={previous?.draft_pr ?? true}
+                  />
+                  <span>Tạo PR nháp</span>
+                </label>
+                <label>
+                  Check bắt buộc trên GitHub
+                  <textarea
+                    name="github-checks"
+                    rows={2}
+                    defaultValue={previous?.required_checks.join("\n")}
+                    placeholder="Mỗi dòng một tên chính xác"
+                  />
+                  <small>
+                    Để trống nếu chỉ yêu cầu test local trong Docker. Các check
+                    GitHub khác chỉ để tham khảo. Run đã tạo giữ nguyên điều
+                    kiện nghiệm thu.
+                  </small>
+                </label>
+              </>
+            )}
+          </section>
+        )}
         {error && (
           <p role="alert" className="error">
             {error}

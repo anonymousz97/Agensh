@@ -153,6 +153,22 @@ export function ProjectDetails({
           <dd>{date(project.created_at)}</dd>
           <dt>Lệnh kiểm tra</dt>
           <dd>{project.check_count}</dd>
+          {project.github_config && (
+            <>
+              <dt>GitHub</dt>
+              <dd>
+                {project.github_config.repo} · {project.github_config.remote} ·{" "}
+                {project.github_config.draft_pr ? "PR nháp" : "PR mở"}
+              </dd>
+              <dt>CI bắt buộc</dt>
+              <dd>
+                Docker local
+                {project.github_config.required_checks.length > 0
+                  ? " và " + project.github_config.required_checks.join(", ")
+                  : ""}
+              </dd>
+            </>
+          )}
         </dl>
         {project.checks?.length ? (
           <pre tabIndex={0}>

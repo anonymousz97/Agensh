@@ -169,11 +169,11 @@ export const topics: Topic[] = [
           label: "JSON cho Node.js local",
           code: '[["npm","ci","--ignore-scripts","--no-fund","--no-audit"]]',
         },
-        note: "Xem **Gợi ý từ lockfile** sau khi kết nối, kiểm tra từng lệnh rồi mới lưu. Chỉ dùng repo tin cậy. Lệnh chạy bằng quyền worker, chỉ được tạo tệp Git bỏ qua. Nếu chuẩn bị lỗi, Factory dừng trước khi gọi agent. Planner và CI Gitea bỏ qua lệnh chuẩn bị cục bộ.",
+        note: "Xem **Gợi ý từ lockfile** sau khi kết nối, kiểm tra từng lệnh rồi mới lưu. Chỉ dùng repo tin cậy. Lệnh chạy bằng quyền worker, chỉ được tạo tệp Git bỏ qua. Nếu chuẩn bị lỗi, Factory dừng trước khi gọi agent. Planner và CI cho PR bỏ qua lệnh chuẩn bị cục bộ.",
       },
       {
         title: "Chọn cách bàn giao",
-        body: "Chỉ bật **Bắt buộc PR Gitea** khi đã có Docker, image CI và người duyệt độc lập. Tùy chọn này áp dụng cả khi đồng bộ. Sau khi kết nối, chọn dự án ở đầu trang. Chủ dự án có thể thay lệnh trong **Cấu hình** khi không còn lượt chờ, đang chạy, đang review hoặc chưa rõ trạng thái. Tạo run mới để dùng lệnh mới.",
+        body: "Chỉ bật **Bắt buộc PR Gitea hoặc GitHub** khi đã có Docker, image CI và người duyệt độc lập. Tùy chọn này áp dụng cả khi đồng bộ. Sau khi kết nối, chọn dự án ở đầu trang. Chủ dự án có thể thay lệnh trong **Cấu hình** khi không còn lượt chờ, đang chạy, đang review hoặc chưa rõ trạng thái. Tạo run mới để dùng lệnh mới.",
       },
       {
         title: "Đánh giá lệnh trước khi lưu",
@@ -294,7 +294,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Chọn quy trình và số lần nghiệm thu",
-        body: "Trong **Tạo run → Quy trình**, chọn **Tester độc lập · Một lần duyệt cuối** cho việc lớn. Sau khi bạn duyệt kế hoạch, Factory làm lần lượt trên các nhánh riêng. Mỗi bước đạt được ghép tạm và cấp cho bước kế. Chủ dự án chỉ cần nghiệm thu một lần trên bản tổng hợp. Với Gitea, chủ dự án khác người giao việc duyệt PR cuối.",
+        body: "Trong **Tạo run → Quy trình**, chọn **Tester độc lập · Một lần duyệt cuối** cho việc lớn. Sau khi bạn duyệt kế hoạch, Factory làm lần lượt trên các nhánh riêng. Mỗi bước đạt được ghép tạm và cấp cho bước kế. Chủ dự án chỉ cần nghiệm thu một lần trên bản tổng hợp. Với PR, chủ dự án khác người giao việc duyệt PR cuối.",
         note: "Muốn chạy đồng thời và duyệt bản ghép, chọn **Song song · Tester độc lập · Một lần duyệt cuối** và cấp ít nhất hai worker. Muốn duyệt riêng từng đầu việc, chọn **Tester độc lập · Duyệt từng việc** hoặc **Tester theo rủi ro**. Khi duyệt từng việc, bước phụ thuộc chờ các việc liên quan được nghiệm thu. Chế độ **Không thêm Tester** vẫn chạy kiểm thử và giữ duyệt cuối của từng task.",
       },
       {
@@ -309,7 +309,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Tester thiếu bằng chứng hoặc cần kiểm tra lại",
-        body: "Khi Tester chỉ đọc không tạo được tệp tạm, hãy xem **Bằng chứng kiểm thử** của Runner. Với mirror nội bộ, nếu Tester yêu cầu thêm bằng chứng, Runner có thể chạy lại bộ lệnh đã duyệt trên đúng commit và gửi kết quả đạt cho một phiên Tester mới. Lượt này tốn token nhưng không tính là lượt sửa mã. Với Gitea, hãy kiểm tra CI khi Factory hỏi.",
+        body: "Khi Tester chỉ đọc không tạo được tệp tạm, hãy xem **Bằng chứng kiểm thử** của Runner. Với mirror nội bộ, nếu Tester yêu cầu thêm bằng chứng, Runner có thể chạy lại bộ lệnh đã duyệt trên đúng commit và gửi kết quả đạt cho một phiên Tester mới. Lượt này tốn token nhưng không tính là lượt sửa mã. Với PR, hãy kiểm tra CI khi Factory hỏi.",
         note: "Nếu Tester báo lỗi và đang chờ chỉ dẫn, ghi rõ bằng chứng mới và chọn **Chỉ yêu cầu Tester kiểm tra lại cùng commit**. Factory giữ báo cáo cũ, chỉ giao phiên đọc và hỏi lại nếu còn lỗi. Kết quả vẫn cần duyệt cuối.",
       },
       {
@@ -374,7 +374,7 @@ export const topics: Topic[] = [
       {
         title: "Tiếp tục sau khi máy ngủ hoặc run hết giờ",
         body: "Nếu một lượt có trạng thái **Chưa rõ**, quản trị viên phải kiểm tra tiến trình và đối soát trước. Với run nội bộ dừng vì hết thời hạn, chủ dự án chọn **Gia hạn run** để kiểm tra lại môi trường và cấp thêm đúng khoảng thời gian ban đầu. Ngân sách và kết quả Tester được giữ nguyên. Các bước đủ điều kiện trong kế hoạch đã duyệt có thể tự chạy tiếp.",
-        note: "Ở lượt bị gián đoạn, mở **Xem attempt** rồi thử lại. Factory dùng lại báo cáo Tester hoặc lần kiểm tra lỗi trên đúng commit khi còn hợp lệ. Nếu yêu cầu đã đổi, hãy xem lại phạm vi trước khi chọn làm lại từ nhánh gốc. Không thể gia hạn run Gitea hoặc run đã dừng thủ công.",
+        note: "Ở lượt bị gián đoạn, mở **Xem attempt** rồi thử lại. Factory dùng lại báo cáo Tester hoặc lần kiểm tra lỗi trên đúng commit khi còn hợp lệ. Nếu yêu cầu đã đổi, hãy xem lại phạm vi trước khi chọn làm lại từ nhánh gốc. Không thể gia hạn run có PR hoặc run đã dừng thủ công.",
       },
       {
         title: "Chạy song song và chỉ nghiệm thu một lần",
@@ -384,7 +384,7 @@ export const topics: Topic[] = [
       {
         title: "Tìm bản ghép còn chờ duyệt khi run đã dừng",
         body: "Trong **Giao việc → Việc lớn**, mở kế hoạch có nhãn **Chờ duyệt cuối** và chọn **Xem bản ghép cuối**. Với mirror nội bộ, chủ dự án vẫn có thể kiểm tra diff và nghiệm thu đúng commit khi run đã dừng. Thao tác này không gọi lại agent.",
-        note: "Với PR Gitea, giữ run hoạt động hoặc tạm dừng cho đến khi chủ dự án độc lập duyệt và PR được tích hợp.",
+        note: "Với PR, giữ run hoạt động hoặc tạm dừng cho đến khi chủ dự án độc lập duyệt và PR được tích hợp.",
       },
       {
         title: "Dự báo token trước khi duyệt",
@@ -393,7 +393,7 @@ export const topics: Topic[] = [
       {
         title: "Tự phục hồi khi worker hoặc model gián đoạn",
         body: "Tùy chọn **Tự phục hồi** bật sẵn khi tạo run trên giao diện. Lúc khởi động, Factory thử lại kết nối công cụ sau 15 và 60 giây. Khi chưa giao lệnh, Factory giữ hàng đợi nếu công cụ mất kết nối, model đã chọn biến mất hoặc nhà cung cấp báo hết quota. Xem lý do trong **Sessions**. Chờ xác nhận mới, kể cả khi đã qua giờ reset dự kiến.",
-        note: "Nếu worker gián đoạn, run nội bộ chỉ tự giao lại tối đa 2 lần khi có đủ bằng chứng worker chưa nhận lệnh. Lượt có khả năng đã chạy sẽ cần đối soát. Đồng bộ Git và Gitea không tự giao lại. Không chuyển tài khoản mgy hay model giữa chừng. Thời hạn run và ngân sách vẫn áp dụng.",
+        note: "Nếu worker gián đoạn, run nội bộ chỉ tự giao lại tối đa 2 lần khi có đủ bằng chứng worker chưa nhận lệnh. Lượt có khả năng đã chạy sẽ cần đối soát. Đồng bộ Git và lệnh giao việc qua PR không tự giao lại. Không chuyển tài khoản mgy hay model giữa chừng. Thời hạn run và ngân sách vẫn áp dụng.",
       },
     ],
   },
@@ -462,7 +462,7 @@ export const topics: Topic[] = [
     intro:
       "Một agent báo xong chỉ là tín hiệu để bắt đầu review. Kết quả phải qua các kiểm tra và được duyệt đúng commit trước khi tính vào tiến độ.",
     terms:
-      "review accept done approve reject Gitea Docker CI pull request merge protected owner",
+      "review accept done approve reject Gitea GitHub Actions Docker CI pull request merge protected owner",
     tools: ["progress", "git"],
     next: "git",
     steps: [
@@ -495,6 +495,16 @@ export const topics: Topic[] = [
         body: "Chủ dự án nhập **Lý do nghiệm thu** từ 5 ký tự và duyệt đúng SHA. Nếu cần thay đổi, ghi rõ tiêu chí còn thiếu rồi chọn **Yêu cầu sửa và giao lại**. Lượt mới dùng thêm token, giữ commit đã xem và chuyển nhận xét cho agent. Với Gitea, Factory đóng PR cũ trước khi giao sửa. Nếu chỉ từ chối, bạn có thể thử lại sau trên commit đó hoặc chọn bắt đầu lại khi nhánh gốc đã đổi.",
       },
       {
+        title: "Mở PR GitHub trên máy worker tin cậy",
+        body: "Quản trị viên bật **Cho phép mở PR trên GitHub.com** trong **Cấu hình** cho một clone local. Nhập owner/repo và remote. Đăng nhập gh trên worker, chuẩn bị Docker và image Python 3.13. Tạo run với **PR GitHub** rồi kiểm tra repo, tài khoản và nhánh đích.",
+        note: "Worker có thể đẩy nhánh sau khi test đạt. Đồng bộ nguồn, thay đổi đường dẫn bảo vệ hoặc lịch sử nhiều commit cần duyệt trước khi đẩy. Xem từng commit, kể cả bản đã tự sửa. GitHub Actions có thể chạy ngay khi nhánh được tạo.",
+      },
+      {
+        title: "Chọn check GitHub bắt buộc",
+        body: "Để trống danh sách để chỉ yêu cầu test local trong Docker trên base và head. Nếu có job cần chờ, nhập chính xác mỗi tên một dòng. Check bắt buộc phải đạt trên đúng commit. Các check khác chỉ để tham khảo. Quy tắc bảo vệ nhánh của GitHub vẫn áp dụng.",
+        note: "Một chủ dự án độc lập duyệt trong Factory. Trên GitHub, chuyển PR nháp sang Ready for review, lấy review đúng SHA và chọn **Create a merge commit**. Mở chi tiết lượt bàn giao ở **Tiến độ** để đồng bộ GitHub. Factory chỉ nghiệm thu khi đã xác minh merge và cập nhật mirror.",
+      },
+      {
         title: "Chuẩn bị chế độ PR Gitea",
         body: "Cần Docker đang chạy, Docker Compose v2, một chủ dự án thứ hai và các image sau trên daemon tương ứng. Với hai daemon, nạp Gitea trên daemon điều khiển và Python trên daemon CI. Các lệnh sau dành cho máy cá nhân dùng chung một daemon.",
         example: {
@@ -518,7 +528,7 @@ export const topics: Topic[] = [
     id: "git",
     title: "Git và xung đột",
     intro:
-      "Phân biệt repo nguồn, mirror của Factory và checkout của từng lượt. Việc nghiệm thu cập nhật mirror. Factory không tự push về nguồn.",
+      "Phân biệt repo nguồn, mirror của Factory và checkout của từng lượt. Việc nghiệm thu cập nhật mirror. Chỉ run GitHub được cấu hình riêng mới đẩy nhánh lên GitHub.com.",
     terms:
       "git tree export lấy code tải code checkout conflict đồng bộ branch merge sync xung đột sha pr upstream",
     tools: ["git", "conflicts"],
@@ -530,7 +540,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Đồng bộ từ nguồn vào Factory",
-        body: "Commit thay đổi ở nhánh nguồn trước. Mở **Git tree → Đồng bộ nguồn**, so sánh SHA nguồn và mirror rồi chọn **Đồng bộ và kiểm tra**. Chọn run Gitea phù hợp khi dự án yêu cầu PR. Mở **Xem lượt đồng bộ**, kiểm tra và nghiệm thu như một lần bàn giao mới.",
+        body: "Commit thay đổi ở nhánh nguồn trước. Mở **Git tree → Đồng bộ nguồn**, so sánh SHA nguồn và mirror rồi chọn **Đồng bộ và kiểm tra**. Chọn run PR phù hợp khi dự án yêu cầu PR. Mở **Xem lượt đồng bộ**, kiểm tra và nghiệm thu như một lần bàn giao mới.",
       },
       {
         title: "Phân loại xung đột",
@@ -551,7 +561,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Phát hiện nhánh cũ hoặc phân kỳ",
-        body: "Mở **Kiểm tra trước khi giao** để so mirror với nhánh nguồn đã đăng ký và bản ghi upstream có sẵn trên máy. Thời điểm cập nhật bản ghi có thể khác lần fetch gần nhất. Factory không tự liên hệ remote. Nếu cần, cập nhật bản ghi trong repo nguồn rồi làm mới trang.",
+        body: "Mở **Kiểm tra trước khi giao** để so mirror với nhánh nguồn đã đăng ký và bản ghi upstream có sẵn trên máy. Thời điểm cập nhật bản ghi có thể khác lần fetch gần nhất. Thao tác kiểm tra trước khi giao không liên hệ remote. Nếu cần, cập nhật bản ghi trong repo nguồn rồi làm mới trang.",
         note: "Nếu nguồn mới hơn, mở **Git tree**, kiểm tra diff và thực hiện đồng bộ qua nghiệm thu. Khi hai phía phân kỳ, đối chiếu commit riêng của từng nhánh và xử lý xung đột trước khi chạy tiếp. Khi mirror thay đổi sau lúc xem trước, làm mới để giao đúng commit.",
       },
     ],

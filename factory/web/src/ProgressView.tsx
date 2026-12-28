@@ -11,7 +11,8 @@ import {
   focusAttemptTrigger,
 } from "./components";
 import { PagedList } from "./PagedList";
-import type { Event, Repair } from "./types";
+import type { Event, GitHubEvidence, Repair } from "./types";
+import { GitHubSummary } from "./GitHubDelivery";
 import { repairLabel } from "./RepairQuestion";
 import type { ViewProps } from "./Views";
 
@@ -26,6 +27,7 @@ type Item = {
   repair?: Repair | null;
   pull: number | null;
   delivery: string | null;
+  external?: GitHubEvidence | null;
   reviewer: string | null;
   checks: { passed: number; total: number; stale: number };
   blocked_by: { id: string; title: string | null }[];
@@ -243,7 +245,7 @@ export function ProgressView({
                                   onClickCapture={focusAttemptTrigger}
                                   onClick={() => inspect(id)}
                                 >
-                                  {item.pull
+                                  {item.pull && !item.external
                                     ? "PR #" + item.pull
                                     : "Lượt " + short(id)}{" "}
                                   · {short(item.head_sha)}
@@ -251,7 +253,10 @@ export function ProgressView({
                               ) : (
                                 "Chưa giao"
                               )}
-                              {item.delivery && (
+                              {item.external && (
+                                <GitHubSummary info={item.external} />
+                              )}
+                              {item.delivery && !item.external && (
                                 <small>
                                   {stages[item.delivery] ?? item.delivery}
                                 </small>

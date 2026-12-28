@@ -12,6 +12,7 @@ from typing import Literal
 
 import uvicorn
 from fastapi import HTTPException
+from github_fixture import Sandbox
 from pwdlib import PasswordHash
 from repair_fixture import install
 
@@ -693,6 +694,14 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitSta
         mgy_binary=os.getenv("FACTORY_MGY_BINARY", "mgy"),
     )
     migrate(settings.database_url)
+    github_source = root / "github-source"
+    git(root, "clone", "--no-local", "--", str(repo), str(github_source))
+    git(github_source, "remote", "remove", "origin")
+    git(github_source, "config", "user.name", "Browser fixture")
+    git(github_source, "config", "user.email", "browser@localhost")
+    github = stack.enter_context(
+        Sandbox(github_source).install(docker=os.getenv("FACTORY_TEST_GITEA") == "1")
+    )
     if os.environ.get("FACTORY_TEST_GITEA") == "1":
         from forge import disposable_forge
 
@@ -704,6 +713,23 @@ with tempfile.TemporaryDirectory(prefix="agensh-browser-") as directory, ExitSta
     try:
         app = create_app(settings)
         history_fixtures(app, settings, repo)
+
+        @app.post("/__test__/github-change")
+        def github_change():
+            if github.pulls:
+                git(github_source, "fetch", "--no-tags", str(github.root), "main")
+                git(github_source, "merge", "--ff-only", "FETCH_HEAD")
+            (github_source / "README.md").write_text(f"Review this revision {len(github.pulls) + 1}\n")
+            git(github_source, "commit", "-qam", "Additional revision")
+            return {"sha": git(github_source, "rev-parse", "HEAD")}
+
+        @app.post("/__test__/github-merge")
+        def github_merge(squash: bool = False):
+            number = len(github.pulls)
+            github.green(number)
+            github.statuses = [dict(id=17, context="optional-preview", state="failure")]
+            return {"sha": github.merge(number, squash=squash)}
+
         # Uvicorn replays SIGTERM after serving. Let the outer ExitStack remove disposable resources.
         signal.signal(signal.SIGTERM, lambda *_: None)
         config = uvicorn.Config(

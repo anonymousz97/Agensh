@@ -46,7 +46,7 @@ function canRestartInRun(
       run.workflow === "integrated" ||
       run.workflow === "parallel") &&
     run.runtime !== "checks" &&
-    (!project.require_pr || run.delivery === "gitea") &&
+    (!project.require_pr || run.delivery !== "local") &&
     run.desired_state !== "stopped" &&
     !["stopping", "stopped", "failed", "blocked"].includes(run.state)
   );

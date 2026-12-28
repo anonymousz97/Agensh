@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./api";
+import { deliveryNames } from "./types";
 import {
   Badge,
   Modal,
@@ -244,8 +245,7 @@ function Goal({
           </button>
           {run ? (
             <small>
-              {run.workers} slot ·{" "}
-              {run.delivery === "local" ? "Mirror nội bộ" : "Gitea PR"} ·{" "}
+              {run.workers} slot · {deliveryNames[run.delivery]} ·{" "}
               {labels[run.state]}
             </small>
           ) : (

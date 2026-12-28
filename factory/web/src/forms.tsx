@@ -111,10 +111,10 @@ export function ProjectForm({
         <label className="form-check">
           <input type="checkbox" name="require_pr" />
           <span>
-            Bắt buộc PR Gitea cho tất cả lượt bàn giao
+            Bắt buộc PR Gitea hoặc GitHub cho mọi lượt bàn giao
             <small>
               Cần Docker và một chủ dự án khác để duyệt. Chính sách áp dụng cả
-              khi đồng bộ nguồn.
+              khi đồng bộ nguồn. GitHub cần bật riêng trong Cấu hình.
             </small>
           </span>
         </label>

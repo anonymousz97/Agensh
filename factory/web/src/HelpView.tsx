@@ -210,7 +210,7 @@ function Guide({
         {topic.id === "start" && project?.require_pr && (
           <p className="help-context">
             Dự án đang chọn bắt buộc PR. Hãy dùng dự án nội bộ riêng cho bài thử
-            hoặc xem <a href={link("review")}>quy trình PR Gitea</a>.
+            hoặc xem <a href={link("review")}>quy trình PR Gitea và GitHub</a>.
           </p>
         )}
         <div className="help-actions">

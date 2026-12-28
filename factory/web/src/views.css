@@ -584,6 +584,51 @@ tbody tr:focus-within {
 .pr-evidence .stage {
   font-weight: 600;
 }
+.github-settings,
+.github-policy {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.github-policy {
+  gap: 6px;
+  border-inline-start: 3px solid var(--accent);
+}
+.github-warning {
+  color: var(--warning);
+}
+.github-facts dd small,
+.github-summary {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.github-sync {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.github-sync button {
+  min-height: 36px;
+}
+.github-commits {
+  max-height: 220px;
+  overflow: auto;
+  margin-block: 8px;
+  padding-inline-start: 30px;
+}
+.github-commits a {
+  display: block;
+  padding-block: 5px;
+  overflow-wrap: anywhere;
+}
 .check {
   padding: 10px 0;
 }

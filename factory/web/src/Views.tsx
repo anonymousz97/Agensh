@@ -6,6 +6,7 @@ import { PlanList } from "./WorkPlans";
 import { Readiness, ScopeNote, ChangeScope, useReadiness } from "./Readiness";
 import { roleNames } from "./agents";
 import { DeliveryPanel } from "./DeliveryPanel";
+import { RetireGitHub } from "./GitHubDelivery";
 import { AttemptNavigation, AttemptSummary } from "./AttemptSummary";
 import { RepairQuestion, repairLabel } from "./RepairQuestion";
 import type { DispatchCommand } from "./types";
@@ -250,7 +251,7 @@ export function TasksView({
                   const blocked =
                     !!task.blocked_by?.length ||
                     (project.require_pr && !run) ||
-                    (run?.delivery === "gitea" && run.runtime === "checks");
+                    (run?.delivery !== "local" && run?.runtime === "checks");
                   return (
                     <tr key={task.id}>
                       <td>
@@ -517,7 +518,10 @@ export function TasksView({
           </>
         )}
         Kiểm tra baseline chỉ chạy các lệnh nghiệm thu. Agent làm việc trong bản
-        sao Git riêng theo quyền đã cấp. Factory không tự đẩy code lên upstream.
+        sao Git riêng theo quyền đã cấp.{" "}
+        {run?.delivery === "github"
+          ? `Sau khi kiểm tra, worker có thể đẩy nhánh và mở PR trên ${run.github_config?.repo ?? "GitHub.com"}.`
+          : "Chỉ run bàn giao qua GitHub mới có thể đẩy nhánh lên GitHub.com."}
       </p>
     </>
   );
@@ -593,7 +597,11 @@ export function AttemptDetail({
             ].includes(next.status)
           )
             delay = 12000;
-          if (next.status !== "review" || next.delivery?.error)
+          if (
+            next.status !== "review" ||
+            next.delivery?.error ||
+            next.delivery?.external?.approved
+          )
             setSubmitted(false);
           setDetailError("");
         }
@@ -615,6 +623,8 @@ export function AttemptDetail({
     };
   }, [project.id, id]);
   const item = live ?? (detailError ? undefined : initial);
+  const github = live?.delivery?.external;
+  const merged = github?.state === "merged";
   const waitingForTester = awaitingTester(item, task);
   // Sample ancillary reads at most once per interval, and again on completion.
   const observed = Math.max(
@@ -703,11 +713,49 @@ export function AttemptDetail({
         )}
         {live?.delivery && (
           <DeliveryPanel
+            project={project.id}
             delivery={live.delivery}
             attempt={live}
             waitingForTester={waitingForTester}
+            busy={busy || !!detailError}
+            sync={
+              project.role === "owner" && github
+                ? () =>
+                    action(() =>
+                      api(
+                        `/projects/${project.id}/attempts/${live.id}/github/sync`,
+                        { head_sha: live.head_sha },
+                      ),
+                    )
+                : undefined
+            }
           />
         )}
+        {project.role === "owner" &&
+          (live?.status === "review" || live?.status === "rejected") &&
+          merged &&
+          github?.phase !== "retired" &&
+          github?.phase !== "archived" &&
+          github?.merged_sha &&
+          !live.delivery?.receipt && (
+            <RetireGitHub
+              sha={github.merged_sha}
+              busy={busy || !!detailError || !!live.delivery?.sync_pending}
+              retire={(reason) =>
+                action(async () => {
+                  await api(
+                    `/projects/${project.id}/attempts/${live.id}/reject`,
+                    {
+                      head_sha: live.head_sha,
+                      merged_sha: github.merged_sha,
+                      reason,
+                    },
+                  );
+                  close();
+                })
+              }
+            />
+          )}
         {submitted && item.status === "review" && (
           <p role="status">Đã chuyển yêu cầu cho runner.</p>
         )}
@@ -816,128 +864,157 @@ export function AttemptDetail({
               </button>
             </form>
           )}
-        {project.role === "owner" && item.status === "review" && (
-          <form
-            className="form review-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              action(async () => {
-                await api(
-                  `/projects/${project.id}/attempts/${item.id}/accept`,
-                  {
-                    head_sha: item.head_sha,
-                    reason,
-                    confirm_protected: confirmed,
-                  },
-                );
-                if (live?.delivery) setSubmitted(true);
-                else close();
-              });
-            }}
-          >
-            {live?.integrated_review && (
-              <p className="muted">
-                Đây là bản ghép toàn bộ kế hoạch. Duyệt sẽ cập nhật nhánh đích
-                trong mirror và nghiệm thu tất cả các bước.
-              </p>
-            )}
-            {live?.delivery && live.can_revise && (
-              <small>
-                Khi giao sửa, Factory sẽ đóng PR bị từ chối trước khi mở lượt
-                mới trên commit này.
-              </small>
-            )}
-            <label>
-              Lý do nghiệm thu
-              <textarea
-                required
-                minLength={5}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                maxLength={2000}
-                placeholder="Tôi đã kiểm tra diff và bằng chứng acceptance…"
-              />
-            </label>
-            <small>
-              Nhập ít nhất 5 ký tự. Khi yêu cầu sửa, nội dung này được gửi cho
-              agent.
-            </small>
-            {!live?.integrated_review && (
-              <p className="muted">
-                Chấp nhận sẽ cập nhật base branch của mirror riêng. Không push
-                về repository nguồn.
-              </p>
-            )}
-            {!!live?.delivery?.protected_paths.length && (
-              <label className="form-check">
-                <input
-                  type="checkbox"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                />
-                <span>
-                  Tôi đã xem thay đổi trong các đường dẫn được bảo vệ.
-                </span>
-              </label>
-            )}
-            <button
-              className="primary"
-              disabled={
-                busy ||
-                !live ||
-                submitted ||
-                reason.trim().length < 5 ||
-                !!detailError ||
-                (!!live.delivery &&
-                  (!live.delivery.can_approve ||
-                    (!!live.delivery.protected_paths.length && !confirmed)))
-              }
-            >
-              {live?.delivery
-                ? "Duyệt và xếp hàng"
-                : live?.integrated_review
-                  ? "Nghiệm thu toàn bộ kế hoạch · " + short(item.head_sha)
-                  : "Nghiệm thu revision " + short(item.head_sha)}
-            </button>
-            {live?.can_revise && (
-              <button
-                type="button"
-                disabled={busy || !!detailError || reason.trim().length < 5}
-                onClick={() =>
-                  action(async () => {
-                    const next = await api<Attempt>(
-                      `/projects/${project.id}/attempts/${item.id}/reject`,
-                      { head_sha: item.head_sha, reason, revision: true },
-                    );
-                    inspect(next);
-                  })
-                }
-              >
-                Yêu cầu sửa và giao lại · Dùng token
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={
-                busy || !live || !!detailError || reason.trim().length < 5
-              }
-              onClick={() =>
+        {project.role === "owner" &&
+          item.status === "review" &&
+          !(merged && github?.approved) && (
+            <form
+              className="form review-form"
+              onSubmit={(e) => {
+                e.preventDefault();
                 action(async () => {
                   await api(
-                    `/projects/${project.id}/attempts/${item.id}/reject`,
-                    { head_sha: item.head_sha, reason },
+                    `/projects/${project.id}/attempts/${item.id}/accept`,
+                    {
+                      head_sha: item.head_sha,
+                      reason,
+                      confirm_protected: confirmed,
+                    },
                   );
-                  close();
-                })
-              }
+                  if (live?.delivery) setSubmitted(true);
+                  else close();
+                });
+              }}
             >
-              Từ chối và dừng
-            </button>
-          </form>
-        )}
+              {github && (
+                <p className="muted">
+                  {live?.integrated_review &&
+                    "Quyết định áp dụng cho cả kế hoạch. "}
+                  {github.state === "closed"
+                    ? "PR đã đóng. Chọn từ chối hoặc mở lại PR trên GitHub rồi đồng bộ."
+                    : merged
+                      ? "PR đã merge. Duyệt đúng SHA trong Factory để worker đối chiếu và cập nhật mirror."
+                      : github.approved
+                        ? "Factory đã ghi nhận duyệt. Bạn vẫn có thể yêu cầu sửa trước khi merge."
+                        : "Duyệt đúng SHA trong Factory. Người có quyền sẽ merge trên GitHub."}
+                </p>
+              )}
+              {!github && live?.integrated_review && (
+                <p className="muted">
+                  Đây là bản ghép toàn bộ kế hoạch. Duyệt sẽ cập nhật nhánh đích
+                  trong mirror và nghiệm thu tất cả các bước.
+                </p>
+              )}
+              {live?.delivery && live.can_revise && !merged && (
+                <small>
+                  Khi giao sửa, Factory sẽ xác nhận PR cũ đã đóng trước khi mở
+                  PR mới.
+                </small>
+              )}
+              <label>
+                Lý do nghiệm thu
+                <textarea
+                  required
+                  minLength={5}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  maxLength={2000}
+                  placeholder="Tôi đã kiểm tra diff và bằng chứng acceptance…"
+                />
+              </label>
+              <small>
+                Nhập ít nhất 5 ký tự. Khi yêu cầu sửa, nội dung này được gửi cho
+                agent.
+              </small>
+              {!github && !live?.integrated_review && (
+                <p className="muted">
+                  Chấp nhận sẽ cập nhật base branch của mirror riêng. Không push
+                  về repository nguồn.
+                </p>
+              )}
+              {!github?.approved &&
+                !!live?.delivery?.protected_paths.length && (
+                  <label className="form-check">
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      onChange={(e) => setConfirmed(e.target.checked)}
+                    />
+                    <span>
+                      Tôi đã xem thay đổi trong các đường dẫn được bảo vệ.
+                    </span>
+                  </label>
+                )}
+              {!github?.approved && github?.state !== "closed" && (
+                <button
+                  className="primary"
+                  disabled={
+                    busy ||
+                    !live ||
+                    submitted ||
+                    reason.trim().length < 5 ||
+                    !!detailError ||
+                    (!!live.delivery &&
+                      (!live.delivery.can_approve ||
+                        (!!live.delivery.protected_paths.length && !confirmed)))
+                  }
+                >
+                  {github
+                    ? github.phase === "ready" && github.approval_before_push
+                      ? "Duyệt để mở PR"
+                      : "Duyệt trong Factory"
+                    : live?.delivery
+                      ? "Duyệt và xếp hàng"
+                      : live?.integrated_review
+                        ? "Nghiệm thu toàn bộ kế hoạch · " +
+                          short(item.head_sha)
+                        : "Nghiệm thu revision " + short(item.head_sha)}
+                </button>
+              )}
+              {!merged && live?.can_revise && (
+                <button
+                  type="button"
+                  disabled={busy || !!detailError || reason.trim().length < 5}
+                  onClick={() =>
+                    action(async () => {
+                      const next = await api<Attempt>(
+                        `/projects/${project.id}/attempts/${item.id}/reject`,
+                        { head_sha: item.head_sha, reason, revision: true },
+                      );
+                      inspect(next);
+                    })
+                  }
+                >
+                  Yêu cầu sửa và giao lại · Dùng token
+                </button>
+              )}
+              {!merged && (
+                <button
+                  type="button"
+                  disabled={
+                    busy || !live || !!detailError || reason.trim().length < 5
+                  }
+                  onClick={() =>
+                    action(async () => {
+                      await api(
+                        `/projects/${project.id}/attempts/${item.id}/reject`,
+                        { head_sha: item.head_sha, reason },
+                      );
+                      close();
+                    })
+                  }
+                >
+                  Từ chối và dừng
+                </button>
+              )}
+            </form>
+          )}
         {item.review && (
           <p>
-            {item.status === "accepted" ? "Đã duyệt bởi" : "Yêu cầu sửa từ"}{" "}
+            {item.status === "accepted"
+              ? "Đã duyệt bởi"
+              : github?.phase === "retired"
+                ? "Đã kết thúc bởi"
+                : "Yêu cầu sửa từ"}{" "}
             {item.review.actor} · {item.review.reason}
           </p>
         )}

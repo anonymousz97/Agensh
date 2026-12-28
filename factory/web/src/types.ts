@@ -5,6 +5,54 @@ import type {
   AgentSnapshot,
 } from "./agents";
 export type Role = "viewer" | "operator" | "owner";
+export type GitHubConfig = {
+  remote: string;
+  repo: string;
+  draft_pr: boolean;
+  required_checks: string[];
+};
+export type GitHubIdentity = {
+  repo: string;
+  login: string;
+  repository_id: number;
+  user_id: number;
+};
+export type GitHubEvidence = GitHubIdentity & {
+  provider: "github";
+  state: "unpublished" | "open" | "closed" | "merged";
+  phase?: string;
+  pull?: number;
+  url?: string;
+  draft?: boolean;
+  commits?: number;
+  required_checks: string[];
+  approval_before_push?: boolean;
+  approved?: boolean;
+  sync_failed?: boolean;
+  synced_at?: number;
+  retry_at?: number;
+  merged_sha?: string | null;
+  merged_by?: number | null;
+  checks?: {
+    head_sha: string;
+    state: "success" | "failure" | "pending" | "unknown" | "unavailable";
+    gate: "local" | "pending" | "success" | "failure" | "unavailable";
+    total: number | null;
+    passed: number | null;
+    optional_failures: number | null;
+    missing: string[];
+  };
+  reviews?: {
+    head_sha: string;
+    state: "approved" | "pending" | "changes_requested";
+    review_id?: number | null;
+  };
+};
+export const deliveryNames = {
+  local: "Mirror nội bộ",
+  gitea: "PR Gitea",
+  github: "PR GitHub",
+};
 export type Project = {
   id: string;
   name: string;
@@ -13,6 +61,7 @@ export type Project = {
   repository?: string;
   base_branch: string;
   require_pr: boolean;
+  github_config?: GitHubConfig | null;
   checks?: string[][];
   setup?: string[][] | null;
   check_count: number;
@@ -37,6 +86,8 @@ export type Task = {
 };
 export type Delivery = {
   state: string;
+  external?: GitHubEvidence | null;
+  sync_pending?: boolean;
   pull: number | null;
   issue: number | null;
   error: string | null;
@@ -181,7 +232,9 @@ export type RunRecord = {
   started_at: number | null;
   heartbeat_at: number | null;
   reason: string | null;
-  delivery: "local" | "gitea";
+  delivery: keyof typeof deliveryNames;
+  github_config?:
+    (GitHubConfig & { base_branch: string; identity?: GitHubIdentity }) | null;
   grace_seconds: number;
   grace_until: number | null;
   checkpoint: {
@@ -204,9 +257,10 @@ export type RunRecord = {
       cpus: number;
       memory_bytes: number;
       version: string;
-      compose_version: string;
+      compose_version?: string;
     };
     gitea?: { version: string };
+    github?: GitHubIdentity;
   } | null;
 };
 export type System = {
@@ -282,6 +336,7 @@ export type Checkout = {
   stale: boolean;
   pull: number | null;
   delivery: string | null;
+  external?: GitHubEvidence | null;
   observation: {
     state: "observed" | "unavailable" | "missing" | "retired";
     sha?: string;

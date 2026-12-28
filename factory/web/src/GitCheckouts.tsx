@@ -7,20 +7,24 @@ import {
   focusAttemptTrigger,
 } from "./components";
 import { PagedList } from "./PagedList";
+import { GitHubSummary } from "./GitHubDelivery";
 import { gitLink } from "./PinnedDiff";
 import type { Checkout, GitData } from "./types";
 
 export function DeliverySummary({ item }: { item: Checkout }) {
   return (
-    <small>
-      {item.pull && <>PR #{item.pull} · </>}
-      {item.stale
-        ? "SHA đã đổi"
-        : item.total
-          ? item.passed + "/" + item.total + " đạt"
-          : "Chưa có checks"}
-      {item.delivery && <> · {item.delivery}</>}
-    </small>
+    <>
+      <small>
+        {item.pull && !item.external && <>PR #{item.pull} · </>}
+        {item.stale
+          ? "SHA đã đổi"
+          : item.total
+            ? item.passed + "/" + item.total + " đạt"
+            : "Chưa có checks"}
+        {item.delivery && !item.external && <> · {item.delivery}</>}
+      </small>
+      {item.external && <GitHubSummary info={item.external} />}
+    </>
   );
 }
 

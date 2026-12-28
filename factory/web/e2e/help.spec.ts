@@ -276,6 +276,7 @@ test("Help covers one-review parallel runs, quota waits and measured goals", asy
     ["projects", ["Đánh giá lệnh", "Kiểm tra phạm vi"]],
     ["sessions", ["Mức tự chủ của Factory", "Token theo mục tiêu", "P90"]],
     ["git", ["upstream", "lần fetch"]],
+    ["review", ["PR GitHub", "test local", "Create a merge commit"]],
     ["admin", ["make -C factory endurance", "SOAK_SECONDS"]],
   ] as const) {
     await page.goto("/#/help?topic=" + topic);

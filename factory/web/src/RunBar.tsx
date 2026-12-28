@@ -9,6 +9,7 @@ import { AntigravityFields } from "./Antigravity";
 import { BudgetDecision, ReservationFields } from "./BudgetPanel";
 import { Badge, Icon, date, labels, Modal, number, short } from "./components";
 import type { Project, RunRecord, System } from "./types";
+import { deliveryNames } from "./types";
 
 type Command = {
   id: string;
@@ -231,7 +232,7 @@ export function RunBar({
                 ? "Không dùng model"
                 : (run.model ?? "Theo hồ sơ") +
                   (run.effort ? " / " + run.effort : "")}{" "}
-              · {run.delivery === "gitea" ? "PR trên Gitea" : "Mirror nội bộ"}
+              · {deliveryNames[run.delivery]} {run.github_config?.repo}
             </span>
             {run.state !== run.desired_state && (
               <span>
@@ -431,6 +432,9 @@ export function RunForm({
               <option value="local">Mirror nội bộ · duyệt trực tiếp</option>
             )}
             <option value="gitea">PR Gitea · CI Docker và duyệt độc lập</option>
+            {project.github_config && (
+              <option value="github">PR GitHub · Merge trên GitHub.com</option>
+            )}
           </select>
         </label>
         {delivery === "gitea" && (
@@ -439,6 +443,27 @@ export function RunForm({
             gộp các bước đã kiểm thử vào một PR. CI chạy ngoại tuyến trong
             container Linux, không chạy lệnh chuẩn bị cục bộ.
           </small>
+        )}
+        {delivery === "github" && project.github_config && (
+          <div className="github-policy">
+            <strong>
+              {project.github_config.repo} → {project.base_branch} ·{" "}
+              {project.github_config.draft_pr ? "PR nháp" : "PR mở"}
+            </strong>
+            <small>
+              Test local trong Docker trên base và head.{" "}
+              {project.github_config.required_checks.length
+                ? "Check GitHub bắt buộc gồm " +
+                  project.github_config.required_checks.join(", ") +
+                  "."
+                : "CI GitHub chỉ để tham khảo."}
+            </small>
+            <small>
+              Worker có thể đẩy nhánh ngay khi test đạt. Cần chủ dự án độc lập
+              duyệt trong Factory, review trên GitHub và chọn Create a merge
+              commit. Hãy dành đủ thời gian cho review.
+            </small>
+          </div>
         )}
         {agentRun && (
           <>
@@ -479,7 +504,9 @@ export function RunForm({
               {agentRun && "Chờ đúng model và quota, giữ nguyên tài khoản. "}
               {delivery === "local"
                 ? "Khi worker gián đoạn, chỉ giao lại tối đa 2 lần nếu chắc chắn worker chưa nhận lệnh."
-                : "Để tránh tạo trùng PR, Factory không tự giao lại lệnh Gitea."}
+                : delivery === "github"
+                  ? "Worker kiểm tra lại nhánh và PR trước khi tiếp tục. Lệnh giao việc không tự chạy lại."
+                  : "Để tránh tạo trùng PR, Factory không tự giao lại lệnh Gitea."}
             </small>
           </span>
         </label>
@@ -639,12 +666,19 @@ function RunProbe({ run }: { run: RunRecord }) {
         )}
         {p?.docker && (
           <span>
-            Docker {p.docker.version} · Compose {p.docker.compose_version} ·{" "}
-            {p.docker.cpus} CPU · {(p.docker.memory_bytes / 2 ** 30).toFixed(1)}{" "}
-            GiB RAM
+            Docker {p.docker.version}{" "}
+            {p.docker.compose_version &&
+              "· Compose " + p.docker.compose_version}{" "}
+            · {p.docker.cpus} CPU ·{" "}
+            {(p.docker.memory_bytes / 2 ** 30).toFixed(1)} GiB RAM
           </span>
         )}
         {p?.gitea && <span>Gitea {p.gitea.version}</span>}
+        {p?.github && (
+          <span>
+            GitHub · {p.github.repo} · @{p.github.login}
+          </span>
+        )}
         {p && p.ok === false && <strong>Chưa đạt điều kiện khởi động</strong>}
       </div>
     </details>

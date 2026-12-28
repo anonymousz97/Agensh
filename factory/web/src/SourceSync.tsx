@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "./api";
 import { Badge, date, short, focusAttemptTrigger } from "./components";
 import type { Attempt, Project } from "./types";
+import { deliveryNames } from "./types";
 import type { ViewProps } from "./Views";
 
 type Preview = {
@@ -52,7 +53,7 @@ export function SourceSync({
           (preview.integrated ? (
             <Badge status="synced" />
           ) : project.require_pr && !run ? (
-            <span>Chọn run Gitea để đồng bộ.</span>
+            <span>Chọn run bàn giao qua PR để đồng bộ.</span>
           ) : project.role === "viewer" ? (
             <span>Có cập nhật nguồn</span>
           ) : (
@@ -108,7 +109,7 @@ export function SourceSync({
           <time>{date(preview.observed_at)}</time>
           {run && (
             <span>
-              {run.delivery === "gitea" ? "PR Gitea" : "Mirror"} · {run.name}
+              {deliveryNames[run.delivery]} · {run.name}
             </span>
           )}
           {!project.check_count && <span>Cần cấu hình lệnh kiểm tra</span>}

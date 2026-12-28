@@ -75,7 +75,7 @@ type PlanBase = {
   id: string;
   run_id: string;
   run_state: string;
-  delivery?: "local" | "gitea";
+  delivery?: RunRecord["delivery"];
   workflow?: RunRecord["workflow"];
   project_id: string;
   goal: string;
