@@ -61,6 +61,7 @@ export type Project = {
   repository?: string;
   base_branch: string;
   require_pr: boolean;
+  checks_revision?: string;
   affected_ci?: boolean;
   require_product_acceptance?: boolean;
   github_config?: GitHubConfig | null;

@@ -63,6 +63,8 @@ export type RouteDecision = {
   balance: PoolBalance;
   delivery: RunRecord["delivery"];
   workflow: string;
+  affected_ci?: boolean;
+  require_product_acceptance?: boolean;
   github_repo?: string | null;
 };
 
@@ -112,6 +114,8 @@ export function RouteEvidence({ decision: d }: { decision: RouteDecision }) {
         {d.github_repo && " · " + d.github_repo} · {d.base_branch} @{" "}
         <code title={d.base_sha ?? undefined}>{short(d.base_sha)}</code> ·{" "}
         {d.workflow}
+        {d.affected_ci && " · Affected CI"}
+        {d.require_product_acceptance && " · Nghiệm thu từng tiêu chí"}
       </p>
       <small>
         Còn {exact(d.balance.available)} token khi đánh giá. Ưu tiên run đầu

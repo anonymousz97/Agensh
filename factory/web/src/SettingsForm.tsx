@@ -22,6 +22,7 @@ export function SettingsForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [previous] = useState(project?.github_config ?? null);
+  const [initial] = useState(project);
   const [github, setGitHub] = useState(!!previous);
   const canBind =
     admin &&
@@ -44,14 +45,21 @@ export function SettingsForm({
       const require_product_acceptance = f.has("require_product_acceptance");
       if (
         project &&
-        (require_product_acceptance !== !!project.require_product_acceptance ||
-          JSON.stringify(checks) !== JSON.stringify(project.checks) ||
-          affected_ci !== !!project.affected_ci ||
-          JSON.stringify(setup) !== JSON.stringify(project.setup ?? []))
+        initial &&
+        (require_product_acceptance !== !!initial.require_product_acceptance ||
+          JSON.stringify(checks) !== JSON.stringify(initial.checks) ||
+          affected_ci !== !!initial.affected_ci ||
+          JSON.stringify(setup) !== JSON.stringify(initial.setup ?? []))
       )
         await api(
           `/projects/${project.id}/checks`,
-          { checks, setup, affected_ci, require_product_acceptance },
+          {
+            checks,
+            setup,
+            affected_ci,
+            require_product_acceptance,
+            previous_revision: initial.checks_revision,
+          },
           "PUT",
         );
       if (admin && Number(f.get("limit")) !== system.token_limit)

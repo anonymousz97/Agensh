@@ -1,5 +1,7 @@
 """Authority belongs to an authenticated account, never to a request header or prompt."""
 
+import hashlib
+import json
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -103,12 +105,19 @@ def authorize(db, request, settings, username):
     return username
 
 
+def checks_revision(row):
+    policy = [row.id, row.checks, row.setup or [], row.affected_ci, row.require_product_acceptance]
+    return hashlib.sha256(json.dumps(policy, separators=(",", ":")).encode()).hexdigest()
+
+
 def project_view(row, role):
     result = {**serialize(row), "role": role, "check_count": len(row.checks)}
     if role != "owner":
         result.pop("repository")
         result.pop("checks")
         result.pop("setup")
+    else:
+        result["checks_revision"] = checks_revision(row)
     return result
 
 

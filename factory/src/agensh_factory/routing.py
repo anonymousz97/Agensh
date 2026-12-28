@@ -200,6 +200,8 @@ def choose(db, settings, project, task, pool):
         selected=chosen,
         candidates=candidates,
         workflow=runs[ids[0]].workflow,
+        affected_ci=runs[ids[0]].affected_ci,
+        require_product_acceptance=runs[ids[0]].require_product_acceptance,
         delivery=runs[ids[0]].delivery,
         github_repo=(runs[ids[0]].github_config or {}).get("repo"),
         base_branch=project.base_branch,

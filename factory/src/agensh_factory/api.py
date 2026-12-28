@@ -40,7 +40,7 @@ from .gitops import (
 )
 from .model_registry import validate_choices
 from .models import Attempt, Delivery, Event, Membership, Project, Run, Task, present
-from .permissions import authorize, project_view, register_permissions, visible_projects
+from .permissions import authorize, checks_revision, project_view, register_permissions, visible_projects
 from .readiness import register_readiness
 from .schemas import (
     ControlInput,
@@ -291,13 +291,15 @@ def create_app(settings: Settings | None = None):
         project = db.execute(
             select(Project).where(Project.id == project_id).with_for_update()
         ).scalar_one_or_none()
-        if project is None:
+        if project is None or project.id != project_id:
             raise Rejected("Project not found")
+        if payload.previous_revision and payload.previous_revision != checks_revision(project):
+            raise Rejected("Project checks or acceptance policy changed. Reopen settings before saving")
         if db.scalar(
             select(Attempt.id)
             .where(
                 Attempt.project_id == project_id,
-                Attempt.status.in_(["queued", "running", "review", "unknown"]),
+                Attempt.status.in_(["queued", "running", "review", "accepting", "unknown"]),
             )
             .limit(1)
         ):

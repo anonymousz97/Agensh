@@ -100,6 +100,7 @@ class ControlInput(BaseModel):
 
 
 class ProjectChecks(BaseModel):
+    previous_revision: str | None = Field(None, pattern=r"^[a-f0-9]{64}$")
     require_product_acceptance: bool | None = Field(None, strict=True)
     checks: list[list[str]] = Field(min_length=1, max_length=20)
     affected_ci: bool = Field(default=False, strict=True)
