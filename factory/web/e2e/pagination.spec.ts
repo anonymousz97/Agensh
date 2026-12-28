@@ -17,11 +17,45 @@ test("data by tab, pages past 100 and links dependencies from older pages", asyn
     if (path.startsWith("/api/projects/" + project + "/"))
       calls.push(path.split(project + "/")[1]);
   });
+  // A late run cursor must not push the view switch away from a pending click.
+  let release!: () => void;
+  const holdRuns = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/api/projects/" + project + "/runs/page",
+    async (route) => {
+      await holdRuns;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
   await page
     .getByRole("combobox", { name: "Chọn dự án" })
     .selectOption(project);
-  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
+  const list = page.getByRole("button", { name: "Danh sách", exact: true });
+  const moreRuns = page.getByRole("button", { name: "Tải thêm run" });
+  let top: number;
+  try {
+    await expect(
+      page.locator(".task-board").getByText("Task number 111", { exact: true }),
+    ).toBeVisible();
+    await expect(moreRuns).toHaveCount(0);
+    top = await list.evaluate((button) => button.getBoundingClientRect().top);
+  } finally {
+    release();
+  }
+  await expect(moreRuns).toBeVisible();
+  expect(
+    await list.evaluate((button) => button.getBoundingClientRect().top),
+  ).toBe(top);
+  const runs = page
+    .getByRole("region", { name: "Project Run" })
+    .getByRole("combobox");
+  await expect(runs).toHaveAttribute("title", "Tất cả · giao trực tiếp");
+  await list.click();
   const latest = page.getByRole("row").filter({ hasText: "Task number 111" });
   await expect(latest).toContainText("đã đạt");
   await expect(
@@ -69,14 +103,11 @@ test("data by tab, pages past 100 and links dependencies from older pages", asyn
   await expect(page.locator(".timeline")).toContainText("activity / 111");
   await page.getByRole("button", { name: "Trang tiếp" }).click();
   await expect(page.locator(".timeline")).toContainText("activity / 61");
-  await page.getByRole("button", { name: "Tải thêm run" }).click();
+  await moreRuns.click();
   await expect(
     page.locator("option").filter({ hasText: "Run number 61" }),
   ).toHaveCount(1);
-  await page.getByRole("button", { name: "Tải thêm run" }).click();
-  const runs = page
-    .getByRole("region", { name: "Project Run" })
-    .getByRole("combobox");
+  await moreRuns.click();
   await runs.selectOption(old_run);
   await page.reload();
   await expect(runs).toHaveValue(old_run);

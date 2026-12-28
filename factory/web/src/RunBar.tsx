@@ -79,6 +79,9 @@ export function RunBar({
   const [renewal, setRenewal] = useState<RunRecord | null>(null);
   const [tick, next] = useState(0);
   const run = runs.find((r) => r.id === selected);
+  const allRunsLabel = project.require_pr
+    ? "Tất cả · chọn run để giao việc"
+    : "Tất cả · giao trực tiếp";
   const renewable =
     project.role === "owner" &&
     run?.delivery === "local" &&
@@ -128,16 +131,12 @@ export function RunBar({
           <span className="run-label">Project Run</span>
           <select
             aria-label="Project Run"
-            title={run?.name}
+            title={selected ? run?.name : allRunsLabel}
             disabled={busy}
             value={selected}
             onChange={(e) => select(e.target.value)}
           >
-            <option value="">
-              {project.require_pr
-                ? "Tất cả · chọn run để giao việc"
-                : "Tất cả · giao trực tiếp"}
-            </option>
+            <option value="">{allRunsLabel}</option>
             {runs.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}

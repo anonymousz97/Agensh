@@ -602,6 +602,13 @@ select.topbar-project:focus-visible {
 .run-bar {
   min-width: 0;
 }
+/* Keep view controls in place when the first page of runs reveals a cursor. */
+.all-runs .run-toolbar {
+  flex-wrap: nowrap;
+}
+.all-runs .run-toolbar > button {
+  flex: none;
+}
 .run-label {
   display: none;
 }
