@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 test("route a task through a reviewed fallback and retain quota evidence after reload", async ({
   page,
-}) => {
+}, info) => {
   test.skip(process.env.FACTORY_LIVE_CODEX === "1", "Fixture only");
   test.setTimeout(90_000);
   const headers = { "x-factory-request": "1" };
@@ -104,7 +104,9 @@ test("route a task through a reviewed fallback and retain quota evidence after r
     await expect(dialog).toContainText("Chờ model đã chọn khả dụng");
     await page.setViewportSize({ width: 320, height: 900 });
     await inspect();
+    await dialog.screenshot({ path: info.outputPath("routing-320.png") });
     await page.setViewportSize({ width: 1080, height: 900 });
+    await dialog.screenshot({ path: info.outputPath("routing-1080.png") });
     // The owner changes the allocation while this operator has the preview open.
     const {
       pools: [pool],

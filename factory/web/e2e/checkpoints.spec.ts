@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 test("an operator can resume full checks on a committed change without another author", async ({
   page,
-}) => {
+}, info) => {
   test.skip(process.env.FACTORY_LIVE_CODEX === "1", "Uses the disposable CLI");
   const post = async (path: string, data = {}) => {
     const result = await page.request.post("/api" + path, {
@@ -88,6 +88,7 @@ test("an operator can resume full checks on a committed change without another a
   expect(
     await checkpoint.evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true);
+  await checkpoint.screenshot({ path: info.outputPath("checkpoint-390.png") });
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Git tree" }).click();
   const checkout = page
