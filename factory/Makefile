@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := test
-.PHONY: setup test check web e2e package-check acceptance compose-smoke live live-browser github-smoke endurance endurance-mysql
+.PHONY: setup test check web e2e package-check acceptance acceptance-part compose-smoke live live-browser github-smoke endurance endurance-mysql
 
 SOAK_SECONDS ?= 3600
 SOAK_INTERVAL ?= 15
@@ -35,18 +35,30 @@ package-check:
 	uv run --locked python tests/check_package.py
 
 # Requires a disposable factory_test database, local images and Chromium.
-acceptance: export FACTORY_TEST_GITEA = 1
-acceptance: export FACTORY_LIVE_CODEX = 0
-acceptance: export FACTORY_LIVE_PLANNER = 0
-acceptance: export FACTORY_LIVE_GITEA_REPAIR = 0
-acceptance: export FACTORY_LIVE_GITHUB = 0
-acceptance: export FACTORY_LIVE_ANTIGRAVITY = 0
-acceptance: export FACTORY_TEST_AGY = 0
-acceptance: export FACTORY_TEST_DEPLOY = 0
-acceptance:
+acceptance acceptance-part: export FACTORY_TEST_GITEA = 1
+acceptance acceptance-part: export FACTORY_LIVE_CODEX = 0
+acceptance acceptance-part: export FACTORY_LIVE_PLANNER = 0
+acceptance acceptance-part: export FACTORY_LIVE_GITEA_REPAIR = 0
+acceptance acceptance-part: export FACTORY_LIVE_GITHUB = 0
+acceptance acceptance-part: export FACTORY_LIVE_ANTIGRAVITY = 0
+acceptance acceptance-part: export FACTORY_TEST_AGY = 0
+acceptance acceptance-part: export FACTORY_TEST_DEPLOY = 0
+acceptance acceptance-part: require-test-db
+.PHONY: require-test-db
+require-test-db:
 	@test -n "$$FACTORY_TEST_MYSQL_URL" || { echo "Set FACTORY_TEST_MYSQL_URL to a disposable MySQL factory_test database" >&2; exit 2; }
+
+acceptance:
 	$(MAKE) check test e2e
 	$(MAKE) package-check
+
+# Every backend partition must have a separate disposable database.
+acceptance-part:
+	@case "$$FACTORY_CI_PART" in \
+	    1|2|3) uv run --locked pytest -c pyproject.toml tests -q --tb=short -rs --factory-part "$$FACTORY_CI_PART" ;; \
+	    browser) $(MAKE) check e2e && $(MAKE) package-check ;; \
+	    *) echo "Use FACTORY_CI_PART=1, 2, 3 or browser" >&2; exit 2 ;; \
+	esac
 
 # Only on a trusted host. Starts two privileged nested Docker daemons.
 compose-smoke:

@@ -1,3 +1,4 @@
+import hashlib
 import os
 import subprocess
 
@@ -11,6 +12,30 @@ from agensh_factory.config import Settings
 from agensh_factory.db import connect, migrate
 from agensh_factory.gitops import git
 from agensh_factory.models import Base
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--factory-part",
+        type=int,
+        choices=(1, 2, 3),
+        help="Run one of the three disjoint backend partitions in Factory CI",
+    )
+
+
+def pytest_collection_modifyitems(config, items):
+    part = config.getoption("--factory-part")
+    if part is None:
+        return
+    selected, other = [], []
+    for item in items:
+        # Keep all database and scenario variants together. IDs may include random fixture values.
+        test_id = item.nodeid.partition("[")[0]
+        bucket = int.from_bytes(hashlib.sha256(test_id.encode()).digest()[:4], "big") % 3 + 1
+        (selected if bucket == part else other).append(item)
+    if other:
+        config.hook.pytest_deselected(items=other)
+        items[:] = selected
 
 
 @pytest.fixture

@@ -12,9 +12,13 @@ permissions:
   contents: read
 
 jobs:
-  factory:
+  factory-part:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1", "2", "3", "browser"]
     services:
       mysql:
         image: mysql:8.4
@@ -45,6 +49,7 @@ jobs:
       - run: python -m pip install uv==0.11.7
       - run: make -C factory setup
       - run: npx playwright install --with-deps chromium
+        if: matrix.part == 'browser'
         working-directory: factory/web
       - name: Load the release images on the disposable runner
         run: |
@@ -55,8 +60,22 @@ jobs:
             docker pull "$ref"
             docker tag "$ref" "${ref%@*}"
           done
-      - name: Check SQLite, MySQL, disposable Gitea and Chromium workflows
-        run: make -C factory acceptance
+      - name: Run a partition of the Factory acceptance suite
+        env:
+          FACTORY_CI_PART: ${{ matrix.part }}
+        run: make -C factory acceptance-part
+
+  # Keep the check name used by branch protection and Factory projects.
+  factory:
+    needs: factory-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every Factory partition to succeed
+        env:
+          PARTS_RESULT: ${{ needs.factory-part.result }}
+        run: test "$PARTS_RESULT" = success
 
   python:
     runs-on: ubuntu-latest
@@ -71,6 +90,10 @@ jobs:
           python -m skills check --skill-config tasks/deepswe/skill_pack.py
           python -m skills check --skill-config tasks/software_project_example/skill_pack.py
           python -m skills check --skill-config tasks/software_factory/skill_pack.py
+      - name: Test the affected-check planner and skill CLI
+        run: |
+          python -m unittest discover -s core/scripts -p test_affected_checks.py
+          python -m unittest discover -s skills/tests -p test_check_cli.py
 
   router:
     runs-on: ubuntu-latest
