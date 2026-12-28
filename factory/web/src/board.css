@@ -192,7 +192,7 @@
   color: var(--warning);
 }
 .board-state,
-.board-person > span:last-child {
+.board-assignee-label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -215,6 +215,16 @@
   font-weight: 500;
   line-height: 1.45;
   letter-spacing: -0.008em;
+}
+.board-assignee-label > span::after {
+  content: " · ";
+}
+.board-footer:has(.board-proof) .board-assignee-label > span {
+  display: block;
+  font-size: 10.5px;
+}
+.board-footer:has(.board-proof) .board-assignee-label > span::after {
+  content: none;
 }
 .board-person {
   color: var(--ink);
@@ -359,6 +369,11 @@
   background: var(--surface);
   color: var(--ink);
   font-size: 13px;
+}
+@media (max-width: 600px) {
+  .task-board {
+    grid-template-columns: repeat(4, min(276px, 90%));
+  }
 }
 @media (pointer: coarse) {
   .board-card :is(.board-grip, .board-jump),

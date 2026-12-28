@@ -187,7 +187,10 @@ function Assignee({ task }: { task: Task }) {
           />
         </svg>
       )}
-      <span>{label}</span>
+      <span className="board-assignee-label">
+        {preview && <span>Dự kiến</span>}
+        {name || label}
+      </span>
     </span>
   );
 }
@@ -326,6 +329,7 @@ function clearDrag(drag: Gesture) {
     drag.capture.releasePointerCapture(drag.pointer);
 }
 
+// Displacement samples for an underdamped spring, from release to rest.
 const spring = Array.from({ length: 25 }, (_, i) => {
   const t = i / 24;
   return i === 24
@@ -368,6 +372,7 @@ function destination(drag: Gesture) {
 }
 
 function track(drag: Gesture) {
+  drag.frame = undefined;
   if (!drag.ghost) return;
   const board = drag.card.closest<HTMLElement>(".task-board")!;
   const list = drag.card.parentElement!;
@@ -375,11 +380,13 @@ function track(drag: Gesture) {
     y = list.getBoundingClientRect();
   const step = (p: number, lo: number, hi: number) =>
     p < lo + 24 ? -6 : p > hi - 24 ? 6 : 0;
+  const left = board.scrollLeft;
+  const top = list.scrollTop;
   board.scrollLeft += step(drag.x, x.left, x.right);
   if (drag.x >= y.left && drag.x <= y.right)
     list.scrollTop += step(drag.y, y.top, y.bottom);
   const drop = destination(drag);
-  drag.mark?.removeAttribute("data-board-drop");
+  if (drag.mark !== drop?.target) drag.mark?.removeAttribute("data-board-drop");
   drag.mark = drop?.target;
   if (drop && drop.target !== drag.card)
     drop.target.dataset.boardDrop =
@@ -390,7 +397,154 @@ function track(drag: Gesture) {
           : "before";
   drag.ghost.style.translate =
     drag.x - drag.startX + "px " + (drag.y - drag.startY) + "px";
-  drag.frame = requestAnimationFrame(() => track(drag));
+  // No layout work while the pointer rests, except to keep autoscrolling.
+  if (board.scrollLeft !== left || list.scrollTop !== top)
+    drag.frame = requestAnimationFrame(() => track(drag));
+}
+
+function CardAction({
+  task,
+  project,
+  edit,
+  openPlan,
+  inspect,
+}: Pick<Props, "project" | "edit" | "openPlan" | "inspect"> & { task: Task }) {
+  const attempt = task.delivery;
+  const editable =
+    !attempt &&
+    project.role !== "viewer" &&
+    !task.plan_id &&
+    ["backlog", "ready"].includes(task.status);
+  const action = task.plan_id
+    ? "Xem kế hoạch"
+    : attempt
+      ? "Xem lượt chạy"
+      : editable
+        ? "Sửa công việc"
+        : "";
+  if (!action) return null;
+  return (
+    <button
+      type="button"
+      className="board-jump"
+      aria-label={action + " · " + task.title}
+      title={action}
+      onClick={(e) => {
+        focusAttemptTrigger(e);
+        if (task.plan_id) openPlan(task.plan_id);
+        else if (attempt) inspect({ ...attempt, task_title: task.title });
+        else if (editable) edit(task);
+      }}
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path
+          d={
+            editable
+              ? "M10.6 3.5 12.5 1.6 14.4 3.5 5.6 12.3 2 14l1.7-3.6 6.9-6.9Zm-.8.8 1.9 1.9"
+              : "M4 12 12 4M5.5 4H12v6.5"
+          }
+        />
+      </svg>
+    </button>
+  );
+}
+
+function OrderControl({
+  title,
+  index,
+  count,
+  hint,
+  move,
+  open,
+  toggle,
+}: {
+  title: string;
+  index: number;
+  count: number;
+  hint: string;
+  move: (from: number, to: number) => void;
+  open: boolean;
+  toggle: () => void;
+}) {
+  if (count < 2) return null;
+  return (
+    <>
+      <button
+        type="button"
+        className="board-grip"
+        aria-label={"Sắp xếp " + title}
+        aria-expanded={open}
+        aria-describedby={hint}
+        title="Kéo để sắp xếp hoặc dùng ⌥ ↑ / ↓"
+        onClick={(e) => {
+          focusAttemptTrigger(e);
+          toggle();
+        }}
+      >
+        <svg
+          width="14"
+          height="16"
+          viewBox="0 0 14 16"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          {[3, 8, 13].map((y) => (
+            <g key={y}>
+              <circle cx="4.5" cy={y} r="1.25" />
+              <circle cx="9.5" cy={y} r="1.25" />
+            </g>
+          ))}
+        </svg>
+      </button>
+      {open && (
+        <span
+          className="board-order"
+          role="group"
+          aria-label="Vị trí trong cột"
+        >
+          {[-1, 1].map((delta) => (
+            <button
+              key={delta}
+              type="button"
+              disabled={index + delta < 0 || index + delta >= count}
+              aria-label={delta < 0 ? "Di chuyển lên" : "Di chuyển xuống"}
+              onClick={(e) => {
+                e.currentTarget
+                  .closest(".board-card")
+                  ?.querySelector<HTMLElement>(".board-grip")
+                  ?.focus();
+                move(index, index + delta);
+              }}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d={delta < 0 ? "m3 10 5-5 5 5" : "m3 6 5 5 5-5"} />
+              </svg>
+            </button>
+          ))}
+        </span>
+      )}
+    </>
+  );
 }
 
 type ListProps = Props & { lane: Lane; announce: (message: string) => void };
@@ -511,6 +665,8 @@ function CardList({
       drag.ghost = ghost;
       document.body.appendChild(ghost);
       track(drag);
+    } else if (drag.ghost && drag.frame === undefined) {
+      drag.frame = requestAnimationFrame(() => track(drag));
     }
   }
 
@@ -528,6 +684,8 @@ function CardList({
     const drop = destination(drag);
     cancel();
     if (drop && drop.at >= 0) move(from, drop.at);
+    // A lane reflects server evidence. A cross-lane drop may only open
+    // the existing confirmation UI, never dispatch a task or accept work.
     if (drop?.at === -1) {
       const target = drop.target.dataset.lane;
       const assign =
@@ -556,19 +714,6 @@ function CardList({
     <>
       <ul ref={ref} className="board-stack">
         {list.map((task, index) => {
-          const attempt = task.delivery;
-          const editable =
-            !attempt &&
-            project.role !== "viewer" &&
-            !task.plan_id &&
-            ["backlog", "ready"].includes(task.status);
-          const action = task.plan_id
-            ? "Xem kế hoạch"
-            : attempt
-              ? "Xem lượt chạy"
-              : editable
-                ? "Sửa công việc"
-                : "";
           const state = stateOf(task);
           return (
             <li
@@ -620,108 +765,16 @@ function CardList({
               >
                 <CardFace task={task} />
               </button>
-              {list.length > 1 && (
-                <button
-                  type="button"
-                  className="board-grip"
-                  aria-label={"Sắp xếp " + task.title}
-                  aria-expanded={tools === task.id}
-                  aria-describedby={hint}
-                  title="Kéo để sắp xếp hoặc dùng ⌥ ↑ / ↓"
-                  onClick={() => setTools(tools === task.id ? "" : task.id)}
-                >
-                  <svg
-                    width="14"
-                    height="16"
-                    viewBox="0 0 14 16"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    {[3, 8, 13].map((y) => (
-                      <g key={y}>
-                        <circle cx="4.5" cy={y} r="1.25" />
-                        <circle cx="9.5" cy={y} r="1.25" />
-                      </g>
-                    ))}
-                  </svg>
-                </button>
-              )}
-              {tools === task.id && list.length > 1 && (
-                <span
-                  className="board-order"
-                  role="group"
-                  aria-label="Vị trí trong cột"
-                >
-                  {[-1, 1].map((delta) => (
-                    <button
-                      key={delta}
-                      type="button"
-                      disabled={!list[index + delta]}
-                      aria-label={
-                        delta < 0 ? "Di chuyển lên" : "Di chuyển xuống"
-                      }
-                      onClick={(e) => {
-                        e.currentTarget
-                          .closest(".board-card")
-                          ?.querySelector<HTMLElement>(".board-grip")
-                          ?.focus();
-                        move(index, index + delta);
-                      }}
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d={delta < 0 ? "m3 10 5-5 5 5" : "m3 6 5 5 5-5"}
-                        />
-                      </svg>
-                    </button>
-                  ))}
-                </span>
-              )}
-              {action && (
-                <button
-                  type="button"
-                  className="board-jump"
-                  aria-label={action + " · " + task.title}
-                  title={action}
-                  onClick={(e) => {
-                    focusAttemptTrigger(e);
-                    if (task.plan_id) openPlan(task.plan_id);
-                    else if (attempt)
-                      inspect({ ...attempt, task_title: task.title });
-                    else if (editable) edit(task);
-                  }}
-                >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.45"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d={
-                        editable
-                          ? "M10.6 3.5 12.5 1.6 14.4 3.5 5.6 12.3 2 14l1.7-3.6 6.9-6.9Zm-.8.8 1.9 1.9"
-                          : "M4 12 12 4M5.5 4H12v6.5"
-                      }
-                    />
-                  </svg>
-                </button>
-              )}
+              <OrderControl
+                title={task.title}
+                index={index}
+                count={list.length}
+                hint={hint}
+                move={move}
+                open={tools === task.id}
+                toggle={() => setTools(tools === task.id ? "" : task.id)}
+              />
+              <CardAction {...{ task, project, edit, openPlan, inspect }} />
             </li>
           );
         })}
