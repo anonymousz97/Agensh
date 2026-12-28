@@ -593,6 +593,25 @@ def history_fixtures(app, settings, repo):
         git(repo, "commit", "-qam", "Browser sync revision")
         return {"sha": git(repo, "rev-parse", "HEAD")}
 
+    @app.post("/__test__/artifact-project")
+    def artifact_project(unsafe: bool = False):
+        path = repo.parent / ("artifact-" + identifier())
+        git(repo.parent, "clone", "-q", str(repo), str(path))
+        with write(app.state.sessions) as db:
+            project = Project(name="Artifact preview", repository=str(path), checks=[["python3", "-V"]])
+            db.add(project)
+            db.flush()
+            create_mirror(settings, project)
+            project_id = project.id
+        (path / "demo.html").write_text(
+            '<img src="/__test__/unexpected"><script>document.title = "unsafe"</script>\n'
+        )
+        if unsafe:
+            (path / ".env.local").write_text("NEVER-EXPOSE\n")
+        git(path, "add", "-f", ".")
+        git(path, "-c", "user.name=Browser", "-c", "user.email=browser@localhost", "commit", "-qm", "Demo")
+        return {"id": project_id, "sha": git(path, "rev-parse", "HEAD")}
+
     @app.post("/__test__/session-history")
     def seed_history():
         with app.state.sessions.begin() as db:

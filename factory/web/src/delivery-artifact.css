@@ -1,0 +1,58 @@
+.detail .delivery-artifact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.delivery-artifact header,
+.artifact-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.delivery-artifact h4 {
+  margin: 0 auto 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.artifact-package {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 12px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.artifact-package button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.artifact-package p {
+  grid-column: 1 / -1;
+}
+.artifact-picker {
+  align-items: end;
+}
+.artifact-picker label {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.artifact-picker select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+  text-overflow: ellipsis;
+}
+@media (max-width: 560px) {
+  .artifact-package {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 8px;
+  }
+  .artifact-package button {
+    grid-area: auto;
+  }
+}

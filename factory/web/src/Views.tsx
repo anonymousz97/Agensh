@@ -37,6 +37,13 @@ const ProductAcceptance = lazy(() => import("./ProductAcceptance"));
 const ProposeLesson = lazy(() =>
   import("./Lessons").then((m) => ({ default: m.ProposeLesson })),
 );
+const DeliveryArtifact = lazy(() =>
+  import("./DeliveryArtifact").catch(() => ({
+    default: () => (
+      <p role="alert">Không tải được mục bàn giao. Hãy tải lại trang.</p>
+    ),
+  })),
+);
 
 export type ViewProps = {
   project: Project;
@@ -893,6 +900,27 @@ export function AttemptDetail({
                   Mở trên Git tree
                 </a>
               </>
+            )}
+          {project.role === "owner" &&
+            !detailError &&
+            live?.id === id &&
+            live.base_sha &&
+            live.head_sha &&
+            (live.status === "review" || live.status === "accepted") && (
+              <Suspense fallback={<p role="status">Đang tải gói…</p>}>
+                <DeliveryArtifact
+                  key={[
+                    project.id,
+                    id,
+                    live.generation,
+                    live.status,
+                    live.base_sha,
+                    live.head_sha,
+                  ].join("/")}
+                  project={project.id}
+                  item={live}
+                />
+              </Suspense>
             )}
         </section>
         <EvidencePanel
