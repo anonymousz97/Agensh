@@ -30,3 +30,23 @@ or an exact one), the model and the budgets from its run configuration, with def
 own (see [`tasks/deepswe/`](../../tasks/deepswe/README.md)); its images are named
 `agensh-<benchmark>-worker:<task>-<tag>`.
 The shared MCP allowlist is in [`core/agent/config/mcp_allowed_tools.json`](../agent/config/mcp_allowed_tools.json).
+
+## Local affected checks
+
+Run `python3 core/scripts/affected_checks.py BASE [--head HEAD]` from the Agensh
+checkout to preview a JSON plan between two commits. The default candidate is
+HEAD. Use the exact base SHA for the work being reviewed. The plan excludes
+uncommitted edits and counts both sides of renames.
+
+Add `--run` on a trusted, clean checkout of the candidate to execute the
+commands in order. The first failing command stops execution. Run from a
+dedicated checkout when another operator or worker might edit files.
+This local feedback does not replace required CI, Factory receipts or review.
+
+Markdown under docs/ and the root README get a whitespace check. The skills
+CLI and its tests select four packs and the CLI suite. Router source selects
+the build and dispatch test. Factory web source selects browser checks.
+Other Factory changes select Factory acceptance, which includes browser checks.
+Unrecognized or shared paths select all groups. Set up the relevant dependencies
+first. Factory acceptance requires a disposable MySQL database, Docker images
+and Chromium as described in the [Factory guide](../../factory/README.md).
