@@ -462,7 +462,12 @@ class Control(Base):
 def serialize(row):
     if isinstance(row, (Account, LoginSession, Artifact)):
         raise TypeError("Private records cannot be serialized")
-    return {column.name: getattr(row, column.name) for column in row.__table__.columns}
+    # Only the authorized checkpoint projection may expose this worker evidence.
+    return {
+        column.name: getattr(row, column.name)
+        for column in row.__table__.columns
+        if not (isinstance(row, Attempt) and column.name == "worker_checkpoint")
+    }
 
 
 def public_profile(profile, *, admin=False):
@@ -487,7 +492,6 @@ def present(db, row):
         result.pop("prepare_token")
         result.pop("prepare_until")
     if isinstance(row, Attempt):
-        result.pop("worker_checkpoint")
         if row.flow:
             result["flow"] = {
                 k: v for k, v in row.flow.items() if k not in ("feedback", "tester_retry_version")
