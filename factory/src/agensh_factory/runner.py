@@ -276,6 +276,8 @@ class Runner:
         with ExitStack() as files:
             process = None
             snapshots = None
+            awaiting_grant = name == "agent-acp"
+            release_hold = False
             try:
                 with ExitStack() as launch:
                     if name in ("agent", "agent-acp"):
@@ -331,6 +333,9 @@ class Runner:
                                 interrupt_if_exhausted(db, row, run)
                                 self.authorize_agent(db, row, run)
                                 learning.validate_launch(db, self.settings, row, run, lessons)
+                                # Only a False return proves no grant was written. A
+                                # partial write or rolled-back audit can hide a grant.
+                                awaiting_grant = False
                                 if grant(logs / "acp", row, process.stdin):
                                     process.stdin.close()
                                     learning.record_use(db, row, lessons)
@@ -342,6 +347,8 @@ class Runner:
                                         {"generation": generation, "slot": row.slot},
                                         row.id,
                                     )
+                                else:
+                                    awaiting_grant = True
                         elif row.runtime == "antigravity" and name == "agent":
                             from .antigravity_stream import ingest
 
@@ -374,15 +381,10 @@ class Runner:
                             snapshots.snapshot(size)
                     time.sleep(0.2)
                 return process.returncode, output
-            except (Cancelled, Rejected, FileNotFoundError, PermissionError, FileExistsError):
-                if pooled and process is None:
-                    # A rejected launch or missing executable is proof no receiver started.
-                    # A crash or an ambiguous handoff keeps the conservative charge.
-                    from .quota import did_not_start
-
-                    with write(self.sessions) as db:
-                        active, _ = self.assignment(db, attempt_id, generation)
-                        did_not_start(db, active)
+            except (Cancelled, Rejected, FileNotFoundError, PermissionError, FileExistsError) as error:
+                release_hold = pooled and (
+                    process is None or (awaiting_grant and isinstance(error, (Cancelled, Rejected)))
+                )
                 raise
             finally:
                 finished = False
@@ -390,6 +392,14 @@ class Runner:
                     if process:
                         cleanup_group(process)
                         finished = True
+                    if release_hold:
+                        # ACP cannot prompt before its grant. A crash, lost lease
+                        # or uncertain shutdown still keeps the durable charge.
+                        from .quota import did_not_start
+
+                        with write(self.sessions) as db:
+                            active, _ = self.assignment(db, attempt_id, generation)
+                            did_not_start(db, active)
                 finally:
                     if process:
                         self.processes.remove(attempt_id, process)

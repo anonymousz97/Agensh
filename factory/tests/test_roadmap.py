@@ -6,7 +6,9 @@ import json
 import zipfile
 from pathlib import Path
 
+import pytest
 from conftest import task
+from sqlalchemy import select
 from test_affected_ci import PLANNER, SKILLS, write
 from test_checkpoints import interrupt_before, payload
 from test_delivery import base
@@ -19,9 +21,12 @@ from test_quota import balance
 from test_routing import confirm, preview, publish, ready, save
 from test_verification import worker as worker
 
+from agensh_factory import acp_dispatch, runner
 from agensh_factory.affected_ci import MARKERS
+from agensh_factory.execution import CleanupUnconfirmed, Unconfirmed
 from agensh_factory.gitops import git, resolve
-from agensh_factory.models import ProductReview, QuotaClaim
+from agensh_factory.models import Event, ProductReview, QuotaClaim, Run
+from agensh_factory.recovery import recover_attempt
 
 
 def test_early_receipt_survives_interruption_but_never_replaces_ci_or_signoff(
@@ -149,6 +154,96 @@ def test_retiring_lesson_at_pooled_launch_releases_hold_without_measuring_zero(
     state = balance(client, project)
     assert not state["used"] and not state["reserved"] and not state["unconfirmed"]
     assert not current["lesson_ids"] and not current["native_session"]
+
+
+@pytest.mark.parametrize(
+    "handoff",
+    ["retired", "cancelled", "cleanup_unknown", "lost_ack", "crash", "cancelled_after_grant", "granted"],
+)
+def test_acp_quota_only_releases_a_proven_pre_grant_refusal(client, project, agent, monkeypatch, handoff):
+    lesson = verified(client, project, agent)
+    binary = Path(agent.settings.codex_binary)
+    binary.with_suffix(".routing").touch()
+    # The fixture completes the turn without reporting usage. Even with no
+    # token measurement, the worker must keep a charge if it sent a grant.
+    binary.write_text(binary.read_text().replace("thread/tokenUsage/updated", "fixture/usageLost"))
+    run = ready(client, project, "agensh", model="fixture-primary", timeout=20)
+    with agent.sessions.begin() as db:
+        db.get(Run, run["id"]).preflight = {"harness_version": "codex-cli 0.180.0"}
+    pool = save(client, project, run)
+    agent.observe_harness()
+    item = task(client, project, agent=dict(kind="feature"))
+    row = confirm(client, project, item, preview(client, project, item, pool)).raise_for_status().json()
+    started = agent.processes.add
+    cleanup = runner.cleanup_group
+    grant = acp_dispatch.grant
+    sent = []
+
+    def retire_after_spawn(attempt_id, generation, process):
+        started(attempt_id, generation, process)
+        decide(client, project, lesson, "retire").raise_for_status()
+
+    def interrupted_cleanup(process):
+        cleanup(process)
+        raise CleanupUnconfirmed("Cannot verify shutdown")
+
+    def deliver(directory, active, stream):
+        if handoff == "cancelled":
+            agent.stopping.set()
+            return False
+        if not grant(directory, active, stream):
+            return False
+        sent.append(active.id)
+        if handoff == "lost_ack":
+            raise Unconfirmed("Grant written but receipt lost")
+        if handoff == "crash":
+            raise SystemExit(99)  # No committed audit or terminal transition.
+        if handoff == "cancelled_after_grant":
+            agent.stopping.set()
+        return True
+
+    if handoff in ("retired", "cleanup_unknown"):
+        monkeypatch.setattr(agent.processes, "add", retire_after_spawn)
+    if handoff == "cleanup_unknown":
+        monkeypatch.setattr(runner, "cleanup_group", interrupted_cleanup)
+    monkeypatch.setattr(acp_dispatch, "grant", deliver)
+    if handoff == "crash":
+        with pytest.raises(SystemExit):
+            step(agent)
+        agent.recover()
+    else:
+        step(agent)
+    current = detail(client, project, row)
+    state = balance(client, project)
+    with agent.sessions() as db:
+        launched = db.get(QuotaClaim, row["id"]).launched_at
+        events = list(db.scalars(select(Event.kind).where(Event.attempt_id == row["id"])))
+    assert sent == (
+        [row["id"]] if handoff in ("lost_ack", "crash", "cancelled_after_grant", "granted") else []
+    )
+    assert state["used"] is None and state["measured"] == 0
+    if handoff in ("retired", "cancelled"):
+        if handoff == "retired":
+            assert current["status"] == "failed" and "lessons" in current["error"]
+        else:
+            assert current["status"] == "cancelled"
+        assert launched is None and "attempt.granted" not in events
+        assert not current["lesson_ids"] and state["available"] == pool["token_limit"]
+        assert state["reserved"] == state["unconfirmed"] == state["unresolved"] == 0
+    elif handoff in ("cancelled_after_grant", "granted"):
+        if handoff == "cancelled_after_grant":
+            assert current["status"] == "cancelled"
+        assert launched and events.count("attempt.granted") == 1
+        assert current["lesson_ids"] == [lesson["id"]]
+        assert state["unconfirmed"] == pool["reservation_tokens"] and state["unresolved"] == 1
+    else:
+        assert current["status"] == "unknown" and "attempt.granted" not in events
+        assert launched and state["reserved"] == pool["reservation_tokens"] and state["active"] == 1
+        with agent.sessions.begin() as db:
+            recover_attempt(db, agent.settings, row["id"], "Verified stopped after interruption", True)
+        reconciled = balance(client, project)
+        assert reconciled["used"] is None and reconciled["reserved"] == 0
+        assert reconciled["unconfirmed"] == pool["reservation_tokens"] and reconciled["unresolved"] == 1
 
 
 def test_stale_browser_cannot_overwrite_a_new_check_policy(client, project):
