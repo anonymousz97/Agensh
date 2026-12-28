@@ -186,27 +186,29 @@ def test_github_rechecks_base_and_head_before_protected_review(
             raise TimeoutError("Head CI interrupted before result validation")
         return result
 
-    monkeypatch.setattr(isolated_ci, "execute", lambda *a: (0, "fixture"))
-    monkeypatch.setattr(isolated_ci, "remaining", lambda *a: [])
-    monkeypatch.setattr(isolated_ci, "run_suite", interrupt)
-    step(agent)
-    source = client.get(url).raise_for_status().json()
-    head = source["head_sha"]
-    base = resolve(repository, "HEAD")
-    assert source["delivery"]["state"] == "blocked" and not source["checks"]
-    assert not host.pushes and not host.pulls
-    assert source["checkpoint"]["can_resume"], source["checkpoint"]
-    assert source["checkpoint"]["completed"] == [{"index": 0, "exit_code": 0}]
-    with agent.sessions.begin() as db:
-        ticket = db.get(Delivery, source["id"])
-        original = ticket.external
-        ticket.external = {**original, "state": "pushing"}
-    assert client.post(url + "/resume-checkpoint", json=payload(source)).status_code == 409
-    with agent.sessions.begin() as db:
-        db.get(Delivery, source["id"]).external = original
-    assert peer.post(url + "/resume-checkpoint", json=payload(source)).status_code == 409
-    child = client.post(url + "/resume-checkpoint", json=payload(source)).raise_for_status().json()
-    step(agent)
+    # Undo these nested doubles before the outer GitHub fixture restores real Docker CI.
+    with monkeypatch.context() as ci:
+        ci.setattr(isolated_ci, "execute", lambda *a: (0, "fixture"))
+        ci.setattr(isolated_ci, "remaining", lambda *a: [])
+        ci.setattr(isolated_ci, "run_suite", interrupt)
+        step(agent)
+        source = client.get(url).raise_for_status().json()
+        head = source["head_sha"]
+        base = resolve(repository, "HEAD")
+        assert source["delivery"]["state"] == "blocked" and not source["checks"]
+        assert not host.pushes and not host.pulls
+        assert source["checkpoint"]["can_resume"], source["checkpoint"]
+        assert source["checkpoint"]["completed"] == [{"index": 0, "exit_code": 0}]
+        with agent.sessions.begin() as db:
+            ticket = db.get(Delivery, source["id"])
+            original = ticket.external
+            ticket.external = {**original, "state": "pushing"}
+        assert client.post(url + "/resume-checkpoint", json=payload(source)).status_code == 409
+        with agent.sessions.begin() as db:
+            db.get(Delivery, source["id"]).external = original
+        assert peer.post(url + "/resume-checkpoint", json=payload(source)).status_code == 409
+        child = client.post(url + "/resume-checkpoint", json=payload(source)).raise_for_status().json()
+        step(agent)
     child_url = root + "/attempts/" + child["id"]
     item = client.get(child_url).raise_for_status().json()
     assert item["status"] == "review", item.get("error")

@@ -88,10 +88,11 @@ def test_manual_github_run_checks_the_base_once_before_spending(
             result[0]["exit_code"] = 1
         return result
 
-    monkeypatch.setattr(isolated_ci, "run_suite", record)
-    run = start(client, project, agent, runtime="codex", workflow="manual")
-    row = dispatch_run(client, project, run, task(client, project)).raise_for_status().json()
-    step(agent)
+    with monkeypatch.context() as ci:
+        ci.setattr(isolated_ci, "run_suite", record)
+        run = start(client, project, agent, runtime="codex", workflow="manual")
+        row = dispatch_run(client, project, run, task(client, project)).raise_for_status().json()
+        step(agent)
     info = detail(client, project, row)
     if broken:
         assert timeline == [(True, False)]
