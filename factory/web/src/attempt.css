@@ -120,6 +120,16 @@ dialog:has(.attempt-nav) {
 .attempt-technical summary {
   padding-block: 8px;
 }
+.affected-ci {
+  margin-block: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  background: var(--inset);
+  overflow-wrap: anywhere;
+}
+.affected-ci[open] summary {
+  margin-bottom: 6px;
+}
 .detail #attempt-changes {
   margin-top: 6px;
 }

@@ -61,6 +61,7 @@ export type Project = {
   repository?: string;
   base_branch: string;
   require_pr: boolean;
+  affected_ci?: boolean;
   github_config?: GitHubConfig | null;
   checks?: string[][];
   setup?: string[][] | null;
@@ -124,6 +125,7 @@ export type Attempt = {
   } | null;
   agent_role?: string | null;
   agent_profile?: AgentSnapshot | null;
+  affected_ci?: import("./AffectedCI").AffectedReport | null;
   delivery?: Delivery | null;
   id: string;
   created_at: number;

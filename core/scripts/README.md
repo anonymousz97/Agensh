@@ -55,3 +55,7 @@ of renames), unusual paths or file modes, more than 1,000 changed paths and
 non-descendant revisions select all groups. Set up the relevant dependencies
 first. Factory acceptance requires a disposable MySQL database, Docker images
 and Chromium as described in the [Factory guide](../../factory/README.md).
+
+Factory owners can [enable early feedback](../../docs/factory-affected-ci.md)
+for Agensh. The worker reads the installed selector, never runs this script
+with `--run` and keeps every configured acceptance check.

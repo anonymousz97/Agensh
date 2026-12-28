@@ -39,12 +39,18 @@ export function SettingsForm({
       // Validate JSON before updating the project. The server checks each permission.
       const checks = project ? JSON.parse(String(f.get("checks"))) : null;
       const setup = project ? JSON.parse(String(f.get("setup"))) : null;
+      const affected_ci = f.has("affected_ci");
       if (
         project &&
         (JSON.stringify(checks) !== JSON.stringify(project.checks) ||
+          affected_ci !== !!project.affected_ci ||
           JSON.stringify(setup) !== JSON.stringify(project.setup ?? []))
       )
-        await api(`/projects/${project.id}/checks`, { checks, setup }, "PUT");
+        await api(
+          `/projects/${project.id}/checks`,
+          { checks, setup, affected_ci },
+          "PUT",
+        );
       if (admin && Number(f.get("limit")) !== system.token_limit)
         await api(
           "/system",
@@ -123,6 +129,24 @@ export function SettingsForm({
           </label>
         )}
         {project && <PreviewChecks project={project.id} draft={draft} />}
+        {project && (
+          <label className="form-check">
+            <input
+              type="checkbox"
+              name="affected_ci"
+              defaultChecked={project.affected_ci}
+            />
+            <span>
+              Affected CI cho Agensh
+              <small>
+                Xem sớm kết quả kiểm tra Git trong từng attempt. Nếu mọi lệnh
+                cục bộ đều thuộc bộ chuẩn, worker ưu tiên lệnh liên quan đến tệp
+                đã đổi. Mọi lệnh nghiệm thu vẫn bắt buộc. Run đã tạo giữ nguyên
+                cấu hình.
+              </small>
+            </span>
+          </label>
+        )}
         {project && <Preparation key={project.id} project={project} />}
         {canBind && (
           <section className="github-settings" aria-label="Bàn giao GitHub">

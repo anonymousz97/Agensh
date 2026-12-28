@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { roleNames, runtimeName } from "./agents";
 import { AssignmentDetail } from "./AssignmentInfo";
 import { providerWait } from "./CapacityPanel";
@@ -9,6 +9,16 @@ import { AgentReport, type Evidence } from "./EvidencePanel";
 import { useObserved } from "./useObserved";
 import { repairLabel } from "./RepairQuestion";
 import "./attempt.css";
+
+const AffectedCI = lazy(() =>
+  import("./AffectedCI").catch(() => ({
+    default: () => (
+      <p role="alert">
+        Chưa tải được Affected CI. Kiểm tra kết nối rồi tải lại trang.
+      </p>
+    ),
+  })),
+);
 
 const destinations = [
   ["attempt-summary", "Tóm tắt"],
@@ -421,6 +431,11 @@ export function AttemptSummary({
         </p>
       ))}
       {command && <DispatchStatus command={command} />}
+      {item.affected_ci && (
+        <Suspense fallback={<p role="status">Đang tải Affected CI…</p>}>
+          <AffectedCI report={item.affected_ci} running={running} />
+        </Suspense>
+      )}
       <AgentReport {...evidence} tester={item.flow?.kind === "qa"} />
       <details className="attempt-technical">
         <summary>Thông tin kỹ thuật</summary>

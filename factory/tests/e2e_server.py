@@ -552,6 +552,40 @@ def history_fixtures(app, settings, repo):
                 )
             return {"project": project.id, "old_run": runs[0].id, "old_task": rows[0].id}
 
+    @app.post("/__test__/affected-ci")
+    def affected_source():
+        """A small Agensh-shaped checkout, separate from the shared source fixture."""
+        from agensh_factory.affected_ci import MARKERS
+
+        path = repo.parent / ("affected-" + identifier())
+        git(repo.parent, "clone", "-q", "--no-local", str(repo), str(path))
+        git(path, "config", "user.name", "Browser fixture")
+        git(path, "config", "user.email", "browser@localhost")
+        for marker in MARKERS:
+            (path / marker).parent.mkdir(parents=True, exist_ok=True)
+            (path / marker).touch()
+        (path / ".gitignore").write_text("__pycache__/\n")
+        commands = []
+        for directory, pattern in (
+            ("core/scripts", "test_affected_checks.py"),
+            ("skills/tests", "test_*.py"),
+        ):
+            (path / directory).mkdir(parents=True, exist_ok=True)
+            (path / directory / pattern.replace("*", "scope")).write_text(
+                "import unittest\nclass Suite(unittest.TestCase):\n    def test_case(self): pass\n"
+            )
+            commands.append(["python3", "-m", "unittest", "discover", "-s", directory, "-p", pattern])
+        git(path, "add", ".")
+        git(path, "commit", "-qm", "Agensh fixture")
+        with write(app.state.sessions) as db:
+            project = Project(name="Affected CI", repository=str(path), checks=commands)
+            db.add(project)
+            db.flush()
+            create_mirror(settings, project)
+        (path / "skills/infra/cli.py").write_text("# new flag  \n")
+        git(path, "commit", "-qam", "CLI update")
+        return {"id": project.id, "sha": git(path, "rev-parse", "HEAD")}
+
     @app.post("/__test__/new-source-commit")
     def advance_source(fail: bool = False):
         prefix = "FAIL-CI " if fail else ""
