@@ -298,6 +298,43 @@ class ProductReview(Base):
     created_at: Mapped[float] = mapped_column(Double, default=time.time)
 
 
+class Lesson(Base):
+    """One immutable observation and its project-local activation history."""
+
+    __tablename__ = "lessons"
+    __table_args__ = (
+        UniqueConstraint("project_id", "revision", name="uq_lessons_project_revision"),
+        Index("ix_lessons_scope", "project_id", "status", "kind", "verified_at"),
+    )
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=identifier)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"))
+    head_sha: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(32))
+    check_index: Mapped[int] = mapped_column(Integer)
+    observation: Mapped[str] = mapped_column(String(500))
+    suite: Mapped[str] = mapped_column(String(64))
+    revision: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+    verified_by: Mapped[str | None] = mapped_column(String(120))
+    verified_at: Mapped[float | None] = mapped_column(Double)
+    retired_by: Mapped[str | None] = mapped_column(String(120))
+    retired_at: Mapped[float | None] = mapped_column(Double)
+
+
+class LessonUse(Base):
+    """Recorded under the receiver lease, once per launch and lesson."""
+
+    __tablename__ = "lesson_uses"
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"), primary_key=True)
+    lesson_id: Mapped[str] = mapped_column(ForeignKey("lessons.id"), primary_key=True, index=True)
+    generation: Mapped[str] = mapped_column(String(100))
+    revision: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[float] = mapped_column(Double, default=time.time)
+
+
 class SessionTrace(Base):
     __tablename__ = "session_traces"
     attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"), primary_key=True)
@@ -502,7 +539,7 @@ class Control(Base):
 
 
 def serialize(row):
-    if isinstance(row, (Account, LoginSession, Artifact, ProductReview)):
+    if isinstance(row, (Account, LoginSession, Artifact, ProductReview, Lesson, LessonUse)):
         raise TypeError("Private records cannot be serialized")
     return {column.name: getattr(row, column.name) for column in row.__table__.columns}
 

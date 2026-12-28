@@ -30,6 +30,7 @@ const AgentsView = lazy(() =>
       ),
     })),
 );
+
 function Content({
   project,
   tab,
@@ -196,6 +197,7 @@ function Content({
           <AgentsView
             settings={data.agents}
             observed={refreshed ?? 0}
+            inspect={inspect}
             run={run}
             project={project}
             refresh={refresh}

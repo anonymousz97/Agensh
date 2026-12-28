@@ -183,6 +183,16 @@ def test_one_pr_per_verified_plan(client, project, host, agent, workflow):
         assert current["task_accepted"] and current["review"]["integration_id"] == final["id"]
         assert current["delivery"]["receipt"]["merge_sha"] == merged
         assert current["delivery"]["external"]["url"].endswith("/pull/1")
+        proposal = client.post(
+            root + "/lessons",
+            json=dict(
+                attempt_id=row["id"],
+                head_sha=row["head_sha"],
+                check_index=0,
+                observation="Verified all planned features together in one revision.",
+            ),
+        )
+        assert proposal.status_code == (200 if row["id"] == final["id"] else 409), proposal.text
 
 
 def test_revision_waits_for_confirmed_close(client, project, agent, host):

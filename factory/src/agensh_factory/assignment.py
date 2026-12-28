@@ -33,7 +33,9 @@ def validate(fields):
         raise ValueError("Invalid command identity")
 
 
-def instructions(settings, attempt, task, *, checkout=None, base=None, brief=None, review_context=None):
+def instructions(
+    settings, attempt, task, *, checkout=None, base=None, brief=None, review_context=None, lessons=()
+):
     fields = identity(attempt)
     validate(fields)
     policy = load_core(settings.agensh_root, "factory_assignment", "tasks/software_factory/assignment.py")
@@ -48,6 +50,8 @@ def instructions(settings, attempt, task, *, checkout=None, base=None, brief=Non
         prompt += policy.render_plan_turn(getattr(task, "plan_step", None), dialogue, brief)
         if (getattr(attempt, "idempotency_key", None) or "").startswith("format:"):
             prompt += policy.FORMAT_RETRY
+    if lessons:
+        prompt += policy.render_lessons(lessons)
     if review_context:
         prompt += policy.render_review_context(review_context)
     if flow := getattr(attempt, "flow", None):

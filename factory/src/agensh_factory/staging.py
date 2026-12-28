@@ -168,21 +168,17 @@ def stage(runner, db, project, run, task, row):
         )
 
 
-def verified(db, settings, repo, project, task, run, qa, *, applied_sha=None):
-    """Recheck both receipts and both immutable refs, including previously staged work."""
-    from .integration_repair import validate
-
+def verification_pair(db, task, run, qa, checks):
+    """Reconstruct the two sessions and receipts, including after final acceptance."""
     flow = qa.flow or {}
     author = db.get(Attempt, flow["source_id"]) if flow.get("source_id") else None
     developer = implementation(db, author) if author else None
-    checks = run.checks if run else project.checks
     if (
         flow.get("kind") != "qa"
         or flow.get("verdict") != "pass"
         or not author
         or author.status != "tested"
         or qa.request_version is None
-        or task.version != qa.request_version + 3
         or qa.agent_role != "tester"
         or (qa.agent_profile or {}).get("permissions") != "read-only"
         or not qa.native_session
@@ -193,6 +189,28 @@ def verified(db, settings, repo, project, task, run, qa, *, applied_sha=None):
         or any(flow.get(k) != v for k, v in pin(author).items())
     ):
         raise Rejected("Independent verification is missing or mismatched")
+    for row in (qa, author):
+        if (
+            row.project_id != task.project_id
+            or row.task_id != task.id
+            or row.run_id != (run.id if run else None)
+            or not row.independent_qa
+            or not green(row, checks)
+            or row.branch != "factory/" + row.id
+        ):
+            raise Rejected("Verified evidence or candidate revision changed before acceptance")
+    return author, developer
+
+
+def verified(db, settings, repo, project, task, run, qa, *, applied_sha=None):
+    """Recheck both receipts and both immutable refs, including previously staged work."""
+    from .integration_repair import validate
+
+    checks = run.checks if run else project.checks
+    author, _ = verification_pair(db, task, run, qa, checks)
+    if task.project_id != project.id or task.version != qa.request_version + 3:
+        raise Rejected("Independent verification is missing or mismatched")
+    flow = qa.flow
     if checkpoints.resumed(author):
         checkpoints.review(db, settings, project, task, run, author, applied_sha)
     else:
@@ -201,15 +219,7 @@ def verified(db, settings, repo, project, task, run, qa, *, applied_sha=None):
         runner_receipt(db, qa, author)
     for row in (qa, author):
         delivery_checks(db, settings, row, run)
-        if (
-            row.project_id != project.id
-            or row.task_id != task.id
-            or row.run_id != (run.id if run else None)
-            or not row.independent_qa
-            or not green(row, checks)
-            or row.branch != "factory/" + row.id
-            or resolve(repo, "refs/heads/" + row.branch) != row.head_sha
-        ):
+        if resolve(repo, "refs/heads/" + row.branch) != row.head_sha:
             raise Rejected("Verified evidence or candidate revision changed before acceptance")
 
 

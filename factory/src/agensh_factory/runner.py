@@ -24,6 +24,7 @@ from . import (
     availability,
     baseline,
     checkpoints,
+    learning,
     maintenance,
     parallel,
     plans,
@@ -263,6 +264,7 @@ class Runner:
         watch=None,
         activity=None,
         env=None,
+        lessons=(),
     ):
         pooled = self.checkpoint(attempt_id, generation, launch=name in ("agent", "agent-acp"))
         logs = self.settings.data / "attempts" / attempt_id
@@ -280,7 +282,11 @@ class Runner:
                         db = launch.enter_context(write(self.sessions))
                         # Use the same lock as global model policy updates and admission.
                         db.get(Control, 1, with_for_update=True)
-                        self.authorize_agent(db, *self.assignment(db, attempt_id, generation))
+                        active, run = self.assignment(db, attempt_id, generation)
+                        self.authorize_agent(db, active, run)
+                        learning.validate_launch(db, self.settings, active, run, lessons)
+                        if name == "agent":
+                            learning.record_use(db, active, lessons)
                     saved = files.enter_context(
                         os.fdopen(
                             os.open(output, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb", buffering=0
@@ -324,8 +330,10 @@ class Runner:
 
                                 interrupt_if_exhausted(db, row, run)
                                 self.authorize_agent(db, row, run)
+                                learning.validate_launch(db, self.settings, row, run, lessons)
                                 if grant(logs / "acp", row, process.stdin):
                                     process.stdin.close()
+                                    learning.record_use(db, row, lessons)
                                     audit(
                                         db,
                                         row.project_id,
@@ -428,6 +436,7 @@ class Runner:
                 review_context = continuations.requirements(db, row)
                 if row.runtime in repairs.AGENTS:
                     self.authorize_agent(db, row, run)
+                    lessons = learning.recommend(db, self.settings, row, task, run)
                 repair_context = (
                     repairs.prompt_context(db, self.settings, project, task, run, row) if row.repair else ""
                 )
@@ -537,6 +546,7 @@ class Runner:
                     base=assignment_head,
                     brief=brief,
                     review_context=review_context,
+                    lessons=lessons,
                 )
                 prompt += repair_context
                 if run and run.delivery == "gitea" and (row.independent_qa or row.repair or row.flow):
@@ -576,7 +586,12 @@ class Runner:
                 from .acp_dispatch import command, confirmed
 
                 code, _ = self.process(
-                    attempt_id, command(self.settings, run, row, prompt), path, "agent-acp", generation
+                    attempt_id,
+                    command(self.settings, run, row, prompt),
+                    path,
+                    "agent-acp",
+                    generation,
+                    lessons=lessons,
                 )
                 with write(self.sessions) as db:
                     active, _ = self.assignment(db, attempt_id, generation)
@@ -606,6 +621,7 @@ class Runner:
                             "agent",
                             generation,
                             archive=stdin,
+                            lessons=lessons,
                             env=env,
                             activity=activity,
                         )
@@ -618,6 +634,7 @@ class Runner:
                         "agent",
                         generation,
                         watch=watch,
+                        lessons=lessons,
                         activity=activity,
                     )
                 with write(self.sessions) as db:

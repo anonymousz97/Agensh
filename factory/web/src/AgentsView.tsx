@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import QuotaPanel from "./QuotaPanel";
 import type { AgentSettings, Policy, Scope } from "./agents";
 import { api } from "./api";
@@ -16,9 +16,12 @@ const sections = [
   "Model Registry",
   "Quỹ token",
 ];
+const lessonTab = sections.length + 1;
+const LessonLibrary = lazy(() => import("./Lessons"));
 
 export function AgentsView({
   settings,
+  inspect,
   project,
   run,
   refresh,
@@ -26,6 +29,7 @@ export function AgentsView({
   stale,
 }: {
   settings: AgentSettings;
+  inspect: (id: string) => void;
   project: Project;
   run: RunRecord | null;
   refresh: () => Promise<void>;
@@ -103,6 +107,18 @@ export function AgentsView({
                 {s}
               </button>
             ),
+          )}
+          {project.role === "owner" && (
+            <button
+              aria-pressed={section === lessonTab}
+              onClick={() => {
+                switchTo(lessonTab);
+                setMessage("");
+                setError("");
+              }}
+            >
+              Bài học
+            </button>
           )}
         </div>
         {section < 3 && (
@@ -194,7 +210,16 @@ export function AgentsView({
           </p>
         </>
       )}
-      {section === 0 ? (
+      {section === lessonTab && project.role === "owner" ? (
+        <Suspense fallback={<p role="status">Đang tải bài học…</p>}>
+          <LessonLibrary
+            key={project.id}
+            project={project}
+            inspect={inspect}
+            stale={stale}
+          />
+        </Suspense>
+      ) : section === 0 ? (
         <Profiles
           settings={settings}
           scope={scope}

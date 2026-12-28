@@ -159,6 +159,7 @@ export type Attempt = {
   plan_id?: string | null;
   run_name?: string | null;
   task_accepted?: boolean;
+  lesson_ids?: string[];
   repair?: Repair | null;
   repair_waiting?: boolean;
   question_waiting?: boolean;
@@ -205,7 +206,7 @@ export type Attempt = {
     head_sha: string;
     output: string;
   }[];
-  review: { actor: string; reason: string } | null;
+  review: { actor: string; reason: string; integration_id?: string } | null;
 };
 export type DispatchCommand = {
   id: string;

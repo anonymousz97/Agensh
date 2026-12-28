@@ -34,6 +34,9 @@ import {
 import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
 
 const ProductAcceptance = lazy(() => import("./ProductAcceptance"));
+const ProposeLesson = lazy(() =>
+  import("./Lessons").then((m) => ({ default: m.ProposeLesson })),
+);
 
 export type ViewProps = {
   project: Project;
@@ -918,6 +921,29 @@ export function AttemptDetail({
               }
             />
           </Suspense>
+        )}
+        {project.role === "owner" && live && (
+          <>
+            {!!live.lesson_ids?.length && (
+              <p>
+                Bài học đã cấp cho lượt này ·{" "}
+                {live.lesson_ids.map(short).join(", ")}
+              </p>
+            )}
+            {live.task_accepted &&
+              live.head_sha &&
+              live.checks.length > 0 &&
+              (!live.review?.integration_id ||
+                live.review.integration_id === live.id) && (
+                <Suspense fallback={<p role="status">Đang tải biểu mẫu…</p>}>
+                  <ProposeLesson
+                    project={project.id}
+                    item={live}
+                    disabled={busy || !!detailError}
+                  />
+                </Suspense>
+              )}
+          </>
         )}
         {project.role === "owner" &&
           live?.delivery?.state === "unknown" &&

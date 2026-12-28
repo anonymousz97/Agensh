@@ -185,7 +185,7 @@ def test_schema_upgrade_keeps_legacy_runs_and_prevents_loss_of_new_policies(
             command.downgrade(config, "0025")
         migrate(settings.database_url)
     with worker.sessions.begin() as db:
-        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0029"
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0034"
         assert db.get(Run, run["id"]).renewed_at == (1234 if policy == "renewed" else None)
         restored = db.get(Run, run["id"])
         assert restored.auto_recover is (policy == "recovery")

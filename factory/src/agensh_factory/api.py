@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import approval, claims, maintenance, product
+from . import approval, claims, learning, maintenance, product
 from .attempt_pages import attempt_page
 from .auth import COOKIE, MAX_AGE, Auth
 from .config import Settings
@@ -136,6 +136,7 @@ def create_app(settings: Settings | None = None):
     from .git_inventory import register_git
     from .github_api import register_github
     from .history import register_history_routes
+    from .lesson_api import register_lessons
     from .plan_api import register_plans
     from .progress import register_progress
     from .routing_api import register_routing
@@ -152,6 +153,7 @@ def create_app(settings: Settings | None = None):
     register_checkpoints(app, DB, USER, settings)
     register_sessions(app, DB, USER, settings)
     register_history_routes(app, DB, USER, settings)
+    register_lessons(app, DB, USER, settings)
     register_git(app, DB, USER, settings)
     register_github(app, DB, USER, settings)
     register_evidence(app, DB, USER)
@@ -454,6 +456,7 @@ def create_app(settings: Settings | None = None):
             "checkpoint": checkpoint_view(db, settings, row, user),
             "delivery": approval.view(db, row, user),
             "product_acceptance": product.view(db, row, user),
+            "lesson_ids": learning.assigned_ids(db, row),
         }
 
     @app.put("/api/projects/{project_id}/attempts/{attempt_id}/product-acceptance")

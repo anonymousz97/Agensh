@@ -1,0 +1,81 @@
+.lessons,
+.lessons article,
+.lesson-history,
+.lesson-confirm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.lessons header,
+.lessons footer,
+.lesson-history > div,
+.lesson-controls,
+.lesson-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lessons header,
+.lessons footer,
+.lesson-history > div {
+  justify-content: space-between;
+}
+.lessons :is(p, h2) {
+  margin: 0;
+}
+.lessons > p,
+.lessons footer,
+.lesson-confirm {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.lessons article,
+.detail .lesson-draft {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.lessons article {
+  background: var(--surface);
+}
+.lessons footer,
+.lesson-history {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.lesson-history > div,
+.lesson-text {
+  line-height: 1.5;
+}
+.lessons .text-button {
+  white-space: normal;
+  text-align: left;
+}
+.lesson-active {
+  color: var(--success);
+}
+.lesson-confirm {
+  padding: 10px;
+  background: var(--canvas);
+  border-radius: var(--radius);
+}
+.lesson-draft summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.lesson-draft :is(input, select, form, label) {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .lesson-controls {
+    width: 100%;
+  }
+  .lesson-controls button {
+    flex: auto;
+    min-height: 44px;
+    white-space: normal;
+  }
+}
