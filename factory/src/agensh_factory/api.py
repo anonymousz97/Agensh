@@ -390,6 +390,7 @@ def create_app(settings: Settings | None = None):
 
     @app.get("/api/projects/{project_id}/attempts/{attempt_id}")
     def attempt_detail(project_id: str, attempt_id: str, db=DB, user=USER):
+        from . import affected_ci
         from .leases import command_status
         from .repairs import FINISHED_VERSION_DELTA, is_check_question
 
@@ -433,6 +434,7 @@ def create_app(settings: Settings | None = None):
             "repair_waiting": repair_waiting,
             "task_accepted": row.status == "accepted" and task_status == "done" and accepted_id == row.id,
             "command": command_status(db, row),
+            "affected_ci": affected_ci.view(row),
             "delivery": approval.view(db, row, user),
         }
 

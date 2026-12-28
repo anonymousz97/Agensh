@@ -45,6 +45,7 @@ RUN ln -s ../lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex \
     && ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 COPY core/agent/ /opt/agensh/core/agent/
+COPY core/scripts/affected_checks.py /opt/agensh/core/scripts/
 COPY skills/ /opt/agensh/skills/
 COPY tasks/software_factory/ /opt/agensh/tasks/software_factory/
 USER factory

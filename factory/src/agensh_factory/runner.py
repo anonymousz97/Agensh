@@ -20,6 +20,7 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from . import (
+    affected_ci,
     availability,
     baseline,
     maintenance,
@@ -656,17 +657,23 @@ class Runner:
                 if not contains(path, head, [pin["head_sha"] for pin in (row.flow, *row.flow["incoming"])]):
                     raise Rejected("The submitted change is missing a verified input")
             observation = observe_checkout(self.settings, attempt_id, str(path))
+            feedback = affected_ci.observe(self.settings, project, run, row, path, base, head, observation)
             with write(self.sessions) as db:
                 active, _ = self.assignment(db, attempt_id, generation)
                 active.checkout = observation
+                active.affected_ci = feedback
             if run and run.delivery in PR_DELIVERIES:
                 from .delivery import stage
 
                 phase = "delivery"
                 stage(self, run, row, project, task, path, base, head, branch, base_checks=base_checks)
                 return
-            checks = []
-            for index, check in enumerate(run.checks if run else project.checks):
+            commands = run.checks if run else project.checks
+            prioritized = (feedback or {}).get("prioritized", [])
+            receipts = {}
+            # Stable ordering over every configured index, including duplicates. Keep original log IDs.
+            for index in sorted(range(len(commands)), key=lambda i: i + 1 not in prioritized):
+                check = commands[index]
                 phase = f"check-{index}"
                 code, output = self.process(attempt_id, check, path, f"check-{index}", generation)
                 if resolve(path, "HEAD") != head or git(
@@ -675,14 +682,15 @@ class Runner:
                     raise ValueError(
                         "Acceptance command changed the revision or tracked files; evidence invalid"
                     )
-                checks.append(
-                    {
-                        "command": check,
-                        "exit_code": code,
-                        "head_sha": head,
-                        "output": check_excerpt(output),
-                    }
-                )
+                receipts[index] = {
+                    "command": check,
+                    "exit_code": code,
+                    "head_sha": head,
+                    "output": check_excerpt(output),
+                }
+                if index + 1 in prioritized:
+                    affected_ci.record(self, row, index + 1, code)
+            checks = [receipts[i] for i in range(len(commands))]
             phase = "verify"
             self.checkpoint(attempt_id, generation)
             if git(path, "status", "--porcelain") or resolve(path, "HEAD") != head:

@@ -21,6 +21,7 @@
 !core/agent/harness_config.py
 !core/agent/config/harness.json
 !core/agent/codex/acp.py
+!core/scripts/affected_checks.py
 !skills/__init__.py
 !skills/infra/*.py
 !skills/library/*.py
