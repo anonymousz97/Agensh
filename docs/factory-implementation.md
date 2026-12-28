@@ -87,23 +87,34 @@ run mới thêm điều kiện CI GitHub.
 giả lập với repo Git tạm. Ngày 28/12/2026, nhóm `test_github_*.py` qua
 184 ca trên ma trận SQLite và MySQL 8.4, gồm kiểm tra Docker ngoại tuyến
 và Git HTTP có xác thực trên loopback. Chromium qua 87 ca toàn Factory,
-bỏ qua một ca gọi Codex tính phí. Chưa kiểm chứng với tài khoản và repo
-GitHub.com thật. Xem [cách chạy và phạm vi của smoke test](factory-delivery.md#kiểm-chứng-github).
+bỏ qua một ca gọi Codex tính phí. Xem [phạm vi của smoke test](factory-delivery.md#kiểm-chứng-github).
 Báo cáo phát hành 0.3.0 chỉ mô tả ma trận đã kiểm chứng cho phiên bản đó.
 
 ### Đánh giá CI cho chính Agensh
 
-[Job `factory`](../.github/workflows/ci.yml) có 45 phút cho cả chuẩn bị
-môi trường, pytest, Chromium và đóng gói. Trong lượt kiểm tra ngày
-28/12/2026, riêng pytest của `make -C factory acceptance` mất 90 phút
-52 giây trên macOS arm64 khi có các bộ test khác chạy song song. Thời
-gian này chưa cho biết job trên runner Linux có bị timeout hay không.
+Ngày 28/12/2026, worker mở [PR nháp #1 trên Agensh](https://github.com/anonymousz97/Agensh/pull/1)
+với thay đổi `skills check --format json`. Run `checks` đồng bộ nguồn
+từ `dev/github-pr-delivery`, qua 5/5 lệnh Docker ngoại tuyến trên cả
+base `d012338` và head `a7e5aad`. Hai tài khoản Factory thử nghiệm
+kiểm tra bước duyệt trước khi push. Đồng bộ lại sau khi khởi động lại
+worker vẫn trả về cùng một PR. Lượt này dừng ở bước chờ review, chưa
+kiểm chứng review, merge và nghiệm thu trên GitHub thật.
 
-Workflow chạy khi có PR hoặc push lên `main`. Trước khi thêm `factory`
-vào `required_checks`, hãy đối chiếu SHA mà job thực sự báo kết quả và
-xem các lần chạy bị lỗi ở bước nào. Nếu job chỉ báo trên bản ghép thử,
-Factory sẽ tiếp tục chờ kết quả trên head. Có thể giữ điều kiện đó trong
-quy tắc bảo vệ nhánh của GitHub.
+[GitHub Actions](https://github.com/anonymousz97/Agensh/actions/runs/52213840040)
+báo 7/8 job đạt trên head. [Job `factory`](https://github.com/anonymousz97/Agensh/actions/runs/52213840040/job/161463726608)
+trượt ở test chờ hạn mức API. MySQL 8.4 đọc cùng một mốc thời gian
+từ JSON và DOUBLE lệch nhau khoảng 0,24 micro giây. Worker nay làm tròn
+lên đến giây trước khi lưu. Riêng pytest mất 42 phút 47 giây. Job dừng
+vì test trượt trước khi chạy Chromium và đóng gói, còn khoảng một phút
+trong [giới hạn 45 phút](../.github/workflows/ci.yml).
+
+Trên chính head đó, khi `required_checks=[]`, Factory hiện cảnh báo
+riêng và vẫn yêu cầu test local. Thử đánh giá cùng dữ liệu với danh
+sách `python`, `scripts`, `worker-python` cho kết quả đạt. Yêu cầu
+`factory` thì bị chặn, yêu cầu tên chưa có thì tiếp tục chờ. Nên chọn
+các job liên quan có kết quả ổn định trên đúng head. Nếu workflow chỉ
+báo trên bản ghép thử, có thể giữ điều kiện đó trong quy tắc bảo vệ
+nhánh của GitHub.
 
 ## Giao việc lớn
 
