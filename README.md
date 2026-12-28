@@ -84,7 +84,10 @@ We support [Copilot](https://github.com/github/copilot-cli), [Codex](https://git
 for tasks, progress, Git history, sessions, token usage and conflicts. Assign
 work to Codex through Agensh ACP or direct execution. Review changes in a
 private Git mirror or require Gitea pull requests with isolated CI and an
-independent reviewer. The original checkout stays under your control.
+independent reviewer. On trusted native workers, admins can opt a local
+clone into [GitHub.com pull requests](docs/factory-delivery.md#pr-githubcom)
+with local Docker checks, optional required GitHub checks and human merge.
+The original checkout stays under your control.
 
 Run `bash factory/dev.sh` from this repository for a local instance.
 For a trusted team on one host, see the [Compose operations guide](docs/factory-operations.md).

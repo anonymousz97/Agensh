@@ -100,6 +100,13 @@ và tình trạng run. Việc bật tự phục hồi không cấp quyền chạ
 Từ `0028`, bản sao lưu giữ mốc gia hạn `renewed_at` cùng mốc bắt đầu
 ban đầu. Restore không cấp thêm thời gian hoặc làm mới ngân sách.
 
+Từ `0029`, bản sao giữ bản chụp đích GitHub của run và bằng chứng đã
+đồng bộ trên delivery. Restore xóa quyền xuất bản theo dự án, ngừng lịch
+đồng bộ và cả lệnh đóng PR bị từ chối. Kiểm tra trạng thái nhánh, PR,
+review và merge trên GitHub trước khi bỏ chế độ giữ. Quản trị viên phải
+bật lại GitHub cho dự án trên host mới và tạo run mới. Bản sao không
+chứa thông tin đăng nhập của GitHub CLI hay dữ liệu phía GitHub.
+
 ## Kiểm chứng
 
 `factory/tests/test_backup.py`, `test_maintenance.py`, `test_restore.py` và

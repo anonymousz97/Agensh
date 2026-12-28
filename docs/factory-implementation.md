@@ -2,8 +2,10 @@
 
 Factory phục vụ một nhóm trên một máy. Người điều hành giao task, theo
 dõi phiên Codex và Antigravity, kiểm tra nhánh, xét bằng chứng và duyệt đúng commit.
-Mỗi project có thành viên, mirror Git, lịch sử và hạn mức riêng. Có hai
-kiểu bàn giao, gồm tích hợp cục bộ và PR qua Gitea riêng của run.
+Mỗi project có thành viên, mirror Git, lịch sử và hạn mức riêng. Bên
+cạnh tích hợp cục bộ và Gitea riêng của run, nhánh phát triển hỗ trợ
+[PR GitHub.com](decisions/ADR-002-github-pr-delivery.md) cho clone local
+đã được quản trị viên cho phép trên máy worker tin cậy.
 
 - [Chạy trên máy cá nhân](../factory/README.md) với SQLite và worker local.
 - [Cài cho nhóm](factory-operations.md) với Compose, MySQL và hai daemon Docker.
@@ -27,6 +29,9 @@ flowchart LR
     Evidence --> Worker
     Clone --> Local[Checks trên host]
     Clone --> PR[Gitea và CI riêng]
+    Clone --> Hosted[CI Docker local và PR GitHub]
+    Hosted --> Human[Review và merge trên GitHub]
+    Human --> Review
     Local --> Review[Review theo SHA]
     PR --> Review
     Review --> Worker
@@ -63,9 +68,42 @@ thái nghiệm thu cần bằng chứng tương ứng. Bảng tiến độ chỉ
 | Thử nghiệm tích hợp và hiệu năng | [tests](../factory/tests/) |
 
 Chế độ Agensh dùng AcpClient, EventTap và Codex adapter từ core. Profile
-Factory dùng lệnh giao việc riêng. Gitea tạo theo run khi chọn PR.
+Factory dùng lệnh giao việc riêng. Gitea chỉ được tạo cho run Gitea.
 Không cần khởi động Mattermost, board-service hoặc toàn bộ cụm benchmark
 để điều phối. Cấu hình mặc định của benchmark vẫn được kiểm tra riêng.
+
+## PR GitHub.com trên nhánh phát triển
+
+Schema `0029` thêm đích GitHub theo dự án, bản chụp theo run và theo dõi
+PR trên delivery. [Worker](../factory/src/agensh_factory/github_sync.py)
+ghi ý định trước khi push và mở PR, kiểm tra review, cập nhật mirror rồi
+chốt task. [Điều kiện nghiệm thu](factory-delivery.md#pr-githubcom) luôn
+bao gồm test local trên base và head. Chỉ tên check được liệt kê khi tạo
+run mới thêm điều kiện CI GitHub.
+
+[Kiểm thử workflow](../factory/tests/test_github_workflows.py),
+[đối soát](../factory/tests/test_github_reconcile.py) và
+[kiểm thử trình duyệt](../factory/web/e2e/github.spec.ts) dùng API GitHub
+giả lập với repo Git tạm. Ngày 28/12/2026, nhóm `test_github_*.py` qua
+184 ca trên ma trận SQLite và MySQL 8.4, gồm kiểm tra Docker ngoại tuyến
+và Git HTTP có xác thực trên loopback. Chromium qua 87 ca toàn Factory,
+bỏ qua một ca gọi Codex tính phí. Chưa kiểm chứng với tài khoản và repo
+GitHub.com thật. Xem [cách chạy và phạm vi của smoke test](factory-delivery.md#kiểm-chứng-github).
+Báo cáo phát hành 0.3.0 chỉ mô tả ma trận đã kiểm chứng cho phiên bản đó.
+
+### Đánh giá CI cho chính Agensh
+
+[Job `factory`](../.github/workflows/ci.yml) có 45 phút cho cả chuẩn bị
+môi trường, pytest, Chromium và đóng gói. Trong lượt kiểm tra ngày
+28/12/2026, riêng pytest của `make -C factory acceptance` mất 90 phút
+52 giây trên macOS arm64 khi có các bộ test khác chạy song song. Thời
+gian này chưa cho biết job trên runner Linux có bị timeout hay không.
+
+Workflow chạy khi có PR hoặc push lên `main`. Trước khi thêm `factory`
+vào `required_checks`, hãy đối chiếu SHA mà job thực sự báo kết quả và
+xem các lần chạy bị lỗi ở bước nào. Nếu job chỉ báo trên bản ghép thử,
+Factory sẽ tiếp tục chờ kết quả trên head. Có thể giữ điều kiện đó trong
+quy tắc bảo vệ nhánh của GitHub.
 
 ## Giao việc lớn
 
@@ -184,8 +222,8 @@ nguyên, không push/deploy. Smoke không chứng minh camera/GPU production run
 
 Dùng một dịch vụ worker, nhiều slot và repository tin cậy trên một host.
 Kiểm tra local chạy với quyền của worker. Chế độ PR chạy check Python
-trong container không nối mạng và yêu cầu owner khác người giao. Không
-tự đẩy commit về upstream. Quota là ngưỡng mềm. Luôn đối chiếu khi thiếu
+trong container không nối mạng và yêu cầu owner khác người giao. Chỉ
+run GitHub được phép tạo nhánh trên GitHub.com. Quota là ngưỡng mềm. Luôn đối chiếu khi thiếu
 telemetry hoặc chưa xác nhận được kết quả merge.
 
 Xem [chính sách PR](factory-delivery.md), [phục hồi](factory-recovery.md),

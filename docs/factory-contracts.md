@@ -9,14 +9,14 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
 
 | Đối tượng | Nơi xác nhận | Khi thiếu bằng chứng |
 | --- | --- | --- |
-| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0028 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0029 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
 | Cấu hình agent | Phiên bản chung, phiên bản dự án và bản chụp tại lúc dispatch | Giữ mặc định runtime nếu không có lựa chọn. Không dùng cấu hình để suy ra usage |
 | Git và nhánh tích hợp | Bare mirror riêng theo project | Dừng tích hợp khi base hoặc head đổi |
 | Checkout của worker | Quan sát theo attempt và thời điểm | Giữ lần quan sát cuối hoặc báo thiếu dữ liệu |
 | Lệnh thực thi | Attempt, lease, generation, biên nhận và process group | Cô lập attempt chưa xác nhận tại `unknown` |
 | Session và turn | Agensh EventTap hoặc JSONL từ Codex exec | Báo partial hoặc unknown nếu không thể xác nhận |
 | Usage | Ledger đã chuẩn hóa theo nguồn | Giữ bản ghi thiếu dữ liệu, tách phần chưa gán |
-| CI và review PR | Gitea riêng của run và bằng chứng theo SHA | Không chấp nhận kết quả thiếu, cũ hoặc sai người duyệt |
+| CI và review PR | CI Docker local, bằng chứng theo SHA trên Gitea hoặc GitHub | Check bắt buộc phải đạt. Kết quả GitHub tham khảo không cấp quyền nghiệm thu |
 | Nghiệm thu | Trạng thái accepted gắn với task, commit và quyết định | Chưa tính hoàn tất khi chỉ có thông báo của agent |
 
 ## Quyền và giao thức HTTP
@@ -85,8 +85,16 @@ còn bản ghi chờ và cấp lại. Nâng cấp API, worker, web và mã tác 
 gia hạn gần nhất cộng `duration`. Trước khi gia hạn, mốc tính là `started_at`.
 Chưa khởi chạy thì cả hai mốc có thể là `null`. Không hạ schema khi đã có gia hạn.
 
+`0029` thêm `Project.github_config`, `Run.github_config`, `Delivery.external`
+và `Delivery.next_sync_at`. Các trường đều nullable, không tự bật cho dự
+án cũ. Downgrade từ chối làm mất cấu hình, run hoặc bằng chứng GitHub.
+
 | Yêu cầu | Hành vi |
 | --- | --- |
+| `PUT /github` | Chỉ admin. Gửi `previous` và `config` gồm `repo`, `remote` (mặc định `origin`), `draft_pr` (mặc định true), `required_checks` (mặc định rỗng). Dùng null cho cấu hình chưa có hoặc cần tắt. Cấu hình cũ sai trả 409 |
+| `GET /attempts/{id}/github/commits?head_sha=...` | Owner xem tối đa 256 commit đi ra từ base, gồm SHA, cha, thời gian và tiêu đề đã lọc. Chỉ đọc mirror của đúng dự án và revision |
+| `POST /attempts/{id}/github/sync` | Owner gửi `head_sha`. Trả 202 và gộp yêu cầu làm mới theo delivery. Trạng thái `pending` hoặc `deferred` kèm `retry_at` (giây Unix) khi GitHub giới hạn lượt gọi. Không phát lệnh merge |
+| `POST /attempts/{id}/reject` | Với PR GitHub đã merge nhưng chưa nghiệm thu, owner gửi `head_sha`, `merged_sha` và `reason` để kết thúc lượt. Chặn khi sai SHA, đang áp dụng hoặc yêu cầu giao sửa. Không cập nhật mirror |
 | `GET /workspace` | Trả `timeout`, `duration`, `samples` của dự án và gợi ý từ lockfile cho owner. Không chạy lệnh |
 | `PUT /checks` | Owner gửi `checks` và tùy chọn `setup` dạng mảng argv. Bỏ trường `setup` để giữ nguyên, gửi `[]` để xóa. Run local chụp cả hai khi tạo |
 | `POST /runs` | Chọn `workflow` lúc tạo. API mặc định `manual` và `auto_recover: false`. Có thể bỏ hoặc gửi null cho `timeout` và `duration` để tự tính. Run chỉ chạy checks dùng `manual` |
@@ -174,7 +182,7 @@ bước trung gian giữ trạng thái `staged`, nhánh riêng và liên kết
 `staged_attempt_id`. Worker dùng đúng commit của bước trước. Khi duyệt
 bước cuối, Factory kiểm tra lại đề xuất, phụ thuộc, SHA, quan hệ tổ tiên,
 bằng chứng, người duyệt và nhánh gốc. Sau khi tích hợp mới chuyển tất cả
-các bước sang `done` với `integration_id` chung. Với Gitea, chỉ PR cuối
+các bước sang `done` với `integration_id` chung. Với Gitea và GitHub, chỉ PR cuối
 qua cổng duyệt độc lập. Các lượt đã ghép vào PR có biên nhận `included`.
 
 Với `parallel`, các bước chỉ chờ phụ thuộc đã khai báo. Mỗi nhánh phải
@@ -208,7 +216,7 @@ Khi chưa đủ bằng chứng, Tester có thể trả `verdict: "needs_checks"`
 lại bộ lệnh hiện tại trên cùng SHA rồi chuyển kết quả đạt sang một lượt
 Tester chỉ đọc (`flow.evidence_retry_id`). Không nhận lệnh do agent đề xuất.
 Lỗi định dạng và yêu cầu thêm bằng chứng dùng chung một lượt thử lại.
-Yêu cầu còn thiếu bằng chứng hoặc đang dùng Gitea sẽ chuyển sang câu hỏi.
+Yêu cầu còn thiếu bằng chứng hoặc đang dùng PR sẽ chuyển sang câu hỏi.
 Chỉ `pass` cùng bằng chứng kiểm thử hợp lệ mới được chuyển sang duyệt.
 
 Khi `can_reverify` là `true` trên câu hỏi task đơn hoặc bước kế hoạch,
@@ -240,8 +248,8 @@ Downgrade từ `0024` bị từ chối khi còn kế hoạch trong DB.
   Với bước trong kế hoạch, endpoint trả lời cũ cũng hỗ trợ câu hỏi này.
 - Hàng đợi kiểm tra quyền cấp việc, trạng thái run, ngân sách và slot.
   Worker kiểm tra lại ref đã ghim và bộ lệnh trước khi chạy agent. Bản
-  trượt Gitea cần base đạt và PR đã được đóng xác nhận. Mọi bản đạt vẫn
-  cần review theo SHA.
+  trượt Gitea cần base đạt và PR đã được đóng xác nhận. Bản trượt GitHub
+  phải ở lại trong mirror, chưa mở PR. Mọi bản đạt vẫn cần review theo SHA.
 - Khóa model toàn Factory áp dụng khi xếp hàng tự sửa, khi trả lời và
   khi worker cấp lượt. Nếu khóa model đã ghim, Factory giữ bằng chứng
   bản trượt và giữ câu hỏi chưa trả lời nếu có. Lượt sửa đã xếp hàng mà
@@ -354,12 +362,18 @@ khóa lệnh xung đột dành cho Factory.
   giải quyết xung đột khi xác nhận đúng lịch sử và revision đã sửa.
 - Đồng bộ nguồn ghim cả source SHA lẫn base. Nếu cần merge, tạo kết quả
   trong clone của attempt rồi chạy lại kiểm tra. Chặn khi nguồn thay đổi.
-  Factory không tự push về upstream.
+  Chỉ run GitHub có quyền tạo nhánh trên đích đã ghim.
 - Local yêu cầu exit code 0 của từng lệnh, checkout sạch và review đúng
   SHA. Tích hợp bằng cập nhật ref có kiểm tra giá trị cũ. PR mode thêm CI
   cô lập cho base và head, phê duyệt từ owner khác người giao, xác nhận
-  thay đổi đường dẫn được bảo vệ và đối chiếu quyết định trên Gitea.
-  `accepting` chỉ biểu thị đã nhận lệnh. Xem [gate và biên nhận](factory-delivery.md).
+  thay đổi đường dẫn được bảo vệ. Trên Gitea, `accepting` chỉ biểu thị đã nhận lệnh.
+- Với `delivery="github"`, `POST /attempts/{id}/accept` ghi quyết định
+  độc lập và trả 202. Attempt tiếp tục ở `review` đến khi worker xác
+  nhận merge và toàn bộ điều kiện. `external.state` là trạng thái PR,
+  `external.checks.state` là kết quả quan sát, `external.checks.gate`
+  là điều kiện bổ sung của run. Giá trị `local` dùng riêng CI Docker,
+  `success` chỉ rõ mọi check được yêu cầu trên GitHub đều đạt. Cả hai
+  vẫn cần review đúng head. Xem [gate và biên nhận](factory-delivery.md).
 
 ## Lịch sử, chi phí và lưu trữ
 

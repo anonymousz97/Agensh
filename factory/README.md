@@ -87,7 +87,7 @@ kiểm tra xem danh sách đã bao gồm các tệp test mới cùng module chư
 1. Chọn **Kết nối dự án**, nhập đường dẫn repository, nhánh cơ sở có commit
    và danh sách lệnh nghiệm thu. Dùng đường dẫn dưới `FACTORY_REPOSITORY_ROOT`
    hoặc [nguồn Git đã đăng ký](#nguồn-git-đã-đăng-ký). Chọn yêu cầu PR nếu
-   tất cả thay đổi phải qua Gitea. Chính sách này cần Docker và owner thứ hai.
+   tất cả thay đổi phải qua Gitea hoặc GitHub. Chính sách này cần Docker và owner thứ hai.
 2. Trong **Giao việc**, tạo task có tiêu chí kiểm chứng, độ ưu tiên và
    dependencies. Nhập một phần tiêu đề hoặc mã ngắn rồi nhấn Enter để tìm
    trong dự án. Có thể kết hợp với bộ lọc trạng thái và dùng **Xóa tìm kiếm**
@@ -105,7 +105,8 @@ kiểm tra xem danh sách đã bao gồm các tệp test mới cùng module chư
    Factory tạo lượt mới từ đúng commit đã xem và gửi nhận xét cho agent.
    Lượt mới có thể dùng token. Với PR, owner khác
    người giao việc xác nhận. Worker kiểm tra lại CI, quyền và revision
-   trước khi merge. Task chỉ tính vào tiến độ hoàn tất khi đã nghiệm thu.
+   trước khi nghiệm thu. Trên GitHub, con người thực hiện merge. Task chỉ
+   tính vào tiến độ hoàn tất khi đã nghiệm thu.
 5. Trong **Git tree**, mở lịch sử và checkout theo worker. Đồng bộ commit
    mới từ nguồn qua lệnh kiểm tra và review. **Conflicts** cho phép thử
    merge theo SHA, phân công người xử lý và kiểm tra lại sau khi sửa.
@@ -123,6 +124,24 @@ head trong container Python 3.13 không có mạng, không khởi tạo submodul
 Xem [bàn giao](../docs/factory-delivery.md) trước khi chọn lệnh cần thư viện
 ngoài. Run giữ bản chụp cấu hình lúc tạo. Tạo run mới khi thay policy.
 
+### Mở PR trên GitHub.com
+
+Tính năng tắt mặc định, dành cho **worker chạy trực tiếp trên host tin cậy**.
+Chỉ dùng với clone local đã có remote GitHub.com. Nâng cấp schema lên
+`0029`, đăng nhập GitHub CLI trên máy worker và chuẩn bị image
+`python:3.13-slim-bookworm`. Không cần khởi chạy Gitea cho chế độ này.
+
+1. Quản trị viên chọn **Cấu hình → Cho phép mở PR trên GitHub.com**.
+   Nhập `owner/repo`, remote và chọn PR nháp hoặc PR mở.
+2. Để trống **Check bắt buộc trên GitHub** nếu chỉ yêu cầu bộ test
+   local của dự án. Muốn chặn khi job GitHub cụ thể trượt, nhập chính
+   xác mỗi tên một dòng. Các job khác chỉ để tham khảo.
+3. Chọn **Tạo run → PR GitHub**, kiểm tra tài khoản, repo và nhánh đích.
+   Dành đủ thời gian cho một chủ dự án khác duyệt trong Factory và một
+   người review đúng commit trên GitHub. Chọn **Create a merge commit**.
+4. Mở chi tiết lượt bàn giao hoặc **Tiến độ** để đối chiếu trạng thái.
+   Xem [phạm vi, điều kiện và xử lý lỗi](../docs/factory-delivery.md#pr-githubcom).
+
 ### Chuẩn bị clone và đặt thời gian
 
 Chủ dự án cấu hình **Lệnh chuẩn bị (JSON argv)** trong **Cấu hình**.
@@ -132,7 +151,7 @@ Xem gợi ý theo lockfile, chỉnh sửa và lưu. Chẳng hạn repo Node dùn
 lặp. Để `[]` nếu không cần. Chỉ tạo tệp Git bỏ qua, giữ nguyên commit,
 nhánh và các tệp được Git theo dõi. Lỗi chuẩn bị dừng lượt trước khi
 gọi model. Mỗi clone cục bộ, kể cả bản kiểm tra baseline, có môi trường
-riêng. Planner chỉ đọc mã nguồn. CI Gitea ngoại tuyến dùng image của run
+riêng. Planner chỉ đọc mã nguồn. CI ngoại tuyến cho PR dùng image của run
 và bỏ qua lệnh chuẩn bị cục bộ.
 
 Trong **Tạo run**, để trống timeout và thời hạn để tự tính. Factory lấy
@@ -167,7 +186,7 @@ một lượt mới. Mỗi lượt agent có thể phát sinh token.
 
 Với task đơn, `integrated` và `parallel` đều yêu cầu Tester và duyệt kết quả riêng.
 **Đã ghép tạm** chưa tăng tiến độ hoàn tất và chưa thay đổi nhánh đích.
-Với Gitea, một kế hoạch tích hợp đạt có một PR cuối cần chủ dự án độc lập
+Với Gitea và GitHub, một kế hoạch tích hợp đạt có một PR cuối cần chủ dự án độc lập
 duyệt. Các chế độ giữ nguyên chính sách kiểm soát đường dẫn và CI.
 
 Xem [hướng dẫn và ví dụ](../docs/factory-plans.md) để chọn model, xử lý

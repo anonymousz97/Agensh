@@ -1,6 +1,130 @@
 # Nghiệm thu thay đổi trong Factory
 
-## Điều kiện của một PR
+| Kiểu bàn giao | Kiểm thử bắt buộc | Người tích hợp |
+| --- | --- | --- |
+| Mirror nội bộ | Các lệnh của dự án trên host | Chủ dự án duyệt vào mirror |
+| PR Gitea | Docker ngoại tuyến trên base và head, các trạng thái của Gitea riêng | Worker sau khi owner độc lập duyệt |
+| PR GitHub.com | Docker ngoại tuyến trên base và head, cộng các check GitHub được chỉ định | Con người merge trên GitHub. Worker đối chiếu rồi cập nhật mirror |
+
+## PR GitHub.com
+
+Xem [ADR 002](decisions/ADR-002-github-pr-delivery.md). Tính năng trên
+nhánh phát triển dành cho worker native, một host, repo và tài khoản hệ
+điều hành tin cậy. Không dùng với code không tin cậy, máy chia sẻ giữa
+khách hàng hoặc image Compose chưa có GitHub CLI.
+
+### Chuẩn bị
+
+1. Nâng API, worker và web cùng phiên bản. Chạy migration `0029`.
+   Dùng checkout local có nhánh đích tồn tại. Cả fetch URL và push URL
+   của remote phải trỏ tới cùng `owner/repo` qua HTTPS hoặc Git SSH
+   trên github.com, không kèm thông tin đăng nhập. Nhánh đích không
+   được nằm trong `factory/`.
+2. Trên máy worker, dùng `gh auth login --hostname github.com` và
+   `gh auth status --hostname github.com`. Cần quyền push nhánh, mở
+   và đóng PR, đọc PR và review. Tài khoản cần đọc được Checks và
+   commit statuses khi dự án đặt check GitHub bắt buộc. Cho phép merge
+   commit trên repo. Dùng SSH URL được, worker vẫn dùng HTTPS khi push.
+3. Chuẩn bị Docker và image `python:3.13-slim-bookworm`. Chọn lệnh chạy
+   được trong image này khi không có mạng, không chạy setup của host
+   hoặc tải submodule. Thử trên cả bản gốc và bản thay đổi.
+4. Admin mở **Cấu hình → Cho phép mở PR trên GitHub.com**. Kiểm tra
+   repo, remote, chế độ nháp và danh sách check. Bật cho dự án nghĩa là
+   operator của dự án có thể tạo run sử dụng tài khoản GitHub của worker.
+   Các workflow GitHub có thể chạy ngay khi push, kể cả với PR nháp.
+   Tắt cấu hình sẽ ngăn các lần xuất bản mới. Kiểm tra thủ công các
+   thao tác đang gửi và PR đã mở khi thu hồi quyền.
+5. Chọn **Tạo run → PR GitHub**, đặt thời hạn đủ cho review, chạy
+   preflight và kiểm tra tên tài khoản. Giá trị mặc định là PR nháp.
+   Thời hạn vẫn tính khi tạm dừng. V1 chỉ hỗ trợ gia hạn run local.
+   Nếu GitHub, tên repo, ID tài khoản hoặc SHA nhánh đích không khớp
+   mirror, kiểm tra lại cấu hình và đồng bộ trước khi tiếp tục.
+
+### Dùng test local hay chờ GitHub CI
+
+Để trống **Check bắt buộc trên GitHub** khi dự án dùng test local trên
+worker. Luôn đối chiếu mã thoát, danh sách lệnh, Docker image và SHA
+ở cả base và head. Kết quả chạy tay và log do agent tự báo không thay
+thế biên nhận worker. Với lượt triển khai trên GitHub, worker chạy test
+base trước khi gọi model, dừng nếu trượt và dùng lại đúng biên nhận đó
+khi kiểm tra head. Bước lập kế hoạch chỉ đọc không tạo PR.
+
+Chọn lệnh local kiểm chứng trực tiếp tiêu chí giao việc, gồm cả ca hồi
+quy của lỗi vừa sửa. Nếu cần xác minh migration với MySQL hoặc build
+trên Node mà image offline không có, hãy yêu cầu đúng job đó trên
+GitHub. Với job preview hay lỗi do môi trường, xem log để phân biệt lỗi
+của thay đổi với lỗi hạ tầng. Việc job không ổn định tự nó chưa đủ để
+bỏ một điều kiện nghiệm thu.
+
+| Tình huống | Kết quả sau khi test local đạt |
+| --- | --- |
+| Danh sách trống, chưa bật Actions hoặc không đọc được Checks | Ghi nhận thiếu dữ liệu. Không cần chờ CI GitHub |
+| Chỉ yêu cầu `unit`, `unit` đạt và preview lỗi | Hiện lỗi tham khảo trong chi tiết PR. Điều kiện CI đạt |
+| Yêu cầu `unit` nhưng không thấy kết quả đúng SHA, bị skipped, đang chạy hoặc trượt | Chờ `unit` đạt trên head |
+| Có nhiều kết quả cùng tên | Tất cả kết quả hiện hành của tên bắt buộc phải là `success` |
+| GitHub xanh nhưng thiếu test local, sai image hoặc sai SHA | Chặn nghiệm thu |
+
+Mỗi dòng là tên [Check Run](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference)
+hoặc context của [commit status](https://docs.github.com/en/rest/commits/statuses#get-the-combined-status-for-a-specific-reference),
+phân biệt chữ hoa và chữ thường. Chỉ chọn job có báo cáo trên head của
+PR. Danh sách trong Factory không thay đổi quy tắc bảo vệ nhánh, danh
+tính ứng dụng được phép ghi check hay quyền merge trên GitHub. Hãy cấu
+hình các giới hạn đó trong repo.
+
+Thay đổi cấu hình GitHub sẽ áp dụng cho run mới. Khi cấu hình dự án
+khác bản đã chụp, run cũ dừng giao việc và xuất bản mới. Các PR đã mở
+giữ điều kiện nghiệm thu ban đầu. Việc bỏ một check khỏi danh sách
+không giúp vượt qua check đang trượt trên PR đã mở.
+
+### Từ commit đến nghiệm thu
+
+- Lượt trượt ở lại mirror. Kế hoạch tích hợp và song song chỉ mở PR cuối
+  đã qua các bước Tester. Lịch sử push chứa cả commit trung gian đã sửa.
+  Giới hạn 256 commit, 1.000 đường dẫn và 4 MiB dữ liệu đường dẫn.
+- Với đồng bộ nguồn, nhiều commit hoặc đường dẫn bảo vệ, chủ dự án độc
+  lập mở **Xem lịch sử sẽ đẩy**, kiểm tra từng diff và xác nhận trước
+  khi chọn **Duyệt để mở PR**. Thay đổi một commit thông thường có thể
+  mở PR tự động khi đạt. Khi đó chọn **Duyệt trong Factory**. Tất cả PR
+  vẫn cần quyết định độc lập trong Factory trước khi nghiệm thu.
+- Mở liên kết từ **Tiến độ**, **Git tree** hoặc chi tiết lượt bàn giao.
+  Chuyển bản nháp sang **Ready for review**. Cần một review còn hiệu lực
+  trên chính head của người dùng khác tác giả PR với vai trò GitHub
+  `OWNER`, `MEMBER` hoặc `COLLABORATOR`. Giải quyết các yêu cầu sửa đang
+  mở rồi chọn **Create a merge commit** trên GitHub bằng tài khoản
+  người dùng. Factory giữ lại để đối chiếu nếu người merge là bot hoặc
+  thiếu định danh.
+- Worker đọc lại PR sau khoảng 90 giây hoặc khi owner chọn **Đồng bộ
+  GitHub**. Giữ run đang chạy hoặc tạm dừng. Worker fetch đối tượng merge,
+  kiểm tra hai parent theo thứ tự base rồi head, nội dung cây và nhánh
+  đích hiện tại. Chỉ khi mirror cập nhật đúng và biên nhận được ghi, task
+  mới được tính hoàn tất. Checkout của operator giữ nguyên.
+- Nếu PR bị đóng, squash, rebase, đổi SHA, đổi nhánh đích hoặc nhánh
+  đích đã tiến tiếp, xem [đối soát GitHub](factory-recovery.md#đối-soát-github).
+
+### Kiểm chứng GitHub
+
+Chạy từ thư mục gốc. Nhóm test này dùng Git tạm và API GitHub giả lập.
+Đặt `FACTORY_TEST_GITEA=1` nếu đã chuẩn bị Docker để chạy thêm CI thật
+và kiểm tra Git HTTP có xác thực qua một máy chủ Gitea tạm trên loopback.
+Run GitHub thật không phụ thuộc Gitea.
+
+```sh
+uv run --project factory --locked pytest -c factory/pyproject.toml factory/tests/test_github_*.py -q
+make -C factory web
+npm --prefix factory/web run test:e2e -- github.spec.ts
+```
+
+Lệnh sau **thực sự đẩy một nhánh** và mở rồi đóng một PR nháp, không
+merge. Chỉ chạy trên repo private dùng riêng để thử, có nhánh mặc định
+`main` và hỗ trợ draft PR. Tắt các workflow có tác dụng phụ trước khi
+thử. Lệnh giữ lại nhánh và PR để đối chiếu. Nếu mất phản hồi, kiểm tra
+chúng trên GitHub trước khi chạy lại.
+
+```sh
+FACTORY_GITHUB_SMOKE_REPO=owner/disposable-repo make -C factory github-smoke
+```
+
+## Điều kiện của một PR Gitea
 
 Mỗi run Gitea dùng repository private riêng, tạo từ mirror của dự án.
 Runner dùng cổng loopback của container đã xác minh nhãn. Không có bước

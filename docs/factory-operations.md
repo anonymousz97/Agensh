@@ -132,6 +132,11 @@ các phiên của tài khoản tương ứng.
 
 ## Chạy một project
 
+Stack Compose dùng mirror nội bộ hoặc Gitea. Tùy chọn
+[PR GitHub.com](factory-delivery.md#pr-githubcom) trên nhánh phát triển
+dành cho worker native có GitHub CLI. Không gắn thư mục đăng nhập của
+host vào các container để dùng tính năng này.
+
 1. Clone nguồn vào `$FACTORY_HOME/sources/ten-du-an` bằng chính tài khoản
    vận hành. Chọn **Kết nối dự án**, dùng đường dẫn trong container
    `/sources/ten-du-an`, nhánh chính thực tế và lệnh nghiệm thu dạng mảng
@@ -149,7 +154,7 @@ các phiên của tài khoản tương ứng.
    bộ thay đổi mới từ nguồn qua một lần review mới. Để đưa kết quả ra
    ngoài, chạy `factory/deploy/stack.sh admin export "$project" /archives/reviewed`
    với đích chưa tồn tại. Kiểm tra clone ở `$FACTORY_HOME/archives/reviewed`.
-   Factory không tự push lên upstream.
+   Với mirror nội bộ và Gitea, Factory giữ thay đổi trong stack.
 
 ## Phát hiện và xử lý sự cố
 

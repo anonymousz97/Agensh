@@ -42,7 +42,7 @@ nhận lệnh, Factory giữ trạng thái `unknown` đến khi quản trị vi�
    Factory từ chối bằng chứng cũ nếu yêu cầu hoặc nhánh nguồn đã đổi.
    Một lượt mới có thể dùng thêm token.
 
-Run dừng thủ công, dừng do ngân sách, đổi chính sách hoặc dùng Gitea
+Run dừng thủ công, dừng do ngân sách, đổi chính sách hoặc dùng PR
 cần một run mới. Thao tác gia hạn không cấp quyền merge hay đổi model.
 
 ## Khi chưa chạy xong Tester
@@ -105,6 +105,42 @@ chứng, ghi `attempt.recovered`, chuyển lượt sang `failed` và nhả slot.
 này vẫn áp dụng khi Codex đã trả lời nhưng chưa chạy xong các bước bàn giao.
 Retry là lệnh mới sau khi kiểm tra lại task, budget và run. Với source sync,
 tạo lệnh đồng bộ mới. Không tự nhận phần sửa chưa kiểm chứng từ workspace cũ.
+
+## Đối soát GitHub
+
+Trong **Xem attempt**, đọc tên repo, số PR, base, head, thời điểm cập
+nhật và thông báo của worker. Giữ run hoạt động hoặc tạm dừng trong
+khi duyệt. Owner có thể chọn **Đồng bộ GitHub** sau khi xử lý lỗi.
+Worker thử lại sau khi lease hết hạn nếu tiến trình trước đã dừng.
+
+| Dấu hiệu | Cách xử lý |
+| --- | --- |
+| Đã ghi ý định push nhưng mất phản hồi | Đối chiếu `factory/<attempt_id>` và head trên đúng repo. Worker chỉ tiếp tục nếu ref khớp. Không đẩy đè nhánh |
+| Chưa xác nhận mở PR | Kiểm tra cả PR đã đóng và đã merge. Worker chỉ nhận lại đúng một PR theo nhánh, dấu nhận diện, tài khoản và SHA. Không tự gửi lại POST |
+| GitHub từ chối lệnh mở hoặc đóng PR | Với HTTP 401, 403, 404 hoặc 422 ngoài giới hạn lượt gọi, worker dừng thử lại. Kiểm tra quyền tài khoản, hỗ trợ PR nháp và trạng thái PR trước khi chọn **Đồng bộ GitHub** để gửi lại |
+| Đã từ chối, PR chưa đóng | Kiểm tra thay đổi nhánh, số PR, tài khoản worker và quyền owner. Nếu mất phản hồi sau khi yêu cầu đóng, kiểm tra trên GitHub rồi đồng bộ. PR cũ chưa rõ trạng thái sẽ chặn bản thay thế |
+| GitHub giới hạn lượt gọi API | Chờ đến mốc hiển thị. Worker tôn trọng `Retry-After`, thời điểm đặt lại hạn mức hoặc tăng dần khoảng chờ từ 60 giây. Không cần bấm đồng bộ nhiều lần |
+| Thiếu check hoặc review | Kiểm tra danh sách bắt buộc của run và đúng head. Chạy lại check hoặc review trên GitHub, rồi đồng bộ. Các job tham khảo không chặn |
+| Đã merge nhưng chưa nghiệm thu | Kiểm tra owner, bằng chứng Docker, head, hai parent, cây Git và nhánh đích. Squash, rebase hay nhánh đã tiến tiếp cần đối chiếu thủ công. Không đánh dấu task hoàn tất bằng tay hoặc sửa ref trong DB |
+| Worker dừng khi cập nhật mirror | Nếu ref đã tới đúng merge có biên nhận, worker đối chiếu lại dữ liệu nội bộ và hoàn tất giao dịch. Khi ref còn tại base và thao tác lỗi, worker nhả khóa sau khi xác minh để có thể kiểm tra lại |
+
+Khôi phục đúng tài khoản đã ghim. Nếu không thể xác nhận có PR tương
+ứng hoặc lịch sử đã thay đổi, giữ bằng chứng, đối chiếu với người phụ
+trách repo và chuẩn bị một lượt kiểm thử mới từ nguồn đã xác minh.
+Không dùng `factory recover` của lượt thực thi để ép nghiệm thu PR.
+
+Nếu đã xác nhận PR được merge nhưng kết quả không đáp ứng điều kiện,
+owner chọn **Không thể nghiệm thu merge này**, kiểm tra SHA, ghi lý do
+và chọn **Kết thúc lượt, không nghiệm thu**. Lượt chuyển sang `rejected`,
+task sang `failed`. Lưu audit và PR đã quan sát, giữ nguyên mirror và
+GitHub. Đồng bộ bản nguồn đã đối chiếu qua một lượt mới phù hợp với chính
+sách dự án trước khi tạo run GitHub khác. Không thể dùng thao tác này
+khi worker đang cập nhật mirror.
+
+Nếu GitHub merge trong lúc Factory đang từ chối, worker ghi nhận SHA
+và ngừng yêu cầu đóng PR. Owner dùng cùng thao tác để ghi nhận kết quả.
+Factory giữ nguyên lý do từ chối ban đầu và trạng thái của task, kể cả
+khi đã có lượt sửa tiếp theo.
 
 ## Khi không rõ merge đã thành công
 
