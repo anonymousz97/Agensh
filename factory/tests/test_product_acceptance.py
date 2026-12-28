@@ -209,6 +209,9 @@ def test_github_product_signoff_cannot_replace_independent_review(client, projec
     host.green()
     accepted = refresh(peer, project, worker, row)
     assert accepted["status"] == "accepted" and accepted["review"]["product"]["version"] == 1
+    pins = dict(base_sha=row["base_sha"], head_sha=row["head_sha"])
+    manifest = peer.get(url + "/artifact", params=pins).raise_for_status().json()
+    assert manifest["product"]["version"] == 1
 
 
 def test_history_keeps_original_commands_after_project_policy_change(client, project, worker):
@@ -220,6 +223,9 @@ def test_history_keeps_original_commands_after_project_policy_change(client, pro
     ).raise_for_status()
     data = client.get(url).json()["product_acceptance"]
     assert data["ready"] and not data["stale"] and data["passed"] == 2
+    pins = dict(base_sha=row["base_sha"], head_sha=row["head_sha"])
+    manifest = client.get(url + "/artifact", params=pins).raise_for_status().json()
+    assert manifest["product"] == {"version": 1, "passed": 2}
 
 
 def test_revoked_product_evidence_prevents_github_publication(client, project, repository, worker, host):
@@ -270,3 +276,6 @@ def test_product_evidence_survives_gitea_integration(client, project, settings, 
         assert observed["review"]["actor"] == "bob"
         assert observed["product_acceptance"]["ready"]
         assert observed["delivery"]["receipt"]["merge_sha"] == row["head_sha"]
+        pins = dict(base_sha=row["base_sha"], head_sha=row["head_sha"])
+        manifest = other.get(url + "/artifact", params=pins).raise_for_status().json()
+        assert manifest["product"]["version"] == 2

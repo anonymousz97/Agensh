@@ -1,5 +1,9 @@
 """Interactions between scoped feedback, resume, quota, product review and verified lessons."""
 
+import hashlib
+import io
+import json
+import zipfile
 from pathlib import Path
 
 from conftest import task
@@ -17,7 +21,7 @@ from test_verification import worker as worker
 
 from agensh_factory.affected_ci import MARKERS
 from agensh_factory.gitops import git, resolve
-from agensh_factory.models import QuotaClaim
+from agensh_factory.models import ProductReview, QuotaClaim
 
 
 def test_early_receipt_survives_interruption_but_never_replaces_ci_or_signoff(
@@ -58,6 +62,7 @@ def test_early_receipt_survives_interruption_but_never_replaces_ci_or_signoff(
     item = task(client, project, agent=dict(kind="feature"), criteria="Keep the CLI\nShow the report")
     route = preview(client, project, item, pool)
     assert route["selected"] == run["id"]
+    assert route["affected_ci"] and route["require_product_acceptance"]
     queued = confirm(client, project, item, route).raise_for_status().json()
     interrupt_before(agent, monkeypatch, "check-0")
     source = detail(client, project, queued)
@@ -81,12 +86,40 @@ def test_early_receipt_survives_interruption_but_never_replaces_ci_or_signoff(
     with agent.sessions() as db:
         assert not db.get(QuotaClaim, child["id"])
     review = root + row["id"]
+    pins = dict(base_sha=before, head_sha=row["head_sha"])
+    artifact = review + "/artifact"
+    prior = client.get(artifact, params=pins).raise_for_status().json()
+    assert prior["status"] == "review" and prior["download"]
+    assert prior["product"] is None and prior["checks_passed"] == 2
     assert propose(client, project, row).status_code == 409
     assert client.post(review + "/accept", json=decision(row)).status_code == 409
     client.put(review + "/product-acceptance", json=assessment(row)).raise_for_status()
     client.post(review + "/accept", json=decision(row, 1)).raise_for_status()
     draft = propose(client, project, row).raise_for_status().json()
     assert decide(client, project, draft).raise_for_status().json()["eligible"]
+    assert (
+        client.post(artifact + "/download", json={**pins, "sha256": prior["download"]["sha256"]}).status_code
+        == 409
+    )
+    report = client.get(artifact, params=pins).raise_for_status().json()
+    [file] = report["files"]
+    preview_file = client.get(artifact + "/files/" + file["id"], params=pins).raise_for_status().json()
+    assert preview_file["text"] == "public change"
+    digest = report["download"]["sha256"]
+    bundle = client.post(artifact + "/download", json={**pins, "sha256": digest}).raise_for_status()
+    assert hashlib.sha256(bundle.content).hexdigest() == digest
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        raw = archive.read("manifest.json")
+        manifest = json.loads(raw)
+        assert manifest["status"] == "accepted" and manifest["attempt_id"] == child["id"]
+        assert manifest["product"] == {"version": 1, "passed": 2}
+        assert manifest["checks_passed"] == 2
+        assert b"Checked example" not in raw and b"python3" not in raw
+    with agent.sessions.begin() as db:
+        receipt = db.query(ProductReview).filter_by(attempt_id=child["id"]).one()
+        receipt.entries = [{**e, "note": "Other evidence"} for e in receipt.entries]
+    assert client.get(artifact, params=pins).status_code == 409
+    assert client.post(artifact + "/download", json={**pins, "sha256": digest}).status_code == 409
     assert resolve(repository, "HEAD") == before and not git(repository, "status", "--porcelain")
 
 

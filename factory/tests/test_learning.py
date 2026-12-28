@@ -151,6 +151,9 @@ def test_github_needs_the_final_verified_merge_receipt(client, project, reposito
     host.merge()
     assert refresh(peer, project, worker, row)["status"] == "accepted"
     draft = propose(peer, project, row).raise_for_status().json()
+    artifact = base(project) + "/attempts/" + row["id"] + "/artifact"
+    pins = dict(base_sha=row["base_sha"], head_sha=row["head_sha"])
+    peer.get(artifact, params=pins).raise_for_status()
     with worker.sessions.begin() as db:
         ticket = db.get(Delivery, row["id"])
         original = ticket.receipt
@@ -163,11 +166,13 @@ def test_github_needs_the_final_verified_merge_receipt(client, project, reposito
         with worker.sessions.begin() as db:
             db.get(Delivery, row["id"]).receipt = {**original, field: change}
         assert decide(client, project, draft).status_code == 409
+        assert peer.get(artifact, params=pins).status_code == 409
     with worker.sessions.begin() as db:
         ticket = db.get(Delivery, row["id"])
         ticket.receipt = original
         ticket.base_checks = []
     assert decide(client, project, draft).status_code == 409
+    assert peer.get(artifact, params=pins).status_code == 409
 
 
 @pytest.mark.parametrize("runtime", ["codex", "agensh"])

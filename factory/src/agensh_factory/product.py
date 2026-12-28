@@ -235,14 +235,33 @@ def signoff(db, row, actor, *, expected=None, decision=None):
         if expected is not None or (decision or {}).get("product"):
             raise Rejected("Product policy differs from the reviewed assignment")
         return {}
+    return _evidence(db, row, scope, scope.checks, actor, expected, decision)
+
+
+def historical(db, row, scope, commands):
+    """Validate the saved assessment without retroactively applying new direct-project settings."""
+    decision = row.review
+    if row.status != "accepted" or not isinstance(decision, dict) or not decision.get("actor"):
+        raise Rejected("Missing final review")
+    if not decision.get("product") and not (row.run_id and scope.require_product_acceptance):
+        if latest(db, row):
+            raise Rejected("Missing product receipt")
+        return None
+    receipt = _evidence(db, row, scope, commands, decision["actor"], None, decision)["product"]
+    return {"version": receipt["version"], "passed": receipt["passed"]}
+
+
+def _evidence(db, row, scope, commands, actor, expected, decision):
     report = latest(db, row)
     prior = (decision or {}).get("product")
+    if prior is not None and not isinstance(prior, dict):
+        raise Rejected("Invalid product receipt")
     if not report or report.actor != actor or report.version != (prior.get("version") if prior else expected):
         raise Rejected("Record each criterion as the approving owner before acceptance")
     items, revision = criteria(db, row, scope)
     if (
         not valid_report(report, revision, items, row)
-        or not continuations.green(row, scope.checks)
+        or not continuations.green(row, commands)
         or any(e.get("status") != "pass" for e in report.entries)
     ):
         raise Rejected("Product criteria are incomplete or no longer match this revision")

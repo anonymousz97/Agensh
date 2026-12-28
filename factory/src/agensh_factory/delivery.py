@@ -66,6 +66,56 @@ def matches(delivery, row, run):
     )
 
 
+def validate_merge(db, settings, row, task, run):
+    from . import continuations
+    from .github_evidence import eligible
+
+    ticket = db.get(Delivery, row.id)
+    if ticket and ticket.external is not None and not isinstance(ticket.external, dict):
+        raise Rejected("Invalid PR evidence")
+    if not matches(ticket, row, run) or ticket.state != "merged" or not ticket.pull:
+        raise Rejected("A confirmed PR merge is required")
+    continuations.delivery_checks(db, settings, row, run)
+    receipt = ticket.receipt or {}
+    decision = ticket.decision or {}
+    if not isinstance(receipt, dict) or not isinstance(decision, dict):
+        raise Rejected("Invalid merge receipt")
+    expected = {**decision, "pull": ticket.pull, "merge_sha": receipt.get("merge_sha")}
+    if staging.integrated(run, task):
+        expected["integration_id"] = row.id
+    if (
+        receipt.get("phase") != "merged"
+        or not decision.get("id")
+        or not decision.get("actor")
+        or decision.get("head_sha") != row.head_sha
+        or decision.get("generation") != row.generation
+        or decision.get("base_sha") != row.base_sha
+        or receipt.get("base_sha") != row.base_sha
+        or receipt.get("pull") != ticket.pull
+        or not receipt.get("review_id")
+        or (ticket.protected_paths and not decision.get("confirm_protected"))
+        or receipt.get("decision_id") != decision["id"]
+        or receipt.get("head_sha") != row.head_sha
+        or not receipt.get("merge_sha")
+        or row.review != expected
+    ):
+        raise Rejected("Delivery receipt does not match the reviewed revision")
+    if run.delivery == "github":
+        evidence = ticket.external or {}
+        try:
+            approved = eligible(evidence, run, row.head_sha)
+        except (KeyError, TypeError, AttributeError):
+            approved = False
+        if (
+            not approved
+            or evidence.get("merged_sha") != receipt["merge_sha"]
+            or evidence.get("merged_by") != receipt.get("merged_by")
+            or receipt.get("review_id") != (evidence.get("reviews") or {}).get("review_id")
+        ):
+            raise Rejected("GitHub review evidence changed")
+    return [receipt["review_id"], receipt.get("merged_by"), ticket.protected_paths]
+
+
 def gates(settings, delivery, run, checks):
     rules = policy.rules(settings)
 

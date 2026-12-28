@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from . import continuations, product, repairs, staging
 from .domain import Rejected, audit, get_project, get_task
-from .models import PR_DELIVERIES, Attempt, Delivery, Lesson, LessonUse
+from .models import PR_DELIVERIES, Attempt, Lesson, LessonUse
 from .plan_protocol import checked
 
 
@@ -17,46 +17,6 @@ def digest(value):
 
 def kind(task):
     return (task.agent or {}).get("kind", "general")
-
-
-def validate_merge(db, settings, row, task, run):
-    from .delivery import matches
-    from .github_evidence import eligible
-
-    ticket = db.get(Delivery, row.id)
-    if not matches(ticket, row, run) or ticket.state != "merged" or not ticket.pull:
-        raise Rejected("Learning from PRs requires a confirmed merge")
-    continuations.delivery_checks(db, settings, row, run)
-    receipt = ticket.receipt or {}
-    decision = ticket.decision or {}
-    expected = {**decision, "pull": ticket.pull, "merge_sha": receipt.get("merge_sha")}
-    if staging.integrated(run, task):
-        expected["integration_id"] = row.id
-    if (
-        receipt.get("phase") != "merged"
-        or not decision.get("id")
-        or decision.get("generation") != row.generation
-        or decision.get("base_sha") != row.base_sha
-        or receipt.get("base_sha") != row.base_sha
-        or receipt.get("pull") != ticket.pull
-        or not receipt.get("review_id")
-        or (ticket.protected_paths and not decision.get("confirm_protected"))
-        or receipt.get("decision_id") != decision["id"]
-        or receipt.get("head_sha") != row.head_sha
-        or not receipt.get("merge_sha")
-        or row.review != expected
-    ):
-        raise Rejected("Delivery receipt does not match the reviewed revision")
-    if run.delivery == "github":
-        evidence = ticket.external or {}
-        if (
-            evidence.get("merged_sha") != receipt["merge_sha"]
-            or evidence.get("merged_by") != receipt.get("merged_by")
-            or receipt.get("review_id") != (evidence.get("reviews") or {}).get("review_id")
-            or not eligible(evidence, run, row.head_sha)
-        ):
-            raise Rejected("GitHub review evidence changed")
-    return [receipt["review_id"], receipt.get("merged_by"), ticket.protected_paths]
 
 
 def proof(db, settings, project_id, attempt_id, head_sha, check_index, observation):
@@ -87,6 +47,8 @@ def proof(db, settings, project_id, attempt_id, head_sha, check_index, observati
     product.signoff(db, row, review["actor"], decision=review)
     merge = None
     if row.run_id and scope.delivery in PR_DELIVERIES:
+        from .delivery import validate_merge
+
         merge = validate_merge(db, settings, row, task, scope)
     verification = None
     if row.independent_qa or (row.flow or {}).get("kind") == "qa":

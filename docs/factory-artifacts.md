@@ -19,7 +19,11 @@ có yêu cầu. Không cần chạy lại agent, liên hệ nhà cung cấp hay 
 
 Gói chứa đúng ba tệp. `manifest.json` ghi dự án, task, run, lượt chạy, thế hệ
 worker, trạng thái, base và head đầy đủ cùng danh sách tệp, chế độ Git, dung
-lượng và SHA-256 của nội dung xem trước. `changes.patch` chứa bản vá Git cho
+lượng và SHA-256 của nội dung xem trước. `checks_passed` đếm các kiểm tra đã
+đạt trên head. Khi đã nghiệm thu theo tiêu chí, `product` ghi phiên bản đánh
+giá và số tiêu chí đạt. Các trường này không chứa câu lệnh hay ghi chú riêng
+của người duyệt. Các trường hợp còn lại có `product` bằng `null`.
+`changes.patch` chứa bản vá Git cho
 toàn bộ chênh lệch. `SHA256SUMS` ghi mã kiểm tra của hai tệp trên. Gói không
 chứa checkout đầy đủ, lịch sử commit, log của worker hay chương trình chạy thử.
 

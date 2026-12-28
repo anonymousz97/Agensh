@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import Field
 
-from . import continuations
+from . import continuations, delivery, product
 from . import delivery_artifact as artifact
 from .activity_changes import content_patch
 from .activity_io import ID
@@ -80,12 +80,16 @@ def scoped(db, settings, project_id, attempt_id, base, head, *, lock):
         raise Rejected("Delivery checks do not match the candidate")
     ticket = db.get(Delivery, row.id)
     if run and run.delivery in PR_DELIVERIES:
-        continuations.delivery_checks(db, settings, row, run)
-        if ticket.state != ("merged" if accepted else "review"):
-            raise Rejected("Pull request evidence no longer matches the delivery")
+        if accepted:
+            delivery.validate_merge(db, settings, row, task, run)
+        else:
+            continuations.delivery_checks(db, settings, row, run)
+            if ticket.state != "review":
+                raise Rejected("Pull request evidence no longer matches the delivery")
     elif ticket:
         raise Rejected("Unexpected pull request evidence")
-    return project, row
+    summary = product.historical(db, row, run or project, commands) if accepted else None
+    return project, row, summary
 
 
 def verify(repo, project, row):
@@ -111,7 +115,7 @@ def verify(repo, project, row):
     artifact.git_bytes(repo, "merge-base", "--is-ancestor", row.base_sha, row.head_sha, limit=100)
 
 
-def build(settings, project, row, *, file_id=None):
+def build(settings, project, row, summary, *, file_id=None):
     repo = mirror_path(settings, project)
     try:
         verify(repo, project, row)
@@ -137,6 +141,8 @@ def build(settings, project, row, *, file_id=None):
             run_id=row.run_id,
             generation=row.generation,
             status=row.status,
+            checks_passed=len(row.checks),
+            product=summary,
             base_sha=row.base_sha,
             head_sha=row.head_sha,
             files=[item for item, _, _ in files.values()],
@@ -165,23 +171,23 @@ def register_artifacts(app, DB, USER, settings):
 
     @router.get("")
     def delivery_manifest(project_id: str, attempt_id: str, base_sha: str, head_sha: str, db=DB, user=USER):
-        project, row = scoped(db, settings, project_id, attempt_id, base_sha, head_sha, lock=False)
-        report, _ = build(settings, project, row)
+        scope = scoped(db, settings, project_id, attempt_id, base_sha, head_sha, lock=False)
+        report, _ = build(settings, *scope)
         return report
 
     @router.get("/files/{file_id}")
     def delivery_preview(
         project_id: str, attempt_id: str, file_id: str, base_sha: str, head_sha: str, db=DB, user=USER
     ):
-        project, row = scoped(db, settings, project_id, attempt_id, base_sha, head_sha, lock=False)
-        return build(settings, project, row, file_id=file_id)
+        scope = scoped(db, settings, project_id, attempt_id, base_sha, head_sha, lock=False)
+        return build(settings, *scope, file_id=file_id)
 
     @router.post("/download")
     def download_delivery(project_id: str, attempt_id: str, payload: Download, db=DB, user=USER):
-        project, row = scoped(
+        project, row, summary = scoped(
             db, settings, project_id, attempt_id, payload.base_sha, payload.head_sha, lock=True
         )
-        report, bundle = build(settings, project, row)
+        report, bundle = build(settings, project, row, summary)
         metadata = report["download"]
         if not bundle or metadata["sha256"] != payload.sha256:
             raise Rejected("Archive unavailable or changed. Refresh the delivery manifest")
