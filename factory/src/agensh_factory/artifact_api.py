@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import Field
 
-from . import continuations, delivery, product
+from . import continuations, delivery, product, staging
 from . import delivery_artifact as artifact
 from .activity_changes import content_patch
 from .activity_io import ID
@@ -78,6 +78,22 @@ def scoped(db, settings, project_id, attempt_id, base, head, *, lock):
     commands = receipts if accepted and not run else (run or project).checks
     if not continuations.green(row, commands):
         raise Rejected("Delivery checks do not match the candidate")
+    flow = row.flow or {}
+    if not isinstance(flow, dict):
+        raise Rejected("Invalid delivery evidence")
+    if (
+        row.independent_qa
+        or flow.get("kind") == "qa"
+        or (run and run.workflow not in ("manual", "adaptive") and row.runtime != "sync")
+    ):
+        # The Tester has its own checks. The original candidate must still have both CI receipts too.
+        try:
+            if not ID.fullmatch(flow.get("source_id", "")):
+                raise Rejected("Invalid verification source")
+            author, _ = staging.verification_pair(db, task, run, row, commands)
+            continuations.delivery_checks(db, settings, author, run)
+        except (AttributeError, KeyError, TypeError):
+            raise Rejected("Invalid independent verification evidence") from None
     ticket = db.get(Delivery, row.id)
     if run and run.delivery in PR_DELIVERIES:
         if accepted:
@@ -109,6 +125,8 @@ def verify(repo, project, row):
     if row.status == "review":
         if current != row.base_sha or ref(row.branch) != row.head_sha:
             raise Rejected("Review revisions changed. Recheck the current branch")
+        if row.independent_qa and ref("factory/" + row.flow["source_id"]) != row.head_sha:
+            raise Rejected("The original candidate no longer matches the verified revision")
     else:
         # Accepted history survives later integrations, but never a rewrite dropping this candidate.
         artifact.git_bytes(repo, "merge-base", "--is-ancestor", row.head_sha, current, limit=100)

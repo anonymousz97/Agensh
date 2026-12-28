@@ -11,6 +11,14 @@ from test_auth import member
 from test_delivery import base, execute
 from test_github_delivery import candidate as github_candidate
 from test_github_delivery import host as host
+from test_github_delivery import refresh
+from test_github_delivery import start as github_start
+from test_github_workflows import agent as agent
+from test_github_workflows import step
+from test_integration import request, reviewer
+from test_provider_availability import sample
+from test_runs import dispatch_run
+from test_verification import implement, verify
 from test_verification import worker as worker
 
 from agensh_factory import delivery_artifact
@@ -158,6 +166,88 @@ def test_review_digest_expires_on_acceptance_but_historical_head_remains_exporta
         row = db.get(Attempt, old["attempt_id"])
         row.checks, row.review = checks, {**row.review, "base_sha": "a" * 40}
     assert client.get(url, params=pins).status_code == 409
+
+
+def test_independent_review_and_history_recheck_both_sessions_and_receipts(client, project, worker):
+    root = base(project)
+    item = task(client, project, agent={"role": "developer"})
+    with worker.sessions.begin() as db:
+        sample(db)
+    initial = dict(
+        version=item["version"], runtime="codex", independent_qa=True, idempotency_key="artifact-qa"
+    )
+    client.post(root + "/tasks/" + item["id"] + "/dispatch", json=initial).raise_for_status()
+    with worker.sessions.begin() as db:
+        author = implement(db, worker)
+    with worker.sessions.begin() as db:
+        qa = verify(db, worker)
+    url = root + "/attempts/" + qa.id + "/artifact"
+    pins = dict(base_sha=qa.base_sha, head_sha=qa.head_sha)
+
+    def check_access(report, expected):
+        preview = url + "/files/" + report["files"][0]["id"]
+        payload = dict(**pins, sha256=report["download"]["sha256"])
+        assert client.get(url, params=pins).status_code == expected
+        assert client.get(preview, params=pins).status_code == expected
+        assert client.post(url + "/download", json=payload).status_code == expected
+
+    review = client.get(url, params=pins).raise_for_status().json()
+    check_access(review, 200)
+    with worker.sessions.begin() as db:
+        db.get(Attempt, author.id).checks = []
+    check_access(review, 409)
+    with worker.sessions.begin() as db:
+        db.get(Attempt, author.id).checks = author.checks
+    repo = worker.settings.data / "projects" / project["id"] / "repository.git"
+    git(repo, "update-ref", "refs/heads/" + author.branch, author.base_sha, author.head_sha)
+    check_access(review, 409)
+    git(repo, "update-ref", "refs/heads/" + author.branch, author.head_sha, author.base_sha)
+    decision = dict(head_sha=qa.head_sha, reason="Reviewed the independent evidence")
+    client.post(root + "/attempts/" + qa.id + "/accept", json=decision).raise_for_status()
+    client.put(root + "/checks", json=dict(checks=[["python3", "-V"]])).raise_for_status()
+    accepted = client.get(url, params=pins).raise_for_status().json()
+    assert accepted["status"] == "accepted"
+    check_access(accepted, 200)
+    with worker.sessions.begin() as db:
+        db.get(Attempt, qa.id).flow = {**qa.flow, "verdict": "fail"}
+    check_access(accepted, 409)
+    with worker.sessions.begin() as db:
+        db.get(Attempt, qa.id).flow = qa.flow
+        db.get(Attempt, author.id).native_session = qa.native_session
+    check_access(accepted, 409)
+    with worker.sessions.begin() as db:
+        db.get(Attempt, author.id).native_session = author.native_session
+        db.get(Attempt, author.id).checks = ["invalid"]
+    check_access(accepted, 409)
+
+
+def test_verified_pr_requires_isolated_ci_for_the_author_and_tester(client, project, agent, host):
+    peer = reviewer(client, project)
+    run = github_start(client, project, agent, runtime="codex", workflow="verified")
+    item = task(client, project, agent={"role": "developer"})
+    author = dispatch_run(client, project, run, item).raise_for_status().json()
+    step(agent)
+    step(agent)
+    agent.tick()
+    [qa] = [row for row in client.get(base(project) + "/attempts").json() if row["status"] == "review"]
+    assert qa["agent_role"] == "tester" and qa["flow"]["source_id"] == author["id"]
+    url = base(project) + "/attempts/" + qa["id"] + "/artifact"
+    pins = dict(base_sha=qa["base_sha"], head_sha=qa["head_sha"])
+    report = client.get(url, params=pins).raise_for_status().json()
+    assert report["status"] == "review" and report["download"]
+    request(peer, project, qa, qa["head_sha"]).raise_for_status()
+    agent.tick()
+    host.green()
+    host.merge()
+    assert refresh(peer, project, agent, qa)["status"] == "accepted"
+    report = client.get(url, params=pins).raise_for_status().json()
+    assert report["status"] == "accepted"
+    payload = dict(**pins, sha256=report["download"]["sha256"])
+    client.post(url + "/download", json=payload).raise_for_status()
+    with agent.sessions.begin() as db:
+        db.get(Delivery, author["id"]).base_checks = []
+    assert client.get(url, params=pins).status_code == 409
+    assert client.post(url + "/download", json=payload).status_code == 409
 
 
 def test_unchanged_candidate_has_no_archive(client, project, worker):

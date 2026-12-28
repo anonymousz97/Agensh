@@ -54,6 +54,11 @@ Mọi yêu cầu về Tester, CI, đường dẫn được bảo vệ và nghi�
   lần thực thi, SHA và kết quả CI. Lượt PR cần cả bằng chứng base và head theo
   chính sách của run. Nguồn là mirror của Factory, không dùng thư mục đang
   sửa, bản sao của worker hay thông tin trực tiếp từ máy chủ PR.
+- Khi có Tester độc lập, Factory đối chiếu hai phiên khác nhau, kết luận
+  đạt và kết quả kiểm tra của cả người viết mã lẫn Tester trên cùng cặp SHA.
+  Trong lúc chờ nghiệm thu, nhánh của người viết mã cũng phải trỏ đúng head.
+  Lượt giao trực tiếp đã nghiệm thu dùng bộ lệnh đã chạy khi nghiệm thu,
+  kể cả khi chủ dự án đổi cấu hình sau đó.
 - Khi chờ nghiệm thu, cả nhánh đích và nhánh ứng viên trong mirror phải còn
   trỏ đúng cặp commit. Với lượt đã nghiệm thu, quyết định phải khớp lượt cuối
   của task và head vẫn nằm trong lịch sử nhánh đích. Các bước trung gian đã
