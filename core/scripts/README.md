@@ -36,10 +36,13 @@ The shared MCP allowlist is in [`core/agent/config/mcp_allowed_tools.json`](../a
 Run `python3 core/scripts/affected_checks.py BASE [--head HEAD]` from the Agensh
 checkout to preview a JSON plan between two commits. The default candidate is
 HEAD. Use the exact base SHA for the work being reviewed. The plan excludes
-uncommitted edits and counts both sides of renames.
+uncommitted edits and counts both sides of renames. It reports exact commit
+IDs, path and deletion counts, selection reasons, groups and command arrays.
+An unchanged tree selects only the diff check.
 
 Add `--run` on a trusted, clean checkout of the candidate to execute the
-commands in order. The first failing command stops execution. Run from a
+commands in order. A failing command, changed HEAD or dirty checkout stops
+execution. Cleanliness is checked again after the last command. Run from a
 dedicated checkout when another operator or worker might edit files.
 This local feedback does not replace required CI, Factory receipts or review.
 
@@ -47,6 +50,8 @@ Markdown under docs/ and the root README get a whitespace check. The skills
 CLI and its tests select four packs and the CLI suite. Router source selects
 the build and dispatch test. Factory web source selects browser checks.
 Other Factory changes select Factory acceptance, which includes browser checks.
-Unrecognized or shared paths select all groups. Set up the relevant dependencies
+Unrecognized, shared or protected paths, deletions (including the old side
+of renames), unusual paths or file modes, more than 1,000 changed paths and
+non-descendant revisions select all groups. Set up the relevant dependencies
 first. Factory acceptance requires a disposable MySQL database, Docker images
 and Chromium as described in the [Factory guide](../../factory/README.md).
