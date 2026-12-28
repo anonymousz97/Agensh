@@ -90,6 +90,7 @@ test("A large goal is one read-only request and stays queued on an unstarted run
     dialog.getByText(/1 lượt · Chưa có số liệu token/),
   ).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   await expect(
     page.getByRole("row").filter({ hasText: "Lập kế hoạch" }),
   ).toHaveCount(0);

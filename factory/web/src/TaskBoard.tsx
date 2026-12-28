@@ -42,6 +42,7 @@ function laneFor(task: Task): Lane {
   switch (task.status) {
     case "done":
       return "done";
+    case "unverified":
     case "review":
       return "review";
     case "assigned":
@@ -206,6 +207,7 @@ function evidence(task: Task) {
     )
   ) {
     return {
+      icon: "check",
       label: "Kiểm tra đạt",
       value: attempt.checks.filter((c) => c.exit_code === 0).length,
       total: attempt.checks.length,
@@ -213,6 +215,7 @@ function evidence(task: Task) {
   }
   if (task.dependencies.length && task.blocked_by) {
     return {
+      icon: "link",
       label: "Phụ thuộc đã đáp ứng",
       value: task.dependencies.length - task.blocked_by.length,
       total: task.dependencies.length,
@@ -247,6 +250,7 @@ function CardFace({ task }: { task: Task }) {
         {proof && (
           <span className="board-proof" title={report}>
             <span>
+              <Icon name={proof.icon} />
               {proof.value}/{proof.total}
             </span>
             <span
@@ -459,7 +463,23 @@ function CardAction({
   );
 }
 
+function confirmationLane(
+  task: Task,
+  project: Props["project"],
+): Lane | undefined {
+  if (
+    project.role !== "viewer" &&
+    ["backlog", "ready", "failed", "cancelled"].includes(task.status) &&
+    !task.blocked_by?.length &&
+    !task.plan_id &&
+    task.delivery?.runtime !== "sync"
+  )
+    return "active";
+  if (task.status === "review" && project.role === "owner") return "done";
+}
+
 function OrderControl({
+  confirm,
   title,
   index,
   count,
@@ -468,6 +488,7 @@ function OrderControl({
   open,
   toggle,
 }: {
+  confirm?: () => void;
   title: string;
   index: number;
   count: number;
@@ -476,19 +497,25 @@ function OrderControl({
   open: boolean;
   toggle: () => void;
 }) {
-  if (count < 2) return null;
+  const sortable = count > 1;
+  if (!sortable && !confirm) return null;
   return (
     <>
       <button
         type="button"
         className="board-grip"
-        aria-label={"Sắp xếp " + title}
-        aria-expanded={open}
-        aria-describedby={hint}
-        title="Kéo để sắp xếp hoặc dùng ⌥ ↑ / ↓"
+        aria-label={(sortable ? "Sắp xếp " : "Mở thao tác · ") + title}
+        aria-expanded={sortable ? open : undefined}
+        aria-describedby={sortable ? hint : undefined}
+        title={
+          sortable
+            ? "Kéo để sắp xếp hoặc dùng ⌥ ↑ / ↓"
+            : "Kéo sang cột khác để mở xác nhận"
+        }
         onClick={(e) => {
           focusAttemptTrigger(e);
-          toggle();
+          if (sortable) toggle();
+          else confirm?.();
         }}
       >
         <svg
@@ -506,11 +533,14 @@ function OrderControl({
           ))}
         </svg>
       </button>
-      {open && (
+      {sortable && open && (
         <span
           className="board-order"
           role="group"
           aria-label="Vị trí trong cột"
+          // In WebKit a pointer press blurs the grip before the button click.
+          // Keep focus within the card so the menu survives through release.
+          onMouseDown={(event) => event.preventDefault()}
         >
           {[-1, 1].map((delta) => (
             <button
@@ -688,18 +718,7 @@ function CardList({
     // the existing confirmation UI, never dispatch a task or accept work.
     if (drop?.at === -1) {
       const target = drop.target.dataset.lane;
-      const assign =
-        target === "active" &&
-        project.role !== "viewer" &&
-        ["backlog", "ready", "failed", "cancelled"].includes(task.status) &&
-        !task.blocked_by?.length &&
-        !task.plan_id &&
-        task.delivery?.runtime !== "sync";
-      const review =
-        target === "done" &&
-        task.status === "review" &&
-        project.role === "owner";
-      if (assign || review) {
+      if (target && target === confirmationLane(task, project)) {
         drag.capture.focus({ preventScroll: true });
         onDetails(task);
       } else
@@ -766,6 +785,11 @@ function CardList({
                 <CardFace task={task} />
               </button>
               <OrderControl
+                confirm={
+                  confirmationLane(task, project)
+                    ? () => onDetails(task)
+                    : undefined
+                }
                 title={task.title}
                 index={index}
                 count={list.length}
@@ -808,7 +832,7 @@ export function TaskBoard(props: Props) {
           >
             <div className="board-heading">
               <LaneMark lane={lane} />
-              <h3>{title}</h3>
+              <h2>{title}</h2>
               <span className="board-count" title="Số công việc trên trang này">
                 {tasks.length}
               </span>

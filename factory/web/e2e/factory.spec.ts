@@ -44,6 +44,7 @@ test("operator creates a project and task, dispatches, reviews and inspects all 
       return page.getByText(label, { exact: false }).isVisible();
     })
     .toBe(true);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   await page.getByRole("button", { name: "Tạo run", exact: false }).click();
   await page.getByLabel("Tên run").fill("Browser run");
   await page

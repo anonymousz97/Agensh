@@ -20,6 +20,7 @@ async function populatedWorkspace(page: Page) {
   await page.goto("/?workspace#/tasks");
   await expect(projectPicker(page)).toHaveCount(1);
   await projectPicker(page).selectOption(project);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   await expect(
     page.getByRole("row").filter({ hasText: "Task number 111" }),
   ).toBeVisible();
@@ -289,6 +290,9 @@ test("login, all eight views and sheets follow live appearance changes without h
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByLabel("Mật khẩu")).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Giao diện", exact: true })
+    .selectOption("system");
   for (const colorScheme of schemes) {
     await page.emulateMedia({ colorScheme });
     await expect(page.getByLabel("Mật khẩu")).toHaveCSS(

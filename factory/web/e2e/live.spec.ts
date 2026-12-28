@@ -107,6 +107,7 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
     .getByLabel("Tiêu chí nghiệm thu")
     .fill("One new file proof.txt containing verified and a newline.");
   await modal.getByRole("button", { name: "Lưu công việc" }).click();
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: title });
   await row.getByRole("button", { name: /Giao vào run · Agensh ACP/ }).click();
   await expect(row).toContainText("Chờ nghiệm thu", { timeout: 210000 });
@@ -170,6 +171,7 @@ test("a real Codex task reaches independent PR acceptance through the browser", 
     await peer
       .getByRole("combobox", { name: "Chọn dự án" })
       .selectOption(project);
+    await peer.getByRole("button", { name: "Danh sách", exact: true }).click();
     await peer.getByRole("button", { name: "Xem attempt" }).click();
     const review = peer.getByRole("dialog");
     const evidence = review.getByRole("region", { name: "Bàn giao PR" });

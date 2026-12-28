@@ -18,6 +18,10 @@ test.beforeEach(async ({ page }) => {
 async function openTasks(page: Page, id: string) {
   await page.goto("/#/tasks");
   await page.getByRole("combobox", { name: "Chọn dự án" }).selectOption(id);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Giao diện", exact: true })
+    .selectOption("system");
   return page.getByRole("region", { name: "Bảng công việc" });
 }
 

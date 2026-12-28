@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Appearance } from "./Appearance";
 import { api } from "./api";
 export function Login({ signedIn }: { signedIn: () => void }) {
   const [error, setError] = useState("");
@@ -22,6 +23,7 @@ export function Login({ signedIn }: { signedIn: () => void }) {
   }
   return (
     <main className="login">
+      <Appearance />
       <div className="login-card">
         <img src="/assets/factory.svg" width="64" height="64" alt="" />
         <h1>Đăng nhập Factory</h1>

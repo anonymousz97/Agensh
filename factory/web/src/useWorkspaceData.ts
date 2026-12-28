@@ -62,7 +62,12 @@ async function load(
         api<NonNullable<Data["plans"]>>(root + "plans" + scoped),
       ]);
       data.plans = plans;
-      data.tasks = page.items;
+      // Match the Progress view for historical rows missing acceptance evidence.
+      data.tasks = page.items.map((task) =>
+        task.status === "done" && !task.accepted_attempt_id
+          ? { ...task, status: "unverified" }
+          : task,
+      );
       data.progress = progress;
       next = page.next_cursor;
       break;
@@ -189,6 +194,11 @@ export function useWorkspaceData(
     search,
     usageFilter,
     setUsageFilter,
+    locate: useCallback(
+      (id: string) =>
+        setSelection({ tab: "tasks", filter: "all", search: id, trail: [] }),
+      [],
+    ),
     filterBy: (filter: string) =>
       setSelection({ tab, filter, search, trail: [] }),
     searchBy: (search: string) =>

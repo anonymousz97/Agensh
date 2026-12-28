@@ -17,3 +17,9 @@ export function normalize(text: string) {
     .replaceAll("đ", "d")
     .replaceAll("**", "");
 }
+
+export function taskQuery(raw: string) {
+  const term = raw.trim();
+  // Match the short reference exactly as it is printed on cards.
+  return /^#[a-f\d]{2,32}$/i.test(term) ? term.slice(1).toLowerCase() : term;
+}

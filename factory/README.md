@@ -10,6 +10,7 @@ mã đã duyệt về repository nguồn.
 | --- | --- |
 | Thử trên máy cá nhân | [Chạy cục bộ](#chạy-cục-bộ) với SQLite và một worker |
 | Làm theo từng bước trong giao diện | [Help trên máy cá nhân](http://127.0.0.1:8787/#/help) sau khi khởi động |
+| Sắp xếp thẻ, tìm nhanh và xem trạng thái | [Bảng công việc](#bảng-công-việc) |
 | Chọn model cho Main, Helper và từng repo | [Agents & Models](../docs/factory-agents.md) |
 | Chọn run phù hợp, giữ chỗ token và slot | [Định tuyến và quỹ token](../docs/factory-routing.md) |
 | Xem test liên quan trước, tiếp tục sau gián đoạn | [Affected CI](../docs/factory-affected-ci.md) và [checkpoint của worker](../docs/factory-checkpoints.md) |
@@ -65,6 +66,31 @@ Worker kiểm tra định kỳ, khoảng một phút với Codex và ba phút v�
 không gọi model. Dùng Ctrl+C trong từng terminal để dừng. Với dịch vụ cho
 nhóm, xem [hướng dẫn Compose](../docs/factory-operations.md) trước khi mở
 quyền truy cập. Cấu hình TLS và `FACTORY_SECURE_COOKIE=1` khi dùng HTTPS.
+
+## Bảng công việc
+
+**Giao việc** mở ở dạng Kanban. Chọn **Danh sách** để so sánh nhiều task
+theo cột. Mở **Giao diện** ở cuối thanh điều hướng để chọn Than chì, Sáng
+hoặc Theo hệ thống. Trình duyệt ghi nhớ hai lựa chọn này trên thiết bị.
+
+- Nhấn **⌘K** hoặc **Ctrl+K** ngoài ô nhập và hộp thoại. Gõ tên màn hình,
+  tiêu đề công việc hoặc mã như `#1234abcd`. Từ hai ký tự, Factory tìm
+  công việc trên mọi trang của dự án hiện tại. Dùng ↑ ↓ và Enter để mở,
+  Esc để đóng. Chọn **Xóa tìm kiếm** để trở về bảng sau khi mở một kết quả.
+- Mở thẻ để đọc tiêu chí, xem run và commit, giao việc hoặc xem lượt chạy.
+  Biểu tượng liên kết đếm phụ thuộc đã đáp ứng. Dấu ✓ đếm lệnh đạt trong
+  số kết quả ghi nhận trên đúng commit. Số bên cạnh tên cột chỉ tính
+  những thẻ trên trang hiện tại.
+- Kéo thẻ trong cột, dùng **Option/Alt + ↑ ↓** hoặc bấm tay nắm để đổi
+  thứ tự. Trình duyệt chỉ lưu các mã thẻ theo dự án, run và cột. Việc này
+  giữ nguyên độ ưu tiên và thứ tự cấp việc của worker.
+- Khi có quyền, kéo sang **Đang làm** hoặc từ **Cần duyệt** sang **Hoàn tất**
+  để mở thao tác tương ứng. Thả thẻ không gửi lệnh, dùng token hay duyệt
+  thay người vận hành. Hãy kiểm tra đích bàn giao và bằng chứng trước khi
+  xác nhận. Thẻ thiếu biên nhận nghiệm thu vẫn ở **Cần duyệt**.
+- **Xem nhanh** mở Tiến độ, Git tree hoặc Sessions. Chỉ số nghiệm thu
+  và phiên làm việc theo run đã chọn. Backlog và mirror thuộc toàn dự án.
+  Hình thu nhỏ của Git và các lượt chạy lấy từ những việc trên trang này.
 
 ## Giao một công việc
 

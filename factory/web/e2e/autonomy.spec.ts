@@ -135,6 +135,7 @@ test("a blocked Tester handoff keeps the checked commit and resumes only Tester"
   await page
     .getByRole("combobox", { name: "Chọn dự án" })
     .selectOption(project);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "Blocked Tester" });
   await expect(row.getByText("Chờ Tester", { exact: true })).toBeVisible();
   await expect(row).toContainText("Kiểm thử đã đạt");
@@ -220,6 +221,9 @@ test("a blocked Tester handoff keeps the checked commit and resumes only Tester"
     });
     expect(login.ok()).toBeTruthy();
     await member.goto("/#/tasks");
+    await member
+      .getByRole("button", { name: "Danh sách", exact: true })
+      .click();
     const memberRow = member
       .getByRole("row")
       .filter({ hasText: "Blocked Tester" });
@@ -337,6 +341,7 @@ async function restartInNewRun(page: Page, afterVerdict: boolean) {
     .getByRole("combobox", { name: "Chọn dự án" })
     .selectOption(project);
   const runs = page.getByRole("combobox", { name: "Project Run" });
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "Blocked Tester" });
   const restart = row.getByRole("button", {
     name: "Làm lại từ nhánh gốc",
@@ -502,6 +507,7 @@ for (const [interruption, edited, verdict] of [
     await page
       .getByRole("combobox", { name: "Lọc trạng thái task" })
       .selectOption(saved.status);
+    await page.getByRole("button", { name: "Danh sách", exact: true }).click();
     const row = page.getByRole("row").filter({ hasText: "Blocked Tester" });
     await expect(row.getByText("Chờ Tester", { exact: true })).toBeVisible();
     await expect(row).toContainText("Kiểm thử đã đạt");

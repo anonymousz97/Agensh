@@ -174,6 +174,7 @@ test("an operator can follow the Help baseline recipe on a real Git checkout", a
     .getByLabel("Tiêu chí nghiệm thu")
     .fill("Đọc được dòng đầu của README.md");
   await modal.getByRole("button", { name: "Lưu công việc" }).click();
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "Kiểm tra README" });
   await row.getByRole("button", { name: "Kiểm tra baseline" }).click();
   await expect(row).toContainText("Chờ nghiệm thu", { timeout: 16000 });

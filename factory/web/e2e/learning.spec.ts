@@ -44,6 +44,7 @@ test("an owner can trace, activate and retire an accepted observation", async ({
   await page
     .getByRole("combobox", { name: "Chọn dự án" })
     .selectOption(project.id);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   await page
     .getByRole("row")
     .filter({ hasText: task.title })

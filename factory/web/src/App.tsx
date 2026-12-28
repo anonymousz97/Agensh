@@ -13,6 +13,7 @@ import { Empty, Icon } from "./components";
 import { ProjectForm } from "./forms";
 import type { Project, System } from "./types";
 import { Login } from "./Login";
+import { QuickNavigator } from "./QuickNavigator";
 import { Sidebar } from "./Sidebar";
 import { Workspace } from "./Workspace";
 import { SettingsForm } from "./SettingsForm";
@@ -90,6 +91,22 @@ function Dashboard({
 }) {
   const identity = account.username;
   const [compact, setCompact] = useState(false);
+  const [context, setContext] = useState<HTMLDivElement | null>(null);
+  const [wide, setWide] = useState(
+    () => matchMedia("(min-width: 1060px)").matches,
+  );
+  const [target, setTarget] = useState<{
+    project: string;
+    task: string;
+  } | null>(null);
+  const clearTarget = useCallback(() => setTarget(null), []);
+  useEffect(() => {
+    const media = matchMedia("(min-width: 1060px)");
+    const resize = () => setWide(media.matches);
+    resize();
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
   const toggleLabel = compact ? "Mở rộng thanh bên" : "Thu gọn thanh bên";
   const [details, setDetails] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
@@ -118,6 +135,7 @@ function Dashboard({
     if (!query) window.scrollTo(0, 0);
   }, [tab, query]);
   function selectProject(id: string) {
+    setTarget(null);
     if (gitTarget()) location.hash = "/git";
     setSelected(id);
   }
@@ -298,11 +316,16 @@ function Dashboard({
         role={admin ? "Factory owner" : (project?.role ?? "Thành viên")}
         system={error ? null : system}
         current={current.id}
+        project={project}
+        setContext={setContext}
         onLogout={logout}
       />
       <div className="main">
         <header className="topbar">
-          <div className="view-title">
+          <div className="topbar-start">
+            <a className="brand" href="#/tasks" aria-label="SWE Agent Factory">
+              <img src="/assets/factory.svg" alt="" width="30" height="30" />
+            </a>
             <button
               className="icon-button sidebar-toggle"
               aria-controls="sidebar"
@@ -313,121 +336,136 @@ function Dashboard({
             >
               <Icon name="sidebar" />
             </button>
-            <h1>{current.title}</h1>
-          </div>
-          <div className="project-controls">
-            <div className="project-picker">
-              <Icon name="folder" />
-              <select
-                className="topbar-project"
-                title={project?.name}
-                aria-label="Chọn dự án"
-                value={selected}
-                onChange={(e) => selectProject(e.target.value)}
-              >
-                {!projects.length && <option value="">Chưa có dự án</option>}
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+            <div className="project-controls">
+              <div className="project-picker">
+                <Icon name="folder" />
+                <select
+                  className="topbar-project"
+                  title={project?.name}
+                  aria-label="Chọn dự án"
+                  value={selected}
+                  onChange={(e) => selectProject(e.target.value)}
+                >
+                  {!projects.length && <option value="">Chưa có dự án</option>}
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {admin && (
+                <button
+                  className="icon-button"
+                  title="Kết nối dự án"
+                  aria-label="Kết nối dự án"
+                  onClick={() => setAddProject(true)}
+                >
+                  <Icon name="plus" />
+                </button>
+              )}
             </div>
-            {admin && (
-              <button
-                className="icon-button"
-                title="Kết nối dự án"
-                aria-label="Kết nối dự án"
-                onClick={() => setAddProject(true)}
-              >
-                <Icon name="plus" />
-              </button>
-            )}
           </div>
-          <span
-            className={
-              "live-label " +
-              (restored || error ? "warning" : system ? "success" : "")
-            }
-          >
-            <i />{" "}
-            {restored
-              ? "Chỉ đọc"
-              : error
-                ? "Chưa cập nhật"
-                : !system
-                  ? "Đang tải…"
-                  : project?.role === "viewer"
-                    ? "Trực tiếp · Chỉ đọc"
-                    : "Trực tiếp"}
-          </span>
-          <div className="heading-actions">
-            {project && (
+          <QuickNavigator
+            key={project?.id}
+            current={current.id}
+            project={error ? undefined : project?.id}
+            openTask={(project, task) => {
+              setTarget({ project, task });
+              location.hash = "/tasks";
+            }}
+          />
+          <div className="topbar-end">
+            <span
+              className={
+                "live-label " +
+                (restored || error ? "warning" : system ? "success" : "")
+              }
+            >
+              <i />{" "}
+              {restored
+                ? "Chỉ đọc"
+                : error
+                  ? "Chưa cập nhật"
+                  : !system
+                    ? "Đang tải…"
+                    : project?.role === "viewer"
+                      ? "Trực tiếp · Chỉ đọc"
+                      : "Trực tiếp"}
+            </span>
+            <div className="heading-actions">
+              {project && (
+                <button
+                  title="Chi tiết dự án"
+                  aria-label="Chi tiết dự án"
+                  onClick={() => setDetails(project.id)}
+                >
+                  <Icon name="info" />
+                  <span>Chi tiết dự án</span>
+                </button>
+              )}
+              {system && configure && (
+                <button
+                  title="Cấu hình"
+                  aria-label="Cấu hình"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <Icon name="settings" />
+                  <span>Cấu hình</span>
+                </button>
+              )}
+              {system && admin && current.id !== "help" && (
+                <button
+                  title={controlLabel}
+                  aria-label={controlLabel}
+                  onClick={async () => {
+                    try {
+                      await api(
+                        "/system",
+                        {
+                          paused: !system.paused,
+                          token_limit: system.token_limit,
+                        },
+                        "PUT",
+                      );
+                      reload();
+                    } catch (error) {
+                      setError(String(error));
+                    }
+                  }}
+                >
+                  <Icon name={system.paused ? "play" : "pause"} />
+                  <span>{controlLabel}</span>
+                </button>
+              )}
               <button
-                title="Chi tiết dự án"
-                aria-label="Chi tiết dự án"
-                onClick={() => setDetails(project.id)}
-              >
-                <Icon name="info" />
-                <span>Chi tiết dự án</span>
-              </button>
-            )}
-            {system && configure && (
-              <button
-                title="Cấu hình"
-                aria-label="Cấu hình"
-                onClick={() => setSettingsOpen(true)}
-              >
-                <Icon name="settings" />
-                <span>Cấu hình</span>
-              </button>
-            )}
-            {system && admin && current.id !== "help" && (
-              <button
-                title={controlLabel}
-                aria-label={controlLabel}
-                onClick={async () => {
-                  try {
-                    await api(
-                      "/system",
-                      {
-                        paused: !system.paused,
-                        token_limit: system.token_limit,
-                      },
-                      "PUT",
-                    );
-                    reload();
-                  } catch (error) {
-                    setError(String(error));
-                  }
+                className="icon-button question-bell"
+                ref={bell}
+                aria-label={
+                  count
+                    ? `Câu hỏi chờ trả lời · ${count}`
+                    : "Câu hỏi chờ trả lời"
+                }
+                title="Câu hỏi chờ trả lời"
+                aria-controls={questionInboxId}
+                aria-expanded={inbox}
+                onClick={() => setInbox(!inbox)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setInbox(false);
                 }}
               >
-                <Icon name={system.paused ? "play" : "pause"} />
-                <span>{controlLabel}</span>
+                <Icon name="bell" />
+                {count > 0 && (
+                  <b aria-hidden="true">{count > 99 ? "99+" : count}</b>
+                )}
               </button>
-            )}
-            <button
-              className="icon-button question-bell"
-              ref={bell}
-              aria-label={
-                count ? `Câu hỏi chờ trả lời · ${count}` : "Câu hỏi chờ trả lời"
-              }
-              title="Câu hỏi chờ trả lời"
-              aria-controls={questionInboxId}
-              aria-expanded={inbox}
-              onClick={() => setInbox(!inbox)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setInbox(false);
-              }}
-            >
-              <Icon name="bell" />
-              {count > 0 && (
-                <b aria-hidden="true">{count > 99 ? "99+" : count}</b>
-              )}
-            </button>
+            </div>
           </div>
         </header>
         <main className="content">
+          {(!project || current.id === "help") && (
+            <h1 className="page-heading">{current.title}</h1>
+          )}
           <QuestionInbox
             expanded={inbox}
             close={() => {
@@ -502,6 +540,9 @@ function Dashboard({
               key={project.id + project.role}
               project={project}
               tab={current.id}
+              context={wide && !compact ? context : null}
+              target={project.id === target?.project ? target : null}
+              clearTarget={clearTarget}
               system={system}
               onAnswer={onAnswer}
             />

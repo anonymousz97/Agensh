@@ -25,6 +25,7 @@ test("owners record individual observations before approving a product revision"
   await page
     .getByRole("combobox", { name: "Chọn dự án" })
     .selectOption(project.id);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   await page.getByRole("button", { name: "Cấu hình", exact: true }).click();
   const modal = page.getByRole("dialog");
   await modal

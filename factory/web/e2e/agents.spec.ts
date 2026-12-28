@@ -110,6 +110,7 @@ test("model settings, assignment preview and role routing survive a reload", asy
   await dialog.getByLabel("Loại việc").selectOption("review");
   await dialog.getByLabel("Độ phức tạp").selectOption("simple");
   await dialog.getByRole("button", { name: "Lưu công việc" }).click();
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "Review the routing" });
   await expect(row).toContainText("Helper");
   await expect(row).toContainText(id!);

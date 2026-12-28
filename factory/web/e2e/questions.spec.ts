@@ -114,6 +114,9 @@ test("a question in another project reaches Help and leaves the current draft al
   await expect(draft).toHaveValue("Mục tiêu đang viết");
   await page.keyboard.press("Escape");
   await page.goto("/#/help");
+  await page
+    .getByRole("combobox", { name: "Giao diện", exact: true })
+    .selectOption("system");
   await expect(bell(page)).toHaveAccessibleName("Câu hỏi chờ trả lời · 1");
   await expect(other).toHaveTitle(/^\(1\)/);
 

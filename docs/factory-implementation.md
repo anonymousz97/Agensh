@@ -56,6 +56,27 @@ thái nghiệm thu cần bằng chứng tương ứng. Bảng tiến độ chỉ
 | Conflicts | Khả năng đụng file, merge conflict xác nhận, tranh chấp giao việc, nhánh cũ, người xử lý và recheck |
 | Help | Tra cứu hướng dẫn theo từng bước, xem trạng thái worker và repo, chạy thử, cấu hình agent, nghiệm thu, xuất mã và xử lý sự cố |
 
+### Bảng công việc trên desktop
+
+[Kanban và Danh sách](../factory/README.md#bảng-công-việc) dùng chung dữ
+liệu phân trang và quyền của dự án. [Bảng Kanban](../factory/web/src/TaskBoard.tsx)
+chỉ sắp xếp thẻ cục bộ. Các lệnh chuyển trạng thái tiếp tục đi qua API
+hiện có. Khi mở một việc từ thanh tìm nhanh, màn hình đọc lại theo mã đầy
+đủ trong đúng dự án. Nút giao việc chờ kết quả đối chiếu mirror và gửi
+`expected_base_sha` để máy chủ từ chối khi commit đã thay đổi.
+
+[Thanh bên](../factory/web/src/WorkspaceContext.tsx) dùng dữ liệu kế hoạch,
+tiến độ và slot. [Xem nhanh](../factory/web/src/DeskPreviews.tsx) liên kết
+đến các màn hình đầy đủ. Nếu chưa đọc được số liệu, giao diện để trống
+chỉ số hoặc báo chưa có dữ liệu. Mỗi lượt chạy có thể có nhiều lệnh kiểm tra.
+Thẻ chỉ đếm các kết quả khớp SHA, còn tiến độ dựa trên biên nhận nghiệm thu.
+
+Các bài thử [desktop](../factory/web/e2e/desktop.spec.ts) và
+[kéo thả](../factory/web/e2e/kanban.spec.ts) chạy với API và worker tạm.
+Chúng kiểm tra điều hướng bằng bàn phím, quyền giao việc, lỗi đọc Git,
+gửi lệnh đồng thời, tải lại và duyệt baseline. Kiểu tương tác lấy cảm hứng
+từ macOS. Ứng dụng vẫn chạy trên trình duyệt.
+
 ## Vị trí triển khai
 
 | Thành phần | Mã nguồn |

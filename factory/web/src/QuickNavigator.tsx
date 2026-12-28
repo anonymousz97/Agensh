@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./components";
-import { normalize, tabs } from "./navigation";
+import { useObserved } from "./useObserved";
+import type { Task } from "./types";
+import { normalize, tabs, taskQuery } from "./navigation";
 
 function isShortcut(event: KeyboardEvent) {
   const target =
@@ -27,14 +29,43 @@ function isShortcut(event: KeyboardEvent) {
   );
 }
 
-export function QuickNavigator({ current }: { current: string }) {
+export function QuickNavigator({
+  current,
+  project,
+  openTask,
+}: {
+  current: string;
+  project?: string;
+  openTask: (project: string, id: string) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const previous = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const term = normalize(query).trim();
-  const matches = tabs.filter((tab) => normalize(tab.title).includes(term));
+  const requested = taskQuery(query);
+  const lookup = useObserved<{ items: Task[] }>(
+    project && requested.length >= 2
+      ? "/projects/" +
+          project +
+          "/tasks/page?" +
+          new URLSearchParams({
+            limit: "6",
+            deliverables_only: "true",
+            search: requested,
+          })
+      : "",
+    0,
+    180,
+  );
+  const matches = [
+    ...tabs.filter((tab) => normalize(tab.title).includes(term)),
+    ...(lookup.data?.items || []).map((task) => ({
+      id: "task-" + task.id,
+      title: task.title,
+    })),
+  ];
   const active = matches[index];
 
   function open(origin: HTMLElement | null) {
@@ -46,7 +77,8 @@ export function QuickNavigator({ current }: { current: string }) {
   }
   function choose(id: string) {
     dialog.current?.close();
-    location.hash = "/" + id;
+    if (id.startsWith("task-") && project) openTask(project, id.slice(5));
+    else location.hash = "/" + id;
   }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -92,6 +124,7 @@ export function QuickNavigator({ current }: { current: string }) {
         aria-label="Chuyển nhanh"
         onClose={() => {
           if (dialog.current?.open) return;
+          setQuery("");
           const origin = previous.current;
           (origin?.isConnected && origin !== document.body
             ? origin
@@ -103,12 +136,17 @@ export function QuickNavigator({ current }: { current: string }) {
           <Icon name="search" />
           <input
             role="combobox"
-            aria-label="Tìm màn hình"
+            aria-label={
+              project ? "Tìm công việc hoặc màn hình" : "Tìm màn hình"
+            }
             aria-expanded="true"
             aria-controls="destinations"
             aria-autocomplete="list"
             aria-activedescendant={active && "dest-" + active.id}
-            placeholder="Tìm màn hình…"
+            maxLength={200}
+            placeholder={
+              project ? "Tìm công việc hoặc màn hình…" : "Tìm màn hình…"
+            }
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -145,7 +183,11 @@ export function QuickNavigator({ current }: { current: string }) {
             <Icon name="close" />
           </button>
         </div>
-        <div role="listbox" aria-label="Màn hình" id="destinations">
+        <div
+          role="listbox"
+          aria-label={project ? "Màn hình và công việc" : "Màn hình"}
+          id="destinations"
+        >
           {matches.map(({ id, title }, i) => (
             <div
               key={id}
@@ -155,8 +197,11 @@ export function QuickNavigator({ current }: { current: string }) {
               id={"dest-" + id}
               onClick={() => choose(id)}
             >
-              <Icon name={id} />
-              {title}
+              <Icon name={id.startsWith("task-") ? "tasks" : id} />
+              <span>{title}</span>
+              {id.startsWith("task-") && (
+                <small className="mono">#{id.slice(5, 13)}</small>
+              )}
               {current === id && (
                 <small title="Đang mở">
                   <Icon name="check" />
@@ -165,8 +210,18 @@ export function QuickNavigator({ current }: { current: string }) {
             </div>
           ))}
         </div>
-        {!active && <p role="status">Không tìm thấy màn hình phù hợp.</p>}
-        <footer>↑ ↓ Chọn · Enter Mở · Esc Đóng</footer>
+        {lookup.error ? (
+          <p role="status">Chưa tìm được công việc trong dự án.</p>
+        ) : (
+          !matches.length && (
+            <p role="status">
+              {project && requested.length >= 2 && !lookup.data
+                ? "Đang tìm…"
+                : "Không tìm thấy kết quả phù hợp."}
+            </p>
+          )
+        )}
+        <div className="navigator-help">↑ ↓ Chọn · Enter Mở · Esc Đóng</div>
       </dialog>
     </>
   );

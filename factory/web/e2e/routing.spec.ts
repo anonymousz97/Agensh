@@ -97,6 +97,7 @@ test("route a task through a reviewed fallback and retain quota evidence after r
       page.getByText("Shared approval", { exact: true }),
     ).toBeVisible();
     await page.getByRole("link", { name: "Giao việc", exact: true }).click();
+    await page.getByRole("button", { name: "Danh sách", exact: true }).click();
     const row = page.getByRole("row").filter({ hasText: item.title });
     await row.getByRole("button", { name: "Chọn run theo quỹ" }).press("Enter");
     await expect(dialog).toContainText("Approved fallback");

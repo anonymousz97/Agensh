@@ -102,6 +102,7 @@ test("Antigravity requires a live profile, resets the model and pins one assignm
   await dialog.getByLabel("Tiêu chí nghiệm thu").fill("Verify first line");
   await expect(dialog.getByText(/Run Antigravity dùng/)).toContainText(choice);
   await dialog.getByRole("button", { name: "Lưu công việc" }).click();
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "Review README" });
   await expect(row).toContainText(choice);
   await row.getByRole("button", { name: /Giao vào run · Antigravity/ }).click();

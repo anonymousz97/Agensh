@@ -22,6 +22,17 @@ test("project membership, viewer restrictions, operator grant and live revocatio
       },
     })
   ).json();
+  expect(
+    (
+      await page.request.post("/api/projects/" + id + "/tasks", {
+        headers,
+        data: {
+          title: "Review-only card",
+          criteria: "Read the pinned evidence.",
+        },
+      })
+    ).ok(),
+  ).toBeTruthy();
   await page.goto("/");
   await page.getByRole("combobox", { name: "Chọn dự án" }).selectOption(id);
   await page.getByRole("button", { name: "Chi tiết dự án" }).click();
@@ -50,6 +61,21 @@ test("project membership, viewer restrictions, operator grant and live revocatio
       name: /Kết nối dự án|Cấu hình|Tạm dừng cấp việc|Tạo công việc|Tạo run/,
     }),
   ).toHaveCount(0);
+  const card = member
+    .locator(".board-face")
+    .filter({ hasText: "Review-only card" });
+  await card.dragTo(member.locator('[data-lane="active"]'));
+  await expect(member.getByRole("dialog")).toHaveCount(0);
+  await expect(member.locator(".board-status")).toContainText("vẫn giữ nguyên");
+  await card.click();
+  const sheet = member.getByRole("dialog");
+  await expect(sheet).toContainText("Read the pinned evidence.");
+  await expect(
+    sheet.getByRole("button", {
+      name: /Sửa công việc|Kiểm tra baseline|Giao Codex|Chọn run theo quỹ/,
+    }),
+  ).toHaveCount(0);
+  await member.keyboard.press("Escape");
   await member.getByRole("link", { name: /Conflicts/ }).click();
   await expect(
     member.getByRole("heading", { name: "Conflicts", exact: true }),

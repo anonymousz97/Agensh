@@ -50,6 +50,7 @@ test("a named sync shows its own run and keeps the source revision", async ({
   const attempt = await sync.json();
   await page.goto("/#/tasks");
   await page.getByRole("combobox", { name: "Chọn dự án" }).selectOption(id);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const tasks = page.getByRole("region", { name: "Bảng công việc" });
   const title = tasks.getByRole("button", { name, exact: true });
   await expect(title).toBeVisible();

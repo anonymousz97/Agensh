@@ -13,6 +13,7 @@ async function setup(page: Page) {
   await page
     .getByRole("combobox", { name: "Chọn dự án" })
     .selectOption(project);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   await expect(
     page.getByRole("row").filter({ hasText: "Task number 111" }),
   ).toBeVisible();

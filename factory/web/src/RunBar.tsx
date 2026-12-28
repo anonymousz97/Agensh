@@ -125,7 +125,7 @@ export function RunBar({
     <section className="run-bar" aria-label="Project Run">
       <div className="run-toolbar">
         <label>
-          Project Run
+          <span className="run-label">Project Run</span>
           <select
             aria-label="Project Run"
             title={run?.name}

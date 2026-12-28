@@ -42,6 +42,7 @@ export const labels: Record<string, string> = {
   running: "Đang chạy",
   review: "Chờ nghiệm thu",
   done: "Đã nghiệm thu",
+  unverified: "Thiếu bằng chứng",
   accepted: "Đã chấp nhận",
   accepting: "Đang tích hợp",
   synced: "Đã đồng bộ",
@@ -163,6 +164,29 @@ export function Panel({
   );
 }
 const paths: Record<string, ReactNode> = {
+  appearance: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path fill="currentColor" d="M12 3a9 9 0 010 18z" />
+    </>
+  ),
+  board: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M9 4v16M15 4v16" />
+    </>
+  ),
+  list: <path d="M4 6h.1m4 0H20M4 12h.1m4 0H20M4 18h.1m4 0H20" />,
+  link: (
+    <path d="M10 13.8a4.8 4.8 0 0 1 0-6.8l3.2-3.2a4.8 4.8 0 1 1 6.8 6.8l-1.8 1.8M14 10.2a4.8 4.8 0 0 1 0 6.8l-3.2 3.2A4.8 4.8 0 1 1 4 13.4l1.8-1.8" />
+  ),
+  arrow: <path d="M7 17 17 7M7 7h10v10" />,
+  window: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M3 9h18m-15-2.5h.1m2.4 0h.1" />
+    </>
+  ),
   close: <path d="M6 6l12 12M6 18 18 6" />,
   tray: <path d="M3 13l3-8h12l3 8v6H3zm0 0h6l1 3h4l1-3h6" />,
   sidebar: (

@@ -70,6 +70,7 @@ export type Project = {
   check_count: number;
 };
 export type Task = {
+  accepted_attempt_id?: string | null;
   check_advice?: import("./Readiness").CheckAdvice;
   plan_id?: string | null;
   plan_step?: number | null;

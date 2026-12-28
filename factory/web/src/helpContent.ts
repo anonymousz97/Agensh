@@ -66,11 +66,11 @@ export const topics: Topic[] = [
       },
       {
         title: "Giao công việc",
-        body: "Bấm **Tạo công việc**. Nhập tiêu đề “Kiểm tra README” và tiêu chí “Đọc được dòng đầu của README.md”. Lưu công việc, rồi bấm **Kiểm tra baseline** trên dòng vừa tạo. Có thể theo dõi lượt chạy trong Sessions.",
+        body: "Bấm **Tạo công việc**. Nhập tiêu đề “Kiểm tra README” và tiêu chí “Đọc được dòng đầu của README.md”. Lưu, mở thẻ vừa tạo rồi bấm **Kiểm tra baseline**. Có thể theo dõi lượt chạy trong Sessions.",
       },
       {
         title: "Xác nhận kết quả",
-        body: "Khi thấy **Chờ nghiệm thu**, chọn **Xem attempt**. Trong **Bằng chứng kiểm thử**, xác nhận PASS, bấm **Mở log** và đối chiếu dòng đầu với README.md. Repo mẫu sẽ in **Factory demo**. Nhập lý do có ít nhất 5 ký tự, bấm **Nghiệm thu revision**. Task phải chuyển sang **Đã nghiệm thu**. Bấm **Stop run** sau khi hoàn tất.",
+        body: "Mở thẻ trong **Cần duyệt** rồi chọn **Xem attempt** khi thấy **Chờ nghiệm thu**. Trong **Bằng chứng kiểm thử**, xác nhận PASS, bấm **Mở log** và đối chiếu dòng đầu với README.md. Repo mẫu sẽ in **Factory demo**. Nhập lý do có ít nhất 5 ký tự, bấm **Nghiệm thu revision**. Task phải chuyển sang **Đã nghiệm thu**. Bấm **Stop run** sau khi hoàn tất.",
         note: "Muốn agent sửa mã, tạo một run khác với runtime Theo vai trò. Run chỉ kiểm tra không gọi model.",
       },
     ],
@@ -125,8 +125,13 @@ export const topics: Topic[] = [
         note: "Đã có tài khoản nhưng quên mật khẩu? Xem Quyền và vận hành. Với triển khai cho nhóm, làm theo docs/factory-operations.md trên máy chủ.",
       },
       {
-        title: "Chuyển nhanh giữa các màn hình",
-        body: "Chọn **Chuyển nhanh** hoặc nhấn **⌘K** hay **Ctrl+K** khi ở ngoài ô nhập và hộp thoại. Gõ tên có dấu hoặc không dấu, dùng ↑ ↓ để chọn, Enter để mở hoặc Esc để quay lại. Trên máy tính, nút cạnh tiêu đề thu gọn hoặc mở rộng thanh bên.",
+        title: "Chuyển nhanh giữa các màn hình và công việc",
+        body: "Chọn **Chuyển nhanh** hoặc nhấn **⌘K** hay **Ctrl+K** khi ở ngoài ô nhập và hộp thoại. Gõ tên màn hình có dấu hoặc không dấu. Từ hai ký tự, bạn cũng có thể tìm công việc trong dự án theo tiêu đề hoặc mã thẻ. Dùng ↑ ↓ để chọn, Enter để mở và Esc để quay lại.",
+      },
+      {
+        title: "Dùng bảng Kanban",
+        body: "Mở thẻ để xem tiêu chí và các thao tác. Dấu ✓ đếm lệnh đạt trên đúng commit, biểu tượng liên kết đếm phụ thuộc đã đáp ứng. Kéo trong cột hoặc nhấn Option/Alt + ↑ ↓ để sắp xếp cục bộ. Kéo sang cột khác chỉ mở thao tác phù hợp với quyền của bạn. Cần xác nhận trước khi giao việc hay nghiệm thu.",
+        note: "Chọn Danh sách để xem theo hàng. Nút cạnh biểu tượng Factory thu gọn thanh bên. Ở cuối thanh điều hướng, chọn Giao diện để chuyển giữa Than chì, Sáng hoặc Theo hệ thống.",
       },
     ],
   },
@@ -379,7 +384,7 @@ export const topics: Topic[] = [
       },
       {
         title: "Đối chiếu trước khi giao",
-        body: "Sau khi **Lưu công việc**, kiểm tra model, vai trò và runtime trên dòng **Dự kiến**. Bấm **Giao vào run** đúng một lần. Để giao Codex exec ngoài run cho dự án local, chọn **Tất cả · giao trực tiếp**, xem tùy chọn **Thêm Tester · Dùng token** rồi bấm **Giao Codex**. Nhập mã ngắn, tiêu đề hoặc tên hiển thị của việc đồng bộ vào ô tìm và nhấn Enter để tìm trên mọi trang.",
+        body: "Sau khi **Lưu công việc**, mở thẻ để kiểm tra model, vai trò và runtime trong mục **Dự kiến**. Bấm **Giao vào run** đúng một lần. Để giao Codex exec ngoài run cho dự án local, chọn **Tất cả · giao trực tiếp**, xem tùy chọn **Thêm Tester · Dùng token** rồi bấm **Giao Codex**. Nhập mã ngắn, tiêu đề hoặc tên hiển thị của việc đồng bộ vào ô tìm và nhấn Enter để tìm trên mọi trang.",
       },
       {
         title: "Tạm dừng hoặc kết thúc",

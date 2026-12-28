@@ -45,6 +45,7 @@ test("task scope, mirror and policy differences are visible before dispatch", as
   await page
     .getByRole("combobox", { name: "Chọn dự án" })
     .selectOption(project.id);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const panel = page.getByRole("group", { name: "Kiểm tra trước khi giao" });
   await expect(panel).toContainText("chỉ kiểm tra cú pháp");
   const row = page.getByRole("row").filter({ hasText: "Refresh services" });
@@ -169,6 +170,7 @@ test("a new pytest file in the selected module remains visible as a scope gap", 
   await page
     .getByRole("combobox", { name: "Chọn dự án" })
     .selectOption(project.id);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const warning = "nằm ngoài danh sách đường dẫn pytest";
   const row = page.getByRole("row").filter({ hasText: "test_new_behavior" });
   await expect(row).toContainText(warning);
@@ -224,6 +226,9 @@ for (const width of [1280, 360]) {
       });
       await page.goto("/#/tasks");
       await page.getByRole("combobox", { name: "Chọn dự án" }).selectOption(id);
+      await page
+        .getByRole("button", { name: "Danh sách", exact: true })
+        .click();
       const trigger = page.getByRole("button", { name: title, exact: true });
       await expect(trigger).toBeVisible();
       await trigger.scrollIntoViewIfNeeded();

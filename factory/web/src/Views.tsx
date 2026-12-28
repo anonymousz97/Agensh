@@ -1,6 +1,17 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { DiffText, gitLink, readPatch } from "./PinnedDiff";
 import { EvidencePanel, useEvidence } from "./EvidencePanel";
+import { taskQuery } from "./navigation";
+import { usePreference } from "./Appearance";
+import { TaskBoard } from "./TaskBoard";
+import { DeskPreviews } from "./DeskPreviews";
 import { TaskLogs } from "./TaskLogs";
 import { PlanList } from "./WorkPlans";
 import { Readiness, ScopeNote, ChangeScope, useReadiness } from "./Readiness";
@@ -24,15 +35,24 @@ import { providerWait } from "./CapacityPanel";
 import { runtimeName } from "./agents";
 import {
   Badge,
+  Icon,
   Empty,
   Modal,
-  Panel,
   short,
   labels,
   focusAttemptTrigger,
   unavailableSection,
 } from "./components";
-import type { Attempt, Data, Project, System, Task, RunRecord } from "./types";
+import {
+  deliveryNames,
+  type Attempt,
+  type Data,
+  type Project,
+  type Progress,
+  type System,
+  type Task,
+  type RunRecord,
+} from "./types";
 
 const ProductAcceptance = lazy(() =>
   import("./ProductAcceptance").catch(() =>
@@ -89,14 +109,22 @@ function TaskNote({ task }: { task: Task }) {
 }
 
 export function TasksView({
+  busy,
+  summary,
+  navigation,
+  showPlans,
+  target,
+  clearTarget,
+  create,
+  locate,
   refresh,
   project,
   data,
   system,
-  action,
-  inspect,
-  edit,
-  openPlan,
+  action: submitAction,
+  inspect: inspectAttempt,
+  edit: editItem,
+  openPlan: viewPlan,
   run,
   runs,
   filter,
@@ -108,6 +136,14 @@ export function TasksView({
 }: ViewProps & {
   refresh: () => Promise<void>;
   runs: RunRecord[];
+  navigation: ReactNode;
+  busy: boolean;
+  summary?: Progress | null;
+  showPlans: boolean;
+  target: { project: string; task: string } | null;
+  clearTarget: () => void;
+  create?: () => void;
+  locate: (id: string) => void;
   filter: string;
   filterBy: (value: string) => void;
   search: string;
@@ -127,35 +163,370 @@ export function TasksView({
     system?.observed_at ?? 0,
   );
   const [searchText, setSearchText] = useState(search);
+  useEffect(() => setSearchText(search), [search]);
+  const [layout, chooseLayout] = usePreference("factory.task-layout", [
+    "board",
+    "list",
+  ] as const);
+  const board = layout === "board";
+  const [picked, pick] = useState<string | null>(null);
+  useEffect(() => {
+    if (!target || target.project !== project.id) return;
+    locate(target.task);
+    pick(target.task);
+    clearTarget();
+  }, [target, project.id, locate, clearTarget]);
   const [verification, chooseVerification] = useState<Record<string, boolean>>(
     {},
   );
   const searchInput = useRef<HTMLInputElement>(null);
   const tasks = data.tasks;
+  const selected = tasks.find((t) => t.id === picked);
   const preview = useReadiness(project, run, system?.observed_at);
+  const mirror = preview.data?.git.mirror_sha;
   const codex =
     system?.codex_available == null
       ? "Chưa xác nhận Codex trên worker"
       : system.codex_available
         ? `Codex sẵn sàng · ${system.codex_version}`
         : "Codex chưa sẵn sàng · Kiểm tra cài đặt và đăng nhập trên worker";
+  function inspect(attempt: Attempt | string) {
+    pick(null);
+    inspectAttempt(attempt);
+  }
+  function edit(task: Task) {
+    pick(null);
+    editItem(task);
+  }
+  function openPlan(id: string) {
+    pick(null);
+    viewPlan(id);
+  }
+  function action(work: () => Promise<unknown>) {
+    submitAction(() => {
+      pick(null);
+      return work();
+    });
+  }
+  function renderTask(task: Task, single = false) {
+    const Row = single ? "div" : "tr";
+    const Cell = single ? "div" : "td";
+    const attempt = task.delivery && {
+      ...task.delivery,
+      task_title: task.title,
+    };
+    const {
+      savedCommit,
+      waitingForTester,
+      requirementsChanged,
+      testerRecovery,
+      unavailable,
+      testerAction,
+    } = taskRecovery(project, task, runs, run);
+    const editable =
+      project.role !== "viewer" &&
+      !task.plan_id &&
+      attempt?.runtime !== "sync" &&
+      ["backlog", "ready", ...retryableTaskStates].includes(task.status);
+    const ready = editable && !testerRecovery;
+    const blocked =
+      busy ||
+      !!readError ||
+      !mirror ||
+      !!task.blocked_by?.length ||
+      (project.require_pr && !run) ||
+      (run?.delivery !== "local" && run?.runtime === "checks");
+    return (
+      <Row key={task.id}>
+        <Cell>
+          <div className="task-heading">
+            {!single && <small className="mono">{short(task.id)}</small>}
+            {single || (!ready && !attempt) ? (
+              <strong>{attempt?.sync_run_name ?? task.title}</strong>
+            ) : (
+              <button
+                className="text-button task-title"
+                onClickCapture={attempt ? focusAttemptTrigger : undefined}
+                onClick={() => (attempt ? inspect(attempt) : edit(task))}
+              >
+                {attempt?.sync_run_name ?? task.title}
+              </button>
+            )}
+          </div>
+          {single ? (
+            <>
+              {attempt?.sync_run_name && <small>{task.title}</small>}
+              {task.description && <p>{task.description}</p>}
+              <h3>Tiêu chí nghiệm thu</h3>
+              <p>{task.criteria}</p>
+            </>
+          ) : (
+            <TaskNote task={task} />
+          )}
+          <ScopeNote checks={task.check_advice} />
+          {task.plan_id && (
+            <button
+              className="text-button plan-ref"
+              onClick={() => openPlan(task.plan_id!)}
+            >
+              Bước {task.plan_step} ·{" "}
+              {task.status === "question" ? "Trả lời agent" : "Xem kế hoạch"}
+            </button>
+          )}
+          {task.dependencies.length > 0 && (
+            <small>
+              {task.dependencies.length} phụ thuộc{" "}
+              {task.blocked_by
+                ? task.blocked_by.length
+                  ? "· chưa đạt"
+                  : "· đã đạt"
+                : "· chưa xác định"}
+            </small>
+          )}
+        </Cell>
+        <Cell>
+          {task.plan_id && !attempt ? (
+            <small>
+              {roleNames[task.agent?.role ?? ""] ?? "Theo vai trò"} · Theo kế
+              hoạch
+            </small>
+          ) : task.assignment &&
+            !waitingForTester &&
+            attempt?.runtime !== "sync" ? (
+            <AssignmentInfo value={task.assignment} preview />
+          ) : (
+            attempt && <AssignmentInfo value={attempt} />
+          )}
+        </Cell>
+        <Cell>
+          <span className={`priority ${task.priority}`}>
+            {priorities[task.priority] ?? task.priority}
+          </span>
+        </Cell>
+        <Cell>
+          <Badge
+            status={
+              waitingForTester
+                ? "tester_pending"
+                : task.status === "failed" && attempt?.status === "rejected"
+                  ? "rejected"
+                  : task.status
+            }
+          />
+          {waitingForTester && (
+            <small>
+              Đã lưu commit{" "}
+              <code title={savedCommit ?? undefined}>{short(savedCommit)}</code>{" "}
+              · Kiểm thử đã đạt
+            </small>
+          )}
+          {requirementsChanged && (
+            <small>
+              Phiên bản công việc đã đổi.
+              {project.role !== "viewer" && " Cần làm lại từ nhánh gốc."}
+            </small>
+          )}
+          {unavailable && <small>{unavailable}</small>}
+          {attempt && providerWait(attempt) && (
+            <small>{providerWait(attempt)}</small>
+          )}
+          {attempt?.recovery && (
+            <small>Đã tự giao lại {attempt.recovery.round}/2</small>
+          )}
+          {attempt?.flow?.kind === "qa" && <small>Tester độc lập</small>}
+          {attempt?.flow?.kind === "qa_fix" && (
+            <small>
+              {attempt.flow.continued
+                ? "Tiếp tục theo chỉ dẫn"
+                : `Tự sửa ${attempt.flow.round}/2`}
+            </small>
+          )}
+          {attempt?.repair && (
+            <small>
+              {repairLabel(
+                attempt.repair,
+                task.status,
+                task.status === "question" && !!attempt.head_sha,
+              )}
+            </small>
+          )}
+        </Cell>
+        <Cell>
+          {single && ready && (
+            <section
+              className="task-destination"
+              aria-label="Phạm vi giao việc"
+            >
+              <div>
+                <Icon name="folder" />
+                <strong>{project.name}</strong> ·{" "}
+                {run?.name ?? "Giao trực tiếp"}
+              </div>
+              {run?.delivery === "github" ? (
+                <p className="warning">
+                  Worker có thể đẩy nhánh và mở PR tới{" "}
+                  {run.github_config?.repo ?? "GitHub.com"}.
+                </p>
+              ) : (
+                <span>
+                  {!run && project.require_pr
+                    ? "Dự án yêu cầu run bàn giao qua PR."
+                    : deliveryNames[run?.delivery ?? "local"]}
+                </span>
+              )}
+              <Readiness state={preview} />
+              {busy && <p role="status">Đang xử lý lệnh trước…</p>}
+            </section>
+          )}
+          <div className="row-actions">
+            {task.plan_id && !attempt && (
+              <small>
+                {task.blocked_by?.length ? "Chờ bước trước" : "Chờ tự giao"}
+              </small>
+            )}
+            {attempt?.runtime === "sync" && task.status === "failed" && (
+              <a href="#/git">Đồng bộ lại ở Git tree</a>
+            )}
+            {editable && (single || attempt) && (
+              <button onClick={() => edit(task)}>Sửa công việc</button>
+            )}
+            {ready && (
+              <>
+                <button
+                  disabled={
+                    blocked ||
+                    (!!run &&
+                      (run.runtime !== "checks" ||
+                        ["stopping", "stopped", "failed", "blocked"].includes(
+                          run.state,
+                        )))
+                  }
+                  onClick={() =>
+                    action(() =>
+                      api(`/projects/${project.id}/tasks/${task.id}/dispatch`, {
+                        version: task.version,
+                        runtime: "checks",
+                        expected_base_sha: mirror,
+                        run_id: run?.id ?? null,
+                        idempotency_key: crypto.randomUUID(),
+                      }),
+                    )
+                  }
+                >
+                  Kiểm tra baseline
+                </button>
+                {!!pools.data?.pools.length && (
+                  <button
+                    disabled={busy || !!task.blocked_by?.length || !!readError}
+                    onClickCapture={focusAttemptTrigger}
+                    onClick={() => {
+                      pick(null);
+                      setRouting({
+                        task,
+                        pools: pools.data!.pools,
+                      });
+                    }}
+                  >
+                    Chọn run theo quỹ
+                  </button>
+                )}
+                {!run && !project.require_pr && (
+                  <label className="form-check">
+                    <input
+                      type="checkbox"
+                      checked={verification[task.id] ?? true}
+                      onChange={(e) =>
+                        chooseVerification({
+                          ...verification,
+                          [task.id]: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>Thêm Tester · Dùng token</span>
+                  </label>
+                )}
+                <button
+                  className="dispatch"
+                  disabled={
+                    blocked ||
+                    !!task.assignment?.error ||
+                    (!run && !system?.codex_available) ||
+                    (!!run &&
+                      ["stopping", "stopped", "failed", "blocked"].includes(
+                        run.state,
+                      ))
+                  }
+                  onClick={() =>
+                    action(() =>
+                      api(`/projects/${project.id}/tasks/${task.id}/dispatch`, {
+                        version: task.version,
+                        runtime: run?.runtime ?? "codex",
+                        independent_qa:
+                          !run &&
+                          !project.require_pr &&
+                          (verification[task.id] ?? true),
+                        expected_base_sha: mirror,
+                        agent_revision:
+                          task.assignment?.agent_profile?.revision,
+                        run_id: run?.id ?? null,
+                        idempotency_key: crypto.randomUUID(),
+                      }),
+                    )
+                  }
+                >
+                  {run
+                    ? `Giao vào run · ${runtimeName(run.runtime)}`
+                    : "Giao Codex ↗"}
+                </button>
+              </>
+            )}
+            {attempt && (
+              <button
+                className={testerAction ? "dispatch" : undefined}
+                onClickCapture={focusAttemptTrigger}
+                onClick={() => inspect(attempt)}
+              >
+                {testerAction ?? "Xem attempt"}
+              </button>
+            )}
+            {attempt && project.role === "owner" && (
+              <button
+                className="logs-trigger"
+                onClickCapture={focusAttemptTrigger}
+                onClick={() => {
+                  pick(null);
+                  openLogs(attempt);
+                }}
+              >
+                Logs
+              </button>
+            )}
+          </div>
+        </Cell>
+      </Row>
+    );
+  }
+
   const groups = ["backlog", "assigned", "running", "review", "done"];
   const pipeline = [...groups];
   if (data.progress?.counts.staged) pipeline.splice(3, 0, "staged");
   return (
     <>
-      <div className={pipeline.length > 5 ? "pipeline has-staged" : "pipeline"}>
-        {pipeline.map((status, i) => (
-          <div key={status}>
-            <span className="step-index">0{i + 1}</span>
-            <Badge status={status} />
-            <strong>
-              {data.progress ? (data.progress.counts[status] ?? 0) : "—"}
-            </strong>
-          </div>
-        ))}
-      </div>
-      <Readiness state={preview} inspect={inspect} />
+      {!board && (
+        <div
+          className={pipeline.length > 5 ? "pipeline has-staged" : "pipeline"}
+        >
+          {pipeline.map((status, i) => (
+            <div key={status}>
+              <span className="step-index">0{i + 1}</span>
+              <Badge status={status} />
+              <strong>
+                {data.progress ? (data.progress.counts[status] ?? 0) : "—"}
+              </strong>
+            </div>
+          ))}
+        </div>
+      )}
       {run?.quota_pool_id && (
         <p className="footnote">
           Lượt agent trong run này dùng quỹ{" "}
@@ -166,71 +537,97 @@ export function TasksView({
           , kể cả khi giao trực tiếp.
         </p>
       )}
-      <PlanList rows={data.plans ?? []} open={openPlan} />
-      <Panel
-        title="Danh sách công việc"
-        note={run ? "Mỗi lần giao gắn với một phiên bản công việc" : codex}
-        action={
-          <form
-            className="task-filters"
-            role="search"
-            aria-label="Danh sách công việc"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const query = searchText.trim();
-              setSearchText(query);
-              searchBy(query);
-            }}
+      {showPlans && <PlanList rows={data.plans ?? []} open={openPlan} />}
+      <div className="task-workbar">
+        <div className="layout-switch" role="group" aria-label="Cách hiển thị">
+          <button
+            aria-label="Bảng Kanban"
+            title="Bảng Kanban"
+            aria-pressed={board}
+            onClick={() => chooseLayout("board")}
           >
-            <div className="task-search">
-              <input
-                ref={searchInput}
-                type="search"
-                aria-label="Tìm công việc theo tiêu đề hoặc mã ngắn"
-                placeholder="Tiêu đề hoặc mã ngắn"
-                value={searchText}
-                maxLength={200}
-                onChange={(e) => {
-                  setSearchText(e.target.value);
-                  if (!e.target.value && search) searchBy("");
-                }}
-              />
-              <button type="submit">Tìm</button>
-              <button
-                type="button"
-                disabled={!searchText && !search}
-                onClick={() => {
-                  setSearchText("");
-                  searchBy("");
-                  searchInput.current?.focus();
-                }}
-              >
-                Xóa tìm kiếm
-              </button>
-            </div>
-            <select
-              aria-label="Lọc trạng thái task"
-              value={filter}
-              onChange={(e) => filterBy(e.target.value)}
+            <Icon name="board" />
+            <span>Bảng</span>
+          </button>
+          <button
+            aria-label="Danh sách"
+            title="Danh sách"
+            aria-pressed={!board}
+            onClick={() => chooseLayout("list")}
+          >
+            <Icon name="list" />
+            <span>Danh sách</span>
+          </button>
+        </div>
+        <Readiness state={preview} inspect={inspect} />
+        <form
+          className="task-filters"
+          role="search"
+          aria-label="Danh sách công việc"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const query = taskQuery(searchText);
+            setSearchText(query);
+            searchBy(query);
+          }}
+        >
+          <div className="task-search">
+            <input
+              ref={searchInput}
+              type="search"
+              aria-label="Tìm công việc theo tiêu đề hoặc mã ngắn"
+              placeholder="Tên hoặc mã"
+              value={searchText}
+              maxLength={200}
+              onChange={(e) => {
+                setSearchText(e.target.value);
+                if (!e.target.value && search) searchBy("");
+              }}
+            />
+            <button type="submit" title="Tìm" aria-label="Tìm">
+              <Icon name="search" />
+            </button>
+            <button
+              type="button"
+              aria-label="Xóa tìm kiếm"
+              title="Xóa tìm kiếm"
+              hidden={!searchText && !search}
+              disabled={!searchText && !search}
+              onClick={() => {
+                setSearchText("");
+                searchBy("");
+                searchInput.current?.focus();
+              }}
             >
-              <option value="all">Tất cả trạng thái</option>
-              {[
-                ...groups,
-                "staged",
-                "question",
-                "failed",
-                "cancelled",
-                "blocked",
-              ].map((s) => (
-                <option key={s} value={s}>
-                  {retryableTaskStates.includes(s)
-                    ? `${labels[s]} / Chờ Tester`
-                    : (labels[s] ?? s)}
-                </option>
-              ))}
-            </select>
-          </form>
-        }
+              Xóa tìm kiếm
+            </button>
+          </div>
+          <select
+            aria-label="Lọc trạng thái task"
+            value={filter}
+            onChange={(e) => filterBy(e.target.value)}
+          >
+            <option value="all">Tất cả trạng thái</option>
+            {[
+              ...groups,
+              "staged",
+              "question",
+              "failed",
+              "cancelled",
+              "blocked",
+            ].map((s) => (
+              <option key={s} value={s}>
+                {retryableTaskStates.includes(s)
+                  ? `${labels[s]} / Chờ Tester`
+                  : (labels[s] ?? s)}
+              </option>
+            ))}
+          </select>
+        </form>
+      </div>
+      <section
+        className={board ? "kanban-area" : "panel list-area"}
+        aria-label="Công việc trên trang"
       >
         {!loaded ? (
           readError ? (
@@ -244,6 +641,17 @@ export function TasksView({
               Thử từ khóa khác, đổi trạng thái hoặc xóa tìm kiếm.
             </Empty>
           </div>
+        ) : board ? (
+          <TaskBoard
+            tasks={tasks}
+            project={project}
+            run={run}
+            inspect={inspect}
+            edit={edit}
+            openPlan={openPlan}
+            onDetails={(task) => pick(task.id)}
+            onCreate={create}
+          />
         ) : !tasks.length ? (
           <Empty title="Chưa có công việc trong mục này">
             Tạo task với tiêu chí nghiệm thu để bắt đầu dây chuyền.
@@ -265,299 +673,36 @@ export function TasksView({
                   <th>Thực thi</th>
                 </tr>
               </thead>
-              <tbody>
-                {tasks.map((task) => {
-                  const attempt = task.delivery && {
-                    ...task.delivery,
-                    task_title: task.title,
-                  };
-                  const {
-                    savedCommit,
-                    waitingForTester,
-                    requirementsChanged,
-                    testerRecovery,
-                    unavailable,
-                    testerAction,
-                  } = taskRecovery(project, task, runs, run);
-                  const editable =
-                    project.role !== "viewer" &&
-                    !task.plan_id &&
-                    attempt?.runtime !== "sync" &&
-                    ["backlog", "ready", ...retryableTaskStates].includes(
-                      task.status,
-                    );
-                  const ready = editable && !testerRecovery;
-                  const blocked =
-                    !!task.blocked_by?.length ||
-                    (project.require_pr && !run) ||
-                    (run?.delivery !== "local" && run?.runtime === "checks");
-                  return (
-                    <tr key={task.id}>
-                      <td>
-                        <div className="task-heading">
-                          <small className="mono">{short(task.id)}</small>
-                          {!ready && !attempt ? (
-                            <strong>{task.title}</strong>
-                          ) : (
-                            <button
-                              className="text-button task-title"
-                              onClickCapture={
-                                attempt ? focusAttemptTrigger : undefined
-                              }
-                              onClick={() =>
-                                attempt ? inspect(attempt) : edit(task)
-                              }
-                            >
-                              {attempt?.sync_run_name ?? task.title}
-                            </button>
-                          )}
-                        </div>
-                        <TaskNote task={task} />
-                        <ScopeNote checks={task.check_advice} />
-                        {task.plan_id && (
-                          <button
-                            className="text-button plan-ref"
-                            onClick={() => openPlan(task.plan_id!)}
-                          >
-                            Bước {task.plan_step} ·{" "}
-                            {task.status === "question"
-                              ? "Trả lời agent"
-                              : "Xem kế hoạch"}
-                          </button>
-                        )}
-                        {task.dependencies.length > 0 && (
-                          <small>
-                            {task.dependencies.length} phụ thuộc{" "}
-                            {blocked ? "· chưa đạt" : "· đã đạt"}
-                          </small>
-                        )}
-                      </td>
-                      <td>
-                        {task.plan_id && !attempt ? (
-                          <small>
-                            {roleNames[task.agent?.role ?? ""] ??
-                              "Theo vai trò"}{" "}
-                            · Theo kế hoạch
-                          </small>
-                        ) : task.assignment &&
-                          !waitingForTester &&
-                          attempt?.runtime !== "sync" ? (
-                          <AssignmentInfo value={task.assignment} preview />
-                        ) : (
-                          attempt && <AssignmentInfo value={attempt} />
-                        )}
-                      </td>
-                      <td>
-                        <span className={`priority ${task.priority}`}>
-                          {priorities[task.priority] ?? task.priority}
-                        </span>
-                      </td>
-                      <td>
-                        <Badge
-                          status={
-                            waitingForTester
-                              ? "tester_pending"
-                              : task.status === "failed" &&
-                                  attempt?.status === "rejected"
-                                ? "rejected"
-                                : task.status
-                          }
-                        />
-                        {waitingForTester && (
-                          <small>
-                            Đã lưu commit{" "}
-                            <code title={savedCommit ?? undefined}>
-                              {short(savedCommit)}
-                            </code>{" "}
-                            · Kiểm thử đã đạt
-                          </small>
-                        )}
-                        {requirementsChanged && (
-                          <small>
-                            Phiên bản công việc đã đổi.
-                            {project.role !== "viewer" &&
-                              " Cần làm lại từ nhánh gốc."}
-                          </small>
-                        )}
-                        {unavailable && <small>{unavailable}</small>}
-                        {attempt && providerWait(attempt) && (
-                          <small>{providerWait(attempt)}</small>
-                        )}
-                        {attempt?.recovery && (
-                          <small>
-                            Đã tự giao lại {attempt.recovery.round}/2
-                          </small>
-                        )}
-                        {attempt?.flow?.kind === "qa" && (
-                          <small>Tester độc lập</small>
-                        )}
-                        {attempt?.flow?.kind === "qa_fix" && (
-                          <small>
-                            {attempt.flow.continued
-                              ? "Tiếp tục theo chỉ dẫn"
-                              : `Tự sửa ${attempt.flow.round}/2`}
-                          </small>
-                        )}
-                        {attempt?.repair && (
-                          <small>
-                            {repairLabel(
-                              attempt.repair,
-                              task.status,
-                              task.status === "question" && !!attempt.head_sha,
-                            )}
-                          </small>
-                        )}
-                      </td>
-                      <td>
-                        <div className="row-actions">
-                          {task.plan_id && !attempt && (
-                            <small>
-                              {task.blocked_by?.length
-                                ? "Chờ bước trước"
-                                : "Chờ tự giao"}
-                            </small>
-                          )}
-                          {attempt?.runtime === "sync" &&
-                            task.status === "failed" && (
-                              <a href="#/git">Đồng bộ lại ở Git tree</a>
-                            )}
-                          {editable && attempt && (
-                            <button onClick={() => edit(task)}>
-                              Sửa công việc
-                            </button>
-                          )}
-                          {ready && (
-                            <>
-                              <button
-                                disabled={
-                                  blocked ||
-                                  (!!run &&
-                                    (run.runtime !== "checks" ||
-                                      [
-                                        "stopping",
-                                        "stopped",
-                                        "failed",
-                                        "blocked",
-                                      ].includes(run.state)))
-                                }
-                                onClick={() =>
-                                  action(() =>
-                                    api(
-                                      `/projects/${project.id}/tasks/${task.id}/dispatch`,
-                                      {
-                                        version: task.version,
-                                        runtime: "checks",
-                                        run_id: run?.id ?? null,
-                                        idempotency_key: crypto.randomUUID(),
-                                      },
-                                    ),
-                                  )
-                                }
-                              >
-                                Kiểm tra baseline
-                              </button>
-                              {!!pools.data?.pools.length && (
-                                <button
-                                  disabled={
-                                    !!task.blocked_by?.length || !!readError
-                                  }
-                                  onClickCapture={focusAttemptTrigger}
-                                  onClick={() =>
-                                    setRouting({
-                                      task,
-                                      pools: pools.data!.pools,
-                                    })
-                                  }
-                                >
-                                  Chọn run theo quỹ
-                                </button>
-                              )}
-                              {!run && !project.require_pr && (
-                                <label className="form-check">
-                                  <input
-                                    type="checkbox"
-                                    checked={verification[task.id] ?? true}
-                                    onChange={(e) =>
-                                      chooseVerification({
-                                        ...verification,
-                                        [task.id]: e.target.checked,
-                                      })
-                                    }
-                                  />
-                                  <span>Thêm Tester · Dùng token</span>
-                                </label>
-                              )}
-                              <button
-                                className="dispatch"
-                                disabled={
-                                  blocked ||
-                                  !!task.assignment?.error ||
-                                  (!run && !system?.codex_available) ||
-                                  (!!run &&
-                                    [
-                                      "stopping",
-                                      "stopped",
-                                      "failed",
-                                      "blocked",
-                                    ].includes(run.state))
-                                }
-                                onClick={() =>
-                                  action(() =>
-                                    api(
-                                      `/projects/${project.id}/tasks/${task.id}/dispatch`,
-                                      {
-                                        version: task.version,
-                                        runtime: run?.runtime ?? "codex",
-                                        independent_qa:
-                                          !run &&
-                                          !project.require_pr &&
-                                          (verification[task.id] ?? true),
-                                        expected_base_sha:
-                                          preview.data?.git.mirror_sha,
-                                        agent_revision:
-                                          task.assignment?.agent_profile
-                                            ?.revision,
-                                        run_id: run?.id ?? null,
-                                        idempotency_key: crypto.randomUUID(),
-                                      },
-                                    ),
-                                  )
-                                }
-                              >
-                                {run
-                                  ? `Giao vào run · ${runtimeName(run.runtime)}`
-                                  : "Giao Codex ↗"}
-                              </button>
-                            </>
-                          )}
-                          {attempt && (
-                            <button
-                              className={testerAction ? "dispatch" : undefined}
-                              onClickCapture={focusAttemptTrigger}
-                              onClick={() => inspect(attempt)}
-                            >
-                              {testerAction ?? "Xem attempt"}
-                            </button>
-                          )}
-                          {attempt && project.role === "owner" && (
-                            <button
-                              className="logs-trigger"
-                              onClickCapture={focusAttemptTrigger}
-                              onClick={() => openLogs(attempt)}
-                            >
-                              Logs
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
+              <tbody>{tasks.map((task) => renderTask(task))}</tbody>
             </table>
           </div>
         )}
-      </Panel>
+      </section>
+      {navigation}
+      {board && loaded && !readError && (
+        <DeskPreviews
+          project={project}
+          run={run}
+          data={data}
+          progress={summary}
+          mirror={mirror}
+        />
+      )}
+      {picked && (
+        <Modal title={"Công việc " + short(picked)} close={() => pick(null)}>
+          <div className="task-sheet">
+            {readError ? (
+              <p role="alert">Chưa thể kiểm tra dữ liệu mới nhất.</p>
+            ) : !loaded ? (
+              <p role="status">Đang tải công việc…</p>
+            ) : !selected ? (
+              <p>Công việc không còn trong trang này.</p>
+            ) : (
+              renderTask(selected, true)
+            )}
+          </div>
+        </Modal>
+      )}
       {logs && project.role === "owner" && (
         <Modal title="Nhật ký công việc" close={() => openLogs(null)}>
           <div className="detail">
@@ -584,19 +729,22 @@ export function TasksView({
           }}
         />
       )}
-      <p className="footnote">
-        {!run && (
-          <>
-            Để dùng Antigravity, chọn <strong>Tạo run</strong> rồi chọn profile
-            và model.{" "}
-          </>
-        )}
-        Kiểm tra baseline chỉ chạy các lệnh nghiệm thu. Agent làm việc trong bản
-        sao Git riêng theo quyền đã cấp.{" "}
-        {run?.delivery === "github"
-          ? `Sau khi kiểm tra, worker có thể đẩy nhánh và mở PR trên ${run.github_config?.repo ?? "GitHub.com"}.`
-          : "Chỉ run bàn giao qua GitHub mới có thể đẩy nhánh lên GitHub.com."}
-      </p>
+      <details className="dispatch-note">
+        <summary>{run ? "Phạm vi giao việc" : codex}</summary>
+        <p className="footnote">
+          {!run && (
+            <>
+              Để dùng Antigravity, chọn <strong>Tạo run</strong> rồi chọn
+              profile và model.{" "}
+            </>
+          )}
+          Kiểm tra baseline chỉ chạy các lệnh nghiệm thu. Agent làm việc trong
+          bản sao Git riêng theo quyền đã cấp.{" "}
+          {run?.delivery === "github"
+            ? `Sau khi kiểm tra, worker có thể đẩy nhánh và mở PR trên ${run.github_config?.repo ?? "GitHub.com"}.`
+            : "Chỉ run bàn giao qua GitHub mới có thể đẩy nhánh lên GitHub.com."}
+        </p>
+      </details>
     </>
   );
 }

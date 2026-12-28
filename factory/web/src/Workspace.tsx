@@ -1,22 +1,51 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "./api";
-import { date, Icon } from "./components";
+import { date, Icon, unavailableSection } from "./components";
 import { TaskForm } from "./forms";
+import { WorkspaceContext } from "./WorkspaceContext";
+import { tabs } from "./navigation";
 import { RunBar } from "./RunBar";
 import { PlanDialog } from "./WorkPlans";
-import { ConflictsView, GitView } from "./GitViews";
-import { SessionsView } from "./SessionsView";
+import { useObserved } from "./useObserved";
 import { useSessionHistory } from "./useSessionHistory";
-import type { Attempt, Project, System, Task, RunRecord } from "./types";
+import type {
+  Attempt,
+  Project,
+  Progress,
+  System,
+  Task,
+  RunRecord,
+} from "./types";
 import {
   AttemptDetail,
   ProgressView,
   TasksView,
   type ViewProps,
 } from "./Views";
-import { UsageView } from "./UsageView";
 import { useWorkspaceData } from "./useWorkspaceData";
 import { useRuns } from "./useRuns";
+
+const GitView = lazy(() =>
+  import("./GitViews")
+    .then(({ GitView }) => ({ default: GitView }))
+    .catch(() => unavailableSection("Git tree")),
+);
+const ConflictsView = lazy(() =>
+  import("./GitViews")
+    .then(({ ConflictsView }) => ({ default: ConflictsView }))
+    .catch(() => unavailableSection("Conflicts")),
+);
+const SessionsView = lazy(() =>
+  import("./SessionsView")
+    .then(({ SessionsView }) => ({ default: SessionsView }))
+    .catch(() => unavailableSection("lịch sử phiên")),
+);
+
+const UsageView = lazy(() =>
+  import("./UsageView")
+    .then(({ UsageView }) => ({ default: UsageView }))
+    .catch(() => unavailableSection("báo cáo Token burn")),
+);
 
 const AgentsView = lazy(() =>
   import("./AgentsView")
@@ -31,7 +60,16 @@ const AgentsView = lazy(() =>
     })),
 );
 
+type ShellProps = {
+  context: HTMLElement | null;
+  target: { project: string; task: string } | null;
+  clearTarget: () => void;
+};
+
 function Content({
+  context,
+  target,
+  clearTarget,
   project,
   tab,
   system,
@@ -47,7 +85,7 @@ function Content({
   runs: RunRecord[];
   refreshRuns: () => Promise<void>;
   onAnswer: (id: string) => void;
-}) {
+} & ShellProps) {
   const {
     data,
     loaded,
@@ -55,6 +93,7 @@ function Content({
     refresh,
     filter,
     filterBy,
+    locate,
     search,
     searchBy,
     pager,
@@ -62,6 +101,21 @@ function Content({
     setUsageFilter,
     error: readError,
   } = useWorkspaceData(project.id, run?.id, tab);
+  // The backlog pipeline counts the whole project. Links to Progress must
+  // show the same scope as their destination, including a selected run.
+  const scoped = useObserved<Progress>(
+    tab !== "progress" && (tab === "tasks" ? !!run : !!context)
+      ? "/projects/" +
+          project.id +
+          "/progress" +
+          (run ? "?run_id=" + run.id : "")
+      : "",
+    system?.observed_at ?? 0,
+  );
+  const summary =
+    tab === "progress" || (tab === "tasks" && !run)
+      ? data.progress
+      : scoped.data;
   const [issue, setError] = useState("");
   const error = issue || readError;
   const [busy, setBusy] = useState(false);
@@ -118,8 +172,31 @@ function Content({
     conflicts: ConflictsView,
   };
   const View = views[tab];
+  const navigation = (pager.next || pager.previous) && (
+    <div className="page-navigation">
+      <button
+        disabled={!pager.previous || pager.pending}
+        onClick={pager.previous}
+      >
+        ← Trang trước
+      </button>
+      <span>Trang {pager.page}</span>
+      <button disabled={!pager.next || pager.pending} onClick={pager.next}>
+        Trang tiếp →
+      </button>
+    </div>
+  );
   return (
     <>
+      {context && (
+        <WorkspaceContext
+          {...props}
+          outlet={context}
+          summary={summary}
+          tab={tab}
+          stale={!!stale}
+        />
+      )}
       <div className="workspace-toolbar">
         <small className={stale ? "warning" : undefined}>
           {stale ? "Chưa cập nhật" : "Cập nhật"} ·{" "}
@@ -159,24 +236,36 @@ function Content({
         </div>
       )}
       {tab === "sessions" ? (
-        <SessionsView
-          {...props}
-          history={history}
-          capacity={readError ? null : data.capacity}
-        />
+        <Suspense fallback={<p role="status">Đang tải phiên…</p>}>
+          <SessionsView
+            {...props}
+            history={history}
+            capacity={readError ? null : data.capacity}
+          />
+        </Suspense>
       ) : tab === "usage" ? (
-        <UsageView
-          {...props}
-          refresh={refresh}
-          selection={usageFilter}
-          select={setUsageFilter}
-          error={readError}
-        />
+        <Suspense fallback={<p role="status">Đang tải báo cáo…</p>}>
+          <UsageView
+            {...props}
+            refresh={refresh}
+            selection={usageFilter}
+            select={setUsageFilter}
+            error={readError}
+          />
+        </Suspense>
       ) : tab === "tasks" ? (
         <TasksView
           {...props}
           refresh={refresh}
           runs={runs}
+          navigation={navigation}
+          busy={busy}
+          summary={summary}
+          showPlans={!context}
+          locate={locate}
+          target={target}
+          clearTarget={clearTarget}
+          create={project.role !== "viewer" ? () => setForm(true) : undefined}
           filter={filter}
           filterBy={filterBy}
           search={search}
@@ -205,26 +294,11 @@ function Content({
           />
         </Suspense>
       ) : (
-        <View {...props} />
+        <Suspense fallback={<p role="status">Đang tải màn hình…</p>}>
+          <View {...props} />
+        </Suspense>
       )}
-      {(tab === "tasks" || tab === "progress") &&
-        (pager.next || pager.previous) && (
-          <div className="page-navigation">
-            <button
-              disabled={!pager.previous || pager.pending}
-              onClick={pager.previous}
-            >
-              ← Trang trước
-            </button>
-            <span>Trang {pager.page}</span>
-            <button
-              disabled={!pager.next || pager.pending}
-              onClick={pager.next}
-            >
-              Trang tiếp →
-            </button>
-          </div>
-        )}
+      {tab === "progress" && navigation}
       {plan && (
         <PlanDialog
           key={plan}
@@ -253,8 +327,8 @@ function Content({
           item={form === true ? undefined : form}
           close={() => setForm(null)}
           saved={() => {
-            if (form === true && (pager.page > 1 || filter !== "all"))
-              filterBy("all");
+            if (form === true && (pager.page > 1 || filter !== "all" || search))
+              locate("");
             else void refresh();
           }}
         />
@@ -293,12 +367,14 @@ function Content({
   );
 }
 
-export function Workspace(props: {
-  project: Project;
-  tab: string;
-  system: System | null;
-  onAnswer: (id: string) => void;
-}) {
+export function Workspace(
+  props: {
+    project: Project;
+    tab: string;
+    system: System | null;
+    onAnswer: (id: string) => void;
+  } & ShellProps,
+) {
   const { runs, selected, setSelected, refresh, error, loadMore, loadingMore } =
     useRuns(props.project.id);
   const run = runs.find((r) => r.id === selected) ?? null;
@@ -308,18 +384,21 @@ export function Workspace(props: {
         "workspace" + (!selected && props.tab !== "agents" ? " all-runs" : "")
       }
     >
-      {props.tab !== "agents" && (
-        <RunBar
-          project={props.project}
-          runs={runs}
-          loadMore={loadMore}
-          loadingMore={loadingMore}
-          selected={selected}
-          select={setSelected}
-          refresh={refresh}
-          system={props.system}
-        />
-      )}
+      <div className="workspace-title">
+        <h1>{tabs.find((t) => t.id === props.tab)?.title}</h1>
+        {props.tab !== "agents" && (
+          <RunBar
+            project={props.project}
+            runs={runs}
+            loadMore={loadMore}
+            loadingMore={loadingMore}
+            selected={selected}
+            select={setSelected}
+            refresh={refresh}
+            system={props.system}
+          />
+        )}
+      </div>
       {error && (
         <p className="error" role="alert">
           {error}

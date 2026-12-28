@@ -66,6 +66,7 @@ test("sync keeps the run title and revision, loads patch and excerpts only on de
     if (url.pathname.startsWith(root + "/")) reads.push(url);
   });
   await openProject(page, project.id, "tasks");
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const trigger = page
     .getByRole("region", { name: "Bảng công việc" })
     .getByRole("button", { name, exact: true });
@@ -292,6 +293,9 @@ test("attempt usage excludes project totals and cache, reports assigned effort a
     });
   });
   await openProject(page, project, "sessions");
+  await page
+    .getByRole("combobox", { name: "Giao diện", exact: true })
+    .selectOption("system");
   await page
     .locator('[data-attempt-id="' + attempt + '"] .text-button')
     .first()

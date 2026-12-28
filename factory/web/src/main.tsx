@@ -6,6 +6,7 @@ import "./shell.css";
 import "./views.css";
 import "./agents.css";
 import "./plans.css";
+import "./desktop.css";
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

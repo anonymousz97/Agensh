@@ -21,6 +21,7 @@ test("data by tab, pages past 100 and links dependencies from older pages", asyn
   await page
     .getByRole("combobox", { name: "Chọn dự án" })
     .selectOption(project);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const latest = page.getByRole("row").filter({ hasText: "Task number 111" });
   await expect(latest).toContainText("đã đạt");
   await expect(
@@ -105,6 +106,7 @@ test("task search spans the project and combines with status from the keyboard",
   await page.goto("/?task-search#/tasks");
   const projects = page.getByRole("combobox", { name: "Chọn dự án" });
   await projects.selectOption(project);
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
   const search = page.getByRole("searchbox", { name: /Tìm công việc/ });
   const rows = page
     .getByRole("region", { name: "Bảng công việc" })
@@ -139,7 +141,7 @@ test("task search spans the project and combines with status from the keyboard",
       response.ok()
     );
   });
-  await search.fill(shortCode);
+  await search.fill("#" + shortCode);
   await search.press("Enter");
   await codeResults;
   await expect(oldest).toContainText(shortCode);
