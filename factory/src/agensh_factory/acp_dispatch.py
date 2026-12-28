@@ -120,6 +120,22 @@ def grant(directory, row, output):
     return True
 
 
+def startup_refused(directory, row):
+    """Only after a clean shutdown with no grant sent by the supervisor."""
+    try:
+        value = receipt(directory, row)
+    except (OSError, ValueError, TypeError, RecursionError):
+        return False
+    return (
+        value.get("state") == "failed"
+        and "native_session" in value
+        and value["native_session"] is None
+        and row.native_session is None
+        and not row.telemetry_error
+        and value.get("telemetry_write_failures") == 0
+    )
+
+
 def confirmed(directory, row):
     try:
         value = receipt(directory, row)

@@ -25,7 +25,7 @@ from agensh_factory import acp_dispatch, runner
 from agensh_factory.affected_ci import MARKERS
 from agensh_factory.execution import CleanupUnconfirmed, Unconfirmed
 from agensh_factory.gitops import git, resolve
-from agensh_factory.models import Event, ProductReview, QuotaClaim, Run
+from agensh_factory.models import Attempt, Event, ProductReview, QuotaClaim, Run
 from agensh_factory.recovery import recover_attempt
 
 
@@ -156,12 +156,7 @@ def test_retiring_lesson_at_pooled_launch_releases_hold_without_measuring_zero(
     assert not current["lesson_ids"] and not current["native_session"]
 
 
-@pytest.mark.parametrize(
-    "handoff",
-    ["retired", "cancelled", "cleanup_unknown", "lost_ack", "crash", "cancelled_after_grant", "granted"],
-)
-def test_acp_quota_only_releases_a_proven_pre_grant_refusal(client, project, agent, monkeypatch, handoff):
-    lesson = verified(client, project, agent)
+def pooled_acp(client, project, agent):
     binary = Path(agent.settings.codex_binary)
     binary.with_suffix(".routing").touch()
     # The fixture completes the turn without reporting usage. Even with no
@@ -174,6 +169,75 @@ def test_acp_quota_only_releases_a_proven_pre_grant_refusal(client, project, age
     agent.observe_harness()
     item = task(client, project, agent=dict(kind="feature"))
     row = confirm(client, project, item, preview(client, project, item, pool)).raise_for_status().json()
+    return pool, row
+
+
+@pytest.mark.parametrize(
+    "evidence", ["failed", "missing", "stale", "running", "no_session_field", "cleanup_unknown", "lost_lease"]
+)
+def test_pool_releases_only_a_confirmed_acp_startup_failure(client, project, agent, monkeypatch, evidence):
+    agent.tick(controls=False)
+    pool, row = pooled_acp(client, project, agent)
+    binary = Path(agent.settings.codex_binary)
+    binary.write_text(binary.read_text().replace('model = params["model"]', "sys.exit(1)"))
+    path = agent.settings.data / "attempts" / row["id"] / "acp" / "receipt.json"
+    cleanup = runner.cleanup_group
+
+    def inspect_exit(process):
+        cleanup(process)
+        result = json.loads(path.read_text())
+        assert result["state"] == "failed" and result["native_session"] is None
+        if evidence == "missing":
+            path.unlink()
+        elif evidence == "stale":
+            path.write_text(json.dumps({**result, "generation": "f" * 32}))
+        elif evidence == "running":
+            path.write_text(json.dumps({**result, "state": "running"}))
+        elif evidence == "no_session_field":
+            del result["native_session"]
+            path.write_text(json.dumps(result))
+        elif evidence == "cleanup_unknown":
+            raise CleanupUnconfirmed("Cannot verify shutdown")
+        elif evidence == "lost_lease":
+            with agent.sessions.begin() as db:
+                db.get(Attempt, row["id"]).lease_until = 0
+
+    monkeypatch.setattr(runner, "cleanup_group", inspect_exit)
+    step(agent)
+    if evidence == "lost_lease":
+        agent.recover()
+    current = detail(client, project, row)
+    state = balance(client, project)
+    with agent.sessions() as db:
+        launched = db.get(QuotaClaim, row["id"]).launched_at
+        events = list(db.scalars(select(Event.kind).where(Event.attempt_id == row["id"])))
+    assert "attempt.granted" not in events and not current["native_session"]
+    assert state["used"] is None and state["measured"] == 0
+    if evidence == "failed":
+        assert current["status"] == "failed", current["error"]
+        assert state["available"] == pool["token_limit"]
+        assert launched is None and not state["unresolved"]
+    else:
+        assert current["status"] == "unknown", current["error"]
+        assert launched and state["reserved"] == pool["reservation_tokens"] and state["active"] == 1
+
+
+@pytest.mark.parametrize(
+    "handoff",
+    [
+        "retired",
+        "cancelled",
+        "cleanup_unknown",
+        "partial_write",
+        "lost_ack",
+        "crash",
+        "cancelled_after_grant",
+        "granted",
+    ],
+)
+def test_acp_quota_only_releases_a_proven_pre_grant_refusal(client, project, agent, monkeypatch, handoff):
+    lesson = verified(client, project, agent)
+    pool, row = pooled_acp(client, project, agent)
     started = agent.processes.add
     cleanup = runner.cleanup_group
     grant = acp_dispatch.grant
@@ -191,6 +255,10 @@ def test_acp_quota_only_releases_a_proven_pre_grant_refusal(client, project, age
         if handoff == "cancelled":
             agent.stopping.set()
             return False
+        if handoff == "partial_write" and active.native_session:
+            stream.write(b'{"attempt_id":')
+            stream.flush()
+            raise Unconfirmed("Incomplete grant write")
         if not grant(directory, active, stream):
             return False
         sent.append(active.id)

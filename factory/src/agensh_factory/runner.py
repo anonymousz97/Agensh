@@ -76,6 +76,10 @@ class Cancelled(Exception):
     pass
 
 
+class AcpStartupError(Exception):
+    """The receiver exited before a grant. Its final receipt still needs verification."""
+
+
 class Runner:
     def __init__(self, settings):
         self.settings = settings
@@ -380,6 +384,8 @@ class Runner:
                         with suppress(OSError):
                             snapshots.snapshot(size)
                     time.sleep(0.2)
+                if pooled and awaiting_grant and process.returncode == 1:
+                    raise AcpStartupError("Agensh ACP receiver failed to open a session")
                 return process.returncode, output
             except (Cancelled, Rejected, FileNotFoundError, PermissionError, FileExistsError) as error:
                 release_hold = pooled and (
@@ -811,10 +817,20 @@ class Runner:
                     active.checkout = observation
                 if phase == "baseline":
                     baseline.observed(db, active, "cancelled" if isinstance(error, Cancelled) else "failed")
-                elif active.runtime == "agensh" and (directory / "acp").is_dir():
+                elif active.runtime == "agensh" and (
+                    (directory / "acp").is_dir() or isinstance(error, AcpStartupError)
+                ):
                     from .acp_telemetry import ingest
 
                     ingest(db, self.settings, active, finished=True)
+                    if isinstance(error, AcpStartupError):
+                        from .acp_dispatch import startup_refused
+                        from .quota import did_not_start
+
+                        if startup_refused(directory / "acp", active):
+                            did_not_start(db, active)
+                        else:
+                            error = Unconfirmed("Cannot confirm ACP startup failure. Inspect the receipt")
                 elif active.runtime in ("codex", "antigravity") and (directory / "agent.log").is_file():
                     self.capture_usage(db, active, directory / "agent.log", watch=watch, activity=activity)
                 message = (
