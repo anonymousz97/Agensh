@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import shlex
 import sys
+from contextlib import nullcontext, redirect_stdout
+from pathlib import Path
 
 from .config import load_config_file
-from .docker_host import DockerHost, clean as clean_docker
+from .docker_host import DockerHost
+from .docker_host import clean as clean_docker
 from .host import RunConfig, SkillError, parse_selection
 from .runtime import Runtime
 
@@ -83,6 +85,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_check = sub.add_parser('check', help='Validate the skill config and list its active skills')
     add_common(p_check)
+    p_check.add_argument('--format', choices=('text', 'json'), default='text',
+                         help='Output active skills as text or include hook names in JSON (default: text)')
 
     p_desc = sub.add_parser('describe', help='Print JSON summary of params, hooks, prompts, and environments')
     add_common(p_desc)
@@ -146,25 +150,28 @@ def main(argv: list[str] | None = None) -> int:
         run_cfg = _load_run_config(args.run_config) if args.run_config else None
         enabled = parse_selection(args.skills)
         disabled = parse_selection(args.disable)
-        cfg = _load_skill_config(
-            config_file=args.skill_config,
-            run_cfg=run_cfg,
-            params=args.params,
-            enabled=enabled,
-            disabled=disabled,
-        )
+        config_args = {
+            'config_file': args.skill_config,
+            'run_cfg': run_cfg,
+            'params': args.params,
+            'enabled': enabled,
+            'disabled': disabled,
+        }
 
         if args.command == 'check':
-            hooks = cfg.active_hooks()
-            cfg.render_briefs()
-            groups = []
-            for h in hooks:
-                label = h.group or h.name
-                if label not in groups:
-                    groups.append(label)
-            print(', '.join(groups) if groups else '(none)')
+            # A pack can print diagnostics while loading or rendering its briefs.
+            with redirect_stdout(sys.stderr) if args.format == 'json' else nullcontext():
+                cfg = _load_skill_config(**config_args)
+                hooks = cfg.active_hooks()
+                cfg.render_briefs()
+            groups = list(dict.fromkeys(h.group or h.name for h in hooks))
+            if args.format == 'json':
+                print(json.dumps({'name': cfg.name, 'skills': groups, 'hooks': [h.name for h in hooks]}))
+            else:
+                print(', '.join(groups) if groups else '(none)')
             return 0
 
+        cfg = _load_skill_config(**config_args)
         if args.command == 'describe':
             print(json.dumps(cfg.describe(), indent=2))
             return 0

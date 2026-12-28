@@ -47,3 +47,23 @@ runners both take it from `--skill-config` or `SKILL_CONFIG`, with `SKILL_PARAMS
 configuration can name them too.
 `python3 -m skills check --skill-config FILE` validates a pack or such a file,
 and `describe` lists its parameters, hooks, prompts and environments.
+
+## Check a pack in CI
+
+Use `check --format json` to validate a pack and read its active skills and
+hooks without parsing the text summary.
+
+```sh
+python3 -m skills check --skill-config tasks/software_project_example/skill_pack.py \
+  --skills ci_gate,deadline --format json
+```
+
+```json
+{"name": "software-project-example", "skills": ["ci_gate", "deadline"], "hooks": ["ci_gate", "deadline_landing"]}
+```
+
+`hooks` lists active hooks in registration order. `skills` lists each group
+once, using the hook name when there is no group. With `--skills none`, both
+arrays are empty. A successful check exits with code 0 and writes one JSON
+object to stdout. Pack diagnostics go to stderr. A validation error exits
+with code 1 and produces no JSON. Omit `--format` for the usual text output.
