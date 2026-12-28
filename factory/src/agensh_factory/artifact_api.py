@@ -78,22 +78,7 @@ def scoped(db, settings, project_id, attempt_id, base, head, *, lock):
     commands = receipts if accepted and not run else (run or project).checks
     if not continuations.green(row, commands):
         raise Rejected("Delivery checks do not match the candidate")
-    flow = row.flow or {}
-    if not isinstance(flow, dict):
-        raise Rejected("Invalid delivery evidence")
-    if (
-        row.independent_qa
-        or flow.get("kind") == "qa"
-        or (run and run.workflow not in ("manual", "adaptive") and row.runtime != "sync")
-    ):
-        # The Tester has its own checks. The original candidate must still have both CI receipts too.
-        try:
-            if not ID.fullmatch(flow.get("source_id", "")):
-                raise Rejected("Invalid verification source")
-            author, _ = staging.verification_pair(db, task, run, row, commands)
-            continuations.delivery_checks(db, settings, author, run)
-        except (AttributeError, KeyError, TypeError):
-            raise Rejected("Invalid independent verification evidence") from None
+    staging.delivery_pair(db, settings, task, run, row, commands)
     ticket = db.get(Delivery, row.id)
     if run and run.delivery in PR_DELIVERIES:
         if accepted:

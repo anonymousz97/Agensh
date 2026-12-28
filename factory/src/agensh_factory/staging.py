@@ -5,6 +5,7 @@ import time
 from sqlalchemy import select
 
 from . import checkpoints
+from .activity_io import ID
 from .continuations import delivery_checks, green, implementation, runner_receipt
 from .domain import Rejected, audit, get_project
 from .gitops import GitError, git, mirror_path, resolve
@@ -200,6 +201,29 @@ def verification_pair(db, task, run, qa, checks):
         ):
             raise Rejected("Verified evidence or candidate revision changed before acceptance")
     return author, developer
+
+
+def delivery_pair(db, settings, task, run, row, commands):
+    """Recheck both receipts before reusing evidence outside the live approval transaction."""
+    flow = row.flow or {}
+    if not isinstance(flow, dict):
+        raise Rejected("Invalid delivery evidence")
+    if (row.review or {}).get("independent_qa", row.independent_qa) != row.independent_qa:
+        raise Rejected("Independent verification policy no longer matches the review")
+    if not (
+        row.independent_qa
+        or flow.get("kind") == "qa"
+        or (run and run.workflow not in ("manual", "adaptive") and row.runtime != "sync")
+    ):
+        return None
+    try:
+        if not ID.fullmatch(flow.get("source_id", "")):
+            raise Rejected("Invalid verification source")
+        author, developer = verification_pair(db, task, run, row, commands)
+        delivery_checks(db, settings, author, run)
+        return author, developer
+    except (AttributeError, KeyError, TypeError):
+        raise Rejected("Invalid independent verification evidence") from None
 
 
 def verified(db, settings, repo, project, task, run, qa, *, applied_sha=None):

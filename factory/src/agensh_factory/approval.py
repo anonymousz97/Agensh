@@ -119,6 +119,8 @@ def validate(db, settings, row, data, run, task, actor, confirmed, *, applied_sh
     if data.protected_paths and not confirmed:
         raise Rejected("Acknowledge protected path changes before approving")
     if data.decision:
+        if data.decision.get("independent_qa", row.independent_qa) != row.independent_qa:
+            raise Rejected("Independent verification policy changed after approval")
         product.signoff(db, row, actor, decision=data.decision)
     return validate_evidence(db, settings, row, data, run, task, applied_sha=applied_sha)
 
@@ -174,6 +176,7 @@ def request(db, settings, row, payload, actor):
         base_sha=data.base_sha,
         head_sha=data.head_sha,
         generation=data.generation,
+        independent_qa=row.independent_qa,
         task_version=task.version,
         confirm_protected=payload.confirm_protected,
         **receipt,

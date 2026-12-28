@@ -540,7 +540,10 @@ def create_app(settings: Settings | None = None):
             **receipt,
             "actor": user,
             "reason": payload.reason,
+            "base_sha": row.base_sha,
             "head_sha": payload.head_sha,
+            "generation": row.generation,
+            "independent_qa": row.independent_qa,
             "at": time.time(),
         }
         row.status, task.status = "accepted", "done"

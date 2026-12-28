@@ -118,7 +118,9 @@ def test_project_roles_and_cross_project_replays(client, project, repository, wo
     assert library(client, other) == []
 
 
-@pytest.mark.parametrize("drift", ["checks", "task", "review", "generation", "product"])
+@pytest.mark.parametrize(
+    "drift", ["checks", "task", "review", "generation", "product", "review_base", "review_generation"]
+)
 def test_revalidates_proof_and_can_retire_stale_lessons(client, project, worker, drift):
     path, row = prepared(client, project, worker)
     client.put(path + "/product-acceptance", json=assessment(row)).raise_for_status()
@@ -132,6 +134,10 @@ def test_revalidates_proof_and_can_retire_stale_lessons(client, project, worker,
             db.get(Task, row["task_id"]).accepted_attempt_id = None
         if drift == "review":
             attempt.review = {**attempt.review, "actor": "other"}
+        if drift == "review_base":
+            attempt.review = {**attempt.review, "base_sha": "a" * 40}
+        if drift == "review_generation":
+            attempt.review = {**attempt.review, "generation": "b" * 32}
         if drift == "generation":
             attempt.generation = "b" * 32
         if drift == "product":

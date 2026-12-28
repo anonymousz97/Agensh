@@ -209,6 +209,11 @@ def test_independent_review_and_history_recheck_both_sessions_and_receipts(clien
     assert accepted["status"] == "accepted"
     check_access(accepted, 200)
     with worker.sessions.begin() as db:
+        current = db.get(Attempt, qa.id)
+        current.independent_qa, current.flow = False, None
+    check_access(accepted, 409)
+    with worker.sessions.begin() as db:
+        db.get(Attempt, qa.id).independent_qa = True
         db.get(Attempt, qa.id).flow = {**qa.flow, "verdict": "fail"}
     check_access(accepted, 409)
     with worker.sessions.begin() as db:
@@ -222,6 +227,8 @@ def test_independent_review_and_history_recheck_both_sessions_and_receipts(clien
 
 
 def test_verified_pr_requires_isolated_ci_for_the_author_and_tester(client, project, agent, host):
+    from test_learning import propose
+
     peer = reviewer(client, project)
     run = github_start(client, project, agent, runtime="codex", workflow="verified")
     item = task(client, project, agent={"role": "developer"})
@@ -244,10 +251,20 @@ def test_verified_pr_requires_isolated_ci_for_the_author_and_tester(client, proj
     assert report["status"] == "accepted"
     payload = dict(**pins, sha256=report["download"]["sha256"])
     client.post(url + "/download", json=payload).raise_for_status()
+    propose(peer, project, qa).raise_for_status()
     with agent.sessions.begin() as db:
+        tester = db.get(Attempt, qa["id"])
+        original = tester.flow
+        tester.independent_qa, tester.flow = False, None
+    assert client.get(url, params=pins).status_code == 409
+    assert propose(peer, project, qa).status_code == 409
+    with agent.sessions.begin() as db:
+        tester = db.get(Attempt, qa["id"])
+        tester.independent_qa, tester.flow = True, original
         db.get(Delivery, author["id"]).base_checks = []
     assert client.get(url, params=pins).status_code == 409
     assert client.post(url + "/download", json=payload).status_code == 409
+    assert propose(peer, project, qa).status_code == 409
 
 
 def test_unchanged_candidate_has_no_archive(client, project, worker):

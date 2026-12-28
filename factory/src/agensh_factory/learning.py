@@ -37,6 +37,9 @@ def proof(db, settings, project_id, attempt_id, head_sha, check_index, observati
         or row.branch != "factory/" + row.id
         or not row.head_sha
         or row.head_sha != head_sha
+        or not isinstance(review, dict)
+        or review.get("base_sha", row.base_sha) != row.base_sha
+        or review.get("generation", row.generation) != row.generation
         or review.get("head_sha") != head_sha
         or not review.get("actor")
         or review.get("integration_id", row.id) != row.id
@@ -51,12 +54,8 @@ def proof(db, settings, project_id, attempt_id, head_sha, check_index, observati
 
         merge = validate_merge(db, settings, row, task, scope)
     verification = None
-    if row.independent_qa or (row.flow or {}).get("kind") == "qa":
-        author, developer = staging.verification_pair(
-            db, task, scope if row.run_id else None, row, scope.checks
-        )
-        if row.run_id:
-            continuations.delivery_checks(db, settings, author, scope)
+    if pair := staging.delivery_pair(db, settings, task, scope if row.run_id else None, row, scope.checks):
+        author, developer = pair
         verification = [
             row.native_session,
             row.flow,
