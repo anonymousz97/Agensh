@@ -253,6 +253,10 @@ def dispatch(db, settings, project, task, pool, payload, actor):
         settings=settings,
     )
     row.routing = decision
+    # Return the stored receipt on the first response too. MySQL JSON may round
+    # fractional seconds differently from the in-memory representation.
+    db.flush()
+    db.refresh(row, attribute_names=["routing"])
     audit(
         db,
         project.id,

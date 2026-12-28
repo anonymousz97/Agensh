@@ -10,7 +10,7 @@ from test_auth import member
 from test_budget_admission import root
 from test_runs import create_run, dispatch_run
 
-from agensh_factory import availability
+from agensh_factory import availability, routing
 from agensh_factory.domain import control
 from agensh_factory.models import Attempt, Event, Run, WorkerSnapshot
 
@@ -228,6 +228,26 @@ def test_role_effort_model_override_limits_and_explicit_confirmation(client, pro
     assert len(client.get(root(project) + "/attempts").json()) == 1
     detail = client.get(root(project) + "/attempts/" + row["id"]).json()
     assert detail["routing"] == row["routing"]
+
+
+def test_first_route_receipt_matches_replay_and_history_after_json_storage(client, project, monkeypatch):
+    publish(client)
+    pool = save(client, project, ready(client, project))
+    item = task(client, project)
+    choice = preview(client, project, item, pool)
+    original = routing.choose
+
+    def observed(*args):
+        # This timestamp round-trips through MySQL JSON as 1798437684.40931.
+        return {**original(*args), "observed_at": 1798437684.4093099}
+
+    monkeypatch.setattr(routing, "choose", observed)
+    first = confirm(client, project, item, choice).raise_for_status().json()
+    replay = confirm(client, project, item, choice).raise_for_status().json()
+    detail = client.get(root(project) + "/attempts/" + first["id"]).raise_for_status().json()
+    assert first["id"] == replay["id"] == detail["id"]
+    assert first["routing"]["revision"] == choice["revision"]
+    assert first["routing"] == replay["routing"] == detail["routing"]
 
 
 def test_approved_provider_fallback_is_explained_and_never_changes_after_queue(client, project):
