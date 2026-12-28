@@ -127,6 +127,7 @@ def create_app(settings: Settings | None = None):
     USER = Depends(authenticated)
     from . import continuations, staging, verification
     from .agent_api import register_agents
+    from .artifact_api import register_artifacts
     from .autonomy import register_autonomy
     from .budget_api import register_budget_routes
     from .capacity import register_capacity
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None):
 
     register_agents(app, DB, USER, settings)
     register_routing(app, DB, USER, settings)
+    register_artifacts(app, DB, USER, settings)
     register_autonomy(app, DB, USER)
     register_budget_routes(app, DB, USER, settings)
     register_capacity(app, DB, USER, settings)

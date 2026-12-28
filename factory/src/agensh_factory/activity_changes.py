@@ -26,7 +26,7 @@ _PRIVATE = re.compile(
 _STATUSES = {"A": "added", "D": "deleted", "M": "modified", "T": "modified"}
 
 
-def _safe(name):
+def safe_path(name):
     return (
         len(name) <= 1024
         and name.isprintable()
@@ -34,6 +34,20 @@ def _safe(name):
         and all(part not in ("", ".", "..") and not _PRIVATE.fullmatch(part) for part in name.split("/"))
         and excerpt(name) == name
     )
+
+
+def parse_listing(raw):
+    """Parse a complete --raw --no-abbrev -z --no-renames change list."""
+    fields = raw.split(b"\x00")
+    if fields.pop() or len(fields) % 2:
+        raise GitError("Incomplete Git file listing")
+    rows = {}
+    for header, name in zip(fields[::2], fields[1::2], strict=True):
+        old_mode, new_mode, old, new, kind = header.decode("ascii").split()
+        if not name or name in rows or not old_mode.startswith(":"):
+            raise GitError("Invalid Git file listing")
+        rows[name] = (kind, old_mode[1:], old, new_mode, new)
+    return rows
 
 
 def _listing(repo, work, base, head):
@@ -47,12 +61,7 @@ def _listing(repo, work, base, head):
         env = {"GIT_DIR": str(repo), "GIT_WORK_TREE": str(work), "GIT_INDEX_FILE": str(index)}
     args = (base, head) if head else (base,)
     raw = read(repo, "diff", "--raw", "--no-abbrev", "-z", *_FLAGS, *args, "--", env=env, timeout=2)
-    rows = {}
-    parts = iter(raw.split(b"\x00")[:-1])
-    for header in parts:
-        old_mode, new_mode, old, new, kind = header.decode("ascii").split()
-        name = next(parts, b"")
-        rows[name] = (kind, old_mode[1:], old, new_mode, new)
+    rows = parse_listing(raw)
     if work:
         others = read(repo, "ls-files", "--others", "--exclude-standard", "-z", "--", env=env, timeout=2)
         for name in others.split(b"\x00")[:-1]:
@@ -73,7 +82,7 @@ def _content(repo, mode, oid):
     return read(repo, "cat-file", "blob", oid, limit=MAX_BYTES, timeout=2)
 
 
-def _patch(before, after):
+def content_patch(before, after):
     # Filter entire blobs *before* cutting hunks, including secrets outside a visible hunk.
     filtered = False
     with tempfile.TemporaryDirectory() as directory:
@@ -124,7 +133,7 @@ def _detail(data, repo, row, work, name, entry):
             after = regular(data, row.id, "work", *name.split("/"))
         else:
             after = _content(repo, new_mode, new)
-        return _patch(before, after)
+        return content_patch(before, after)
     except UnicodeError:
         reason = "binary"
     except (OSError, GitError):
@@ -168,7 +177,7 @@ def changes(data, row, file_id=None):
         except UnicodeError:
             hidden += 1
             continue
-        if entry[0] not in _STATUSES or not _safe(name):
+        if entry[0] not in _STATUSES or not safe_path(name):
             hidden += 1
             continue
         # A URL identifies a server-listed change, never a client-selected file path.
