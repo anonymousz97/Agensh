@@ -142,6 +142,7 @@ type Props = {
   task?: Task;
   run?: RunRecord | null;
   runs: RunRecord[];
+  close: () => void;
   inspect: (item: Attempt) => void;
   action: (work: () => Promise<unknown>) => void;
   disabled: boolean;
@@ -154,6 +155,7 @@ export function AttemptRecovery({
   task,
   run,
   runs,
+  close,
   inspect,
   action,
   disabled,
@@ -228,6 +230,7 @@ export function AttemptRecovery({
             item={item}
             project={project}
             disabled={disabled}
+            close={close}
             inspect={inspect}
             action={action}
           />

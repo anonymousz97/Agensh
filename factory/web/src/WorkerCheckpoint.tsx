@@ -7,6 +7,7 @@ import type { Attempt, Project } from "./types";
 type Props = {
   project: Project;
   item: Attempt;
+  close: () => void;
   inspect: (item: Attempt) => void;
   disabled: boolean;
   action: (work: () => Promise<unknown>) => void;
@@ -15,6 +16,7 @@ type Props = {
 export default function WorkerCheckpoint({
   project,
   item,
+  close,
   action,
   disabled,
   inspect,
@@ -47,7 +49,10 @@ export default function WorkerCheckpoint({
         <code title={point.base_sha}>{short(point.base_sha)}</code> →{" "}
         <code title={point.head_sha}>{short(point.head_sha)}</code>
         {" · "}
-        <a href={gitLink(project.id, point.base_sha, point.head_sha)}>
+        <a
+          href={gitLink(project.id, point.base_sha, point.head_sha)}
+          onClick={close}
+        >
           Xem diff đã lưu
         </a>
       </p>

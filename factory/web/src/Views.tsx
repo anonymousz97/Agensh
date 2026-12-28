@@ -852,6 +852,7 @@ export function AttemptDetail({
           task={task}
           run={run}
           runs={runs}
+          close={close}
           inspect={inspect}
           action={action}
           disabled={busy || !!detailError}

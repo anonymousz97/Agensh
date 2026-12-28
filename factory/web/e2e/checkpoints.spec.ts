@@ -88,6 +88,26 @@ test("an operator can resume full checks on a committed change without another a
   expect(
     await checkpoint.evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Git tree" }).click();
+  const checkout = page
+    .getByRole("region", { name: "Checkout của worker" })
+    .getByRole("button", { name: task.title });
+  await checkout.click();
+  await checkpoint.getByRole("link", { name: "Xem diff đã lưu" }).click();
+  await expect(dialog).not.toBeVisible();
+  const diff = page.getByRole("region", { name: "So sánh revision" });
+  await expect(diff).toBeFocused();
+  await expect(diff.locator("pre")).toContainText("implementation.txt");
+  await expect(page).toHaveURL(
+    "/#/git?project=" +
+      project.id +
+      "&base=" +
+      record.checkpoint.base_sha +
+      "&head=" +
+      record.checkpoint.head_sha,
+  );
+  await checkout.click();
   const resume = checkpoint.getByRole("button", {
     name: "Chạy lại toàn bộ kiểm tra",
   });
