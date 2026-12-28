@@ -83,7 +83,12 @@ class ProviderEvidence:
 
 def claims(project_id, pool_ids):
     """One row per grant. Do not join proxy final evaluations or a different lease."""
-    tokens = Usage.input_tokens + Usage.output_tokens
+    # Keep the lookup on ix_usage_attempt_id. Joining on project and run as
+    # well makes SQLite scan the entire run once per grant on fresh databases.
+    # Apply both scope checks to every aggregate, including missing usage.
+    scoped = and_(Usage.project_id == project_id, Usage.run_id == Attempt.run_id)
+    tokens = case((scoped, Usage.input_tokens + Usage.output_tokens))
+    total = func.count(case((scoped, Usage.id)))
     fields = (
         QuotaClaim.pool_id,
         Attempt.id,
@@ -99,7 +104,7 @@ def claims(project_id, pool_ids):
             *fields,
             func.count(tokens).label("measured"),
             func.coalesce(func.sum(tokens), 0).label("spent"),
-            (func.count(Usage.id) - func.count(tokens)).label("gaps"),
+            (total - func.count(tokens)).label("gaps"),
             func.max(case((Attempt.telemetry_error.is_not(None), 1), else_=0)).label("error"),
         )
         .select_from(QuotaClaim)
@@ -108,8 +113,6 @@ def claims(project_id, pool_ids):
             Usage,
             and_(
                 Usage.attempt_id == Attempt.id,
-                Usage.project_id == project_id,
-                Usage.run_id == Attempt.run_id,
                 Usage.generation == Attempt.generation,
                 Usage.final_evaluation.is_(False),
             ),

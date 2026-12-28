@@ -39,7 +39,10 @@ def balance(client, project):
     return pools(client, project)[0]["balance"]
 
 
-def test_shared_pool_atomic_claim_replay_cache_and_lease_recovery(client, project, settings, workers):
+def test_shared_pool_atomic_claim_replay_cache_and_lease_recovery(
+    client, project, settings, workers, repository
+):
+    other = client.post("/api/projects", json={"name": "Other", "repository": str(repository)}).json()
     publish(client)
     first, second = ready(client, project), ready(client, project, "codex")
     pool = save(client, project, first, second)
@@ -90,10 +93,28 @@ def test_shared_pool_atomic_claim_replay_cache_and_lease_recovery(client, projec
                 final_evaluation=False,
             )
         )
+        for label, project_id, run_id, amount in (
+            ("different-project", other["id"], active.run_id, 1200),
+            # Still counts against this project's separate 2,000 token budget.
+            ("different-run", project["id"], pending.run_id, 120),
+            ("incomplete-elsewhere", project["id"], pending.run_id, None),
+        ):
+            db.add(
+                Usage(
+                    project_id=project_id,
+                    run_id=run_id,
+                    attempt_id=active.id,
+                    source_key=label,
+                    generation=active.generation,
+                    agent="agent",
+                    input_tokens=amount,
+                    output_tokens=20,
+                )
+            )
         active.lease_until = 0
     report = balance(client, project)
     assert report["used"] == 255 and report["reserved"] == 345 and report["available"] == 400
-    assert report["active"] == 1
+    assert report["active"] == 1 and report["degraded"] == 0 and report["measured"] == 1
     workers[1].tick(controls=False)
     assert balance(client, project)["reserved"] == 345
     workers[1].recover()
@@ -388,3 +409,24 @@ def test_shared_antigravity_denial_applies_to_new_runs_but_not_other_profiles(cl
     assert "private-login" not in str(suggestion)
     publish(client, remaining=10)
     assert preview(client, project, item, updated)["selected"] == first["id"]
+
+
+def test_sqlite_ledger_looks_up_usage_once_per_grant():
+    from sqlalchemy import create_engine
+
+    from agensh_factory.models import Base
+    from agensh_factory.quota import claims
+
+    # Fresh SQLite hosts have no ANALYZE statistics. Using project/run as
+    # lookup keys would rescan every other receipt in the run for each grant.
+    engine = create_engine("sqlite://")
+    try:
+        Base.metadata.create_all(engine)
+        statement = select(claims("project", ["pool"])).compile(
+            engine, compile_kwargs={"literal_binds": True}
+        )
+        with engine.connect() as connection:
+            plan = connection.exec_driver_sql("EXPLAIN QUERY PLAN " + str(statement)).all()
+        assert any("ix_usage_attempt_id" in detail for *_, detail in plan), plan
+    finally:
+        engine.dispose()
