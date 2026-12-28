@@ -10,6 +10,9 @@ quyền quyết định của người vận hành.
 - [Cấu hình cho nhóm, nâng cấp và xử lý sự cố](factory-operations.md)
 - [Kiến trúc](factory-implementation.md), [hợp đồng](factory-contracts.md)
   và [backlog](../tasks/todo.md)
+- [Tính năng và kiểm thử sau 0.3.0](factory-implementation.md#sáu-mốc-bàn-giao-m1m6)
+  gồm thay đổi đến schema `0034`. Ma trận phát hành bên dưới giữ nguyên
+  phạm vi kiểm chứng ngày 23/12.
 
 ## Sáu tab trên dữ liệu thật
 

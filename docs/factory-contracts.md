@@ -9,7 +9,7 @@ worker có nhiều slot. Xem [cách chạy](../factory/README.md) và
 
 | Đối tượng | Nơi xác nhận | Khi thiếu bằng chứng |
 | --- | --- | --- |
-| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0029 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
+| Project, quyền, task, run, lệnh và audit | DB Factory, schema Alembic 0034 | Readiness từ chối sai revision. Lỗi commit trả lỗi cho client |
 | Cấu hình agent | Phiên bản chung, phiên bản dự án và bản chụp tại lúc dispatch | Giữ mặc định runtime nếu không có lựa chọn. Không dùng cấu hình để suy ra usage |
 | Git và nhánh tích hợp | Bare mirror riêng theo project | Dừng tích hợp khi base hoặc head đổi |
 | Checkout của worker | Quan sát theo attempt và thời điểm | Giữ lần quan sát cuối hoặc báo thiếu dữ liệu |
@@ -89,6 +89,20 @@ Chưa khởi chạy thì cả hai mốc có thể là `null`. Không hạ schema
 và `Delivery.next_sync_at`. Các trường đều nullable, không tự bật cho dự
 án cũ. Downgrade từ chối làm mất cấu hình, run hoặc bằng chứng GitHub.
 
+Các hợp đồng [M1–M6](factory-implementation.md#sáu-mốc-bàn-giao-m1m6)
+dùng cùng tài khoản, phân quyền dự án và tiền tố `/api/projects/{id}`.
+Các bản nâng cấp từ `0030` đến `0034` chặn hạ cấp khi có nguy cơ mất
+chính sách hoặc bằng chứng thuộc bản đó.
+
+| Schema | Dữ liệu và thao tác |
+| --- | --- |
+| `0030` | [Affected CI](factory-affected-ci.md) lưu lựa chọn theo dự án, bản chụp trên run và kết quả sớm trên attempt. Chỉ `checks` tạo bằng chứng nghiệm thu |
+| `0031` | [Checkpoint](factory-checkpoints.md#api-và-bằng-chứng) lưu commit và tiến độ với generation. `POST /attempts/{attempt}/resume-checkpoint` trả cùng lượt mới khi phát lại hợp lệ |
+| `0032` | [Định tuyến](factory-routing.md#api-và-kiểm-tra) dùng `quota_pools`, `quota_claims`, `Run.quota_pool_id` và `Attempt.routing`. Xem đề xuất chưa tạo lệnh hay giữ chỗ |
+| `0033` | [Nghiệm thu sản phẩm](factory-product-acceptance.md#bằng-chứng-và-api) chụp cờ chính sách khi tạo run. `product_reviews` giữ từng phiên bản theo attempt. `accept` đối chiếu `product_version` khi bật |
+| `0034` | [Bài học](factory-learning.md#api-chủ-dự-án) lưu đề xuất và trạng thái tại `lessons`. `lesson_uses` liên kết lần cấp tới attempt và phiên bản nguồn |
+| Không thêm bảng | [Gói bàn giao](factory-artifacts.md#api-cho-chủ-dự-án) dựng từ Git và bằng chứng đã lưu. Xem theo hai SHA, tải theo SHA-256. Mỗi lần cấp gói có audit |
+
 | Yêu cầu | Hành vi |
 | --- | --- |
 | `PUT /github` | Chỉ admin. Gửi `previous` và `config` gồm `repo`, `remote` (mặc định `origin`), `draft_pr` (mặc định true), `required_checks` (mặc định rỗng). Dùng null cho cấu hình chưa có hoặc cần tắt. Cấu hình cũ sai trả 409 |
@@ -96,7 +110,7 @@ và `Delivery.next_sync_at`. Các trường đều nullable, không tự bật c
 | `POST /attempts/{id}/github/sync` | Owner gửi `head_sha`. Trả 202 và gộp yêu cầu làm mới theo delivery. Trạng thái `pending` hoặc `deferred` kèm `retry_at` (giây Unix) khi GitHub giới hạn lượt gọi. Không phát lệnh merge |
 | `POST /attempts/{id}/reject` | Với PR GitHub đã merge nhưng chưa nghiệm thu, owner gửi `head_sha`, `merged_sha` và `reason` để kết thúc lượt. Chặn khi sai SHA, đang áp dụng hoặc yêu cầu giao sửa. Không cập nhật mirror |
 | `GET /workspace` | Trả `timeout`, `duration`, `samples` của dự án và gợi ý từ lockfile cho owner. Không chạy lệnh |
-| `PUT /checks` | Owner gửi `checks` và tùy chọn `setup` dạng mảng argv. Bỏ trường `setup` để giữ nguyên, gửi `[]` để xóa. Run local chụp cả hai khi tạo |
+| `PUT /checks` | Owner gửi `checks` và tùy chọn `setup` dạng mảng argv, `affected_ci`, `require_product_acceptance`. Bỏ trường tùy chọn để giữ nguyên, gửi `setup: []` để xóa lệnh chuẩn bị. Truyền `checks_revision` đã đọc vào `previous_revision` để nhận 409 nếu cấu hình đã đổi. Run chụp chính sách khi tạo |
 | `POST /runs` | Chọn `workflow` lúc tạo. API mặc định `manual` và `auto_recover: false`. Có thể bỏ hoặc gửi null cho `timeout` và `duration` để tự tính. Run chỉ chạy checks dùng `manual` |
 | `POST /runs/{run_id}/commands` | Với `action=renew`, gửi `version` và `idempotency_key`. Chỉ owner được gia hạn run local đã dừng vì `deadline`. Phải còn ngân sách, giữ chính sách nghiệm thu và không còn lượt chờ đối soát. Theo dõi lệnh tới khi worker xác nhận |
 | `GET /readiness` | So Git và đánh giá bộ lệnh hiện có. Có thể lọc `run_id`, `task_id` hoặc `attempt_id`. Nếu có attempt thì đối chiếu cùng task, run và dự án, dùng phạm vi diff khi đọc được. Không liên hệ remote hay khởi chạy lệnh |

@@ -5,6 +5,10 @@ Tài liệu này ghi định hướng ban đầu. Để chạy bản 0.3, xem
 và [ma trận hỗ trợ](factory-release.md). Một số dịch vụ dự kiến đã được
 thay bằng các adapter nhẹ hơn cho mô hình vận hành trên một máy.
 
+Xem [sáu mốc bàn giao M1–M6](factory-implementation.md#sáu-mốc-bàn-giao-m1m6)
+để đối chiếu phạm vi mới và cách bật từng tính năng. Số mốc trong phần đó
+thuộc đợt phát triển sau 0.3.0, tách riêng với lộ trình gốc bên dưới.
+
 Kế hoạch code chi tiết: [tasks/plan.md](../tasks/plan.md).
 Backlog thực thi và checkpoint: [tasks/todo.md](../tasks/todo.md).
 Các milestone dưới đây là định hướng ban đầu; thứ tự triển khai cụ thể dùng

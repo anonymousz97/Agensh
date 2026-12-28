@@ -11,6 +11,10 @@ mã đã duyệt về repository nguồn.
 | Thử trên máy cá nhân | [Chạy cục bộ](#chạy-cục-bộ) với SQLite và một worker |
 | Làm theo từng bước trong giao diện | [Help trên máy cá nhân](http://127.0.0.1:8787/#/help) sau khi khởi động |
 | Chọn model cho Main, Helper và từng repo | [Agents & Models](../docs/factory-agents.md) |
+| Chọn run phù hợp, giữ chỗ token và slot | [Định tuyến và quỹ token](../docs/factory-routing.md) |
+| Xem test liên quan trước, tiếp tục sau gián đoạn | [Affected CI](../docs/factory-affected-ci.md) và [checkpoint của worker](../docs/factory-checkpoints.md) |
+| Đối chiếu từng tiêu chí và dùng lại quan sát đã xác minh | [Nghiệm thu sản phẩm](../docs/factory-product-acceptance.md) và [bài học](../docs/factory-learning.md) |
+| Đọc diff tĩnh, tải ZIP và kiểm tra checksum | [Gói bàn giao](../docs/factory-artifacts.md) |
 | Giao mục tiêu lớn, chạy song song và duyệt một bản cuối | [Kế hoạch và phụ thuộc](../docs/factory-plans.md) |
 | Kiểm tra mã gốc, giảm công cụ và theo dõi token | [Tối ưu token theo vai trò](../docs/factory-token-optimization.md) |
 | Vận hành nhóm | [Compose, MySQL, phân quyền và nâng cấp](../docs/factory-operations.md) |
@@ -128,7 +132,7 @@ ngoài. Run giữ bản chụp cấu hình lúc tạo. Tạo run mới khi thay 
 
 Tính năng tắt mặc định, dành cho **worker chạy trực tiếp trên host tin cậy**.
 Chỉ dùng với clone local đã có remote GitHub.com. Nâng cấp schema lên
-`0029`, đăng nhập GitHub CLI trên máy worker và chuẩn bị image
+`0034`, đăng nhập GitHub CLI trên máy worker và chuẩn bị image
 `python:3.13-slim-bookworm`. Không cần khởi chạy Gitea cho chế độ này.
 
 1. Quản trị viên chọn **Cấu hình → Cho phép mở PR trên GitHub.com**.
@@ -462,10 +466,17 @@ MySQL dùng một lần. Cần Docker, image `docker.gitea.com/gitea:1.22.6` và
 | Lệnh | Môi trường và tác động |
 | --- | --- |
 | `make -C factory acceptance` | Lint, SQLite, MySQL, Gitea, build, Chromium và axe. Không gọi model |
+| `FACTORY_CI_PART=1 make -C factory acceptance-part` | Chạy một phần của bộ trên. Cần đủ `1`, `2`, `3` và `browser` để kiểm tra toàn bộ |
 | `make -C factory package-check` | Tạo sdist và wheel tạm, kiểm tra tệp runtime và loại kết quả web. Bước này chạy ở cuối `acceptance` |
 | `make -C factory compose-smoke` | Khởi tạo môi trường tạm với hai daemon đặc quyền, nâng cấp, kiểm tra PR và khôi phục sau restart |
 | `make -C factory live` | Cần đăng nhập Codex và hai model hỗ trợ reasoning `low`. Dùng quota thật cho hồ sơ agent, delivery, ngân sách, restart và CLI trực tiếp |
 | `make -C factory live-browser` | Cần Codex đã đăng nhập, Docker, hai image và Chromium. Một lượt gọi thật để kiểm tra giao việc và duyệt PR qua hai tài khoản trên project tạm |
+
+Trên GitHub, ba nhóm pytest chạy song song với nhóm `browser` phụ trách
+lint, build, Chromium và kiểm tra đóng gói. Mỗi nhóm dùng runner và MySQL
+riêng. Khi chạy song song ở máy cá nhân, tách cả thư mục làm việc và
+MySQL của từng nhóm. Nếu chỉ có một MySQL thử nghiệm, dùng `acceptance`.
+Không đặt `--factory-part` khi muốn chạy trọn bộ pytest.
 
 Giữ test discovery trong `factory/tests`. Các clone dưới `out/` có thể
 chứa test riêng của dự án. Xem [smoke Codex](../docs/factory-smoke.md)

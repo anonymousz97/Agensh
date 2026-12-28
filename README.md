@@ -80,7 +80,7 @@ We support [Copilot](https://github.com/github/copilot-cli), [Codex](https://git
 
 ### SWE-Agent-Factory control plane
 
-[SWE-Agent-Factory](factory/README.md) adds a six-tab operator dashboard
+[SWE-Agent-Factory](factory/README.md) adds an operator dashboard
 for tasks, progress, Git history, sessions, token usage and conflicts. Assign
 work to Codex through Agensh ACP or direct execution. Review changes in a
 private Git mirror or require Gitea pull requests with isolated CI and an
@@ -88,6 +88,11 @@ independent reviewer. On trusted native workers, admins can opt a local
 clone into [GitHub.com pull requests](docs/factory-delivery.md#pr-githubcom)
 with local Docker checks, optional required GitHub checks and human merge.
 The original checkout stays under your control.
+
+The [delivery roadmap](docs/factory-implementation.md#sáu-mốc-bàn-giao-m1m6)
+covers early feedback on affected code, resuming checks on a saved commit,
+choosing runs within a quota pool, reviewing individual acceptance criteria,
+reusing verified observations and inspecting a patch before download.
 
 Run `bash factory/dev.sh` from this repository for a local instance.
 For a trusted team on one host, see the [Compose operations guide](docs/factory-operations.md).

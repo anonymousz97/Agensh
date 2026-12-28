@@ -49,7 +49,9 @@ thử lại hay phục hồi. Muốn dùng quỹ khác cần tạo run mới. C�
   thay model đã chốt trên task hay run. Model dự phòng trong hồ sơ chỉ
   được đề xuất nếu đã cấu hình, được phép và worker xác nhận có thể dùng.
 - Các phương án trong cùng danh sách phải khớp quy trình, tùy chọn tự phục
-  hồi, lệnh chuẩn bị, lệnh nghiệm thu và [đích bàn giao](factory-delivery.md).
+  hồi, lệnh chuẩn bị, lệnh nghiệm thu, [Affected CI](factory-affected-ci.md),
+  [nghiệm thu theo tiêu chí](factory-product-acceptance.md) và
+  [đích bàn giao](factory-delivery.md).
   Với GitHub, so cả repo, nhánh đích, chế độ draft và các kiểm tra bắt buộc.
   Chọn run không thay thế CI, Tester, review hay quyết định tích hợp.
 - Chỉ đề xuất run đang chạy, còn thời gian, đúng chính sách và có sức chứa.

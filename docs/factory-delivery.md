@@ -15,7 +15,8 @@ khách hàng hoặc image Compose chưa có GitHub CLI.
 
 ### Chuẩn bị
 
-1. Nâng API, worker và web cùng phiên bản. Chạy migration `0029`.
+1. Nâng API, worker và web cùng phiên bản. Chạy migration đến `0034`.
+   Cấu hình đích GitHub có từ `0029`.
    Dùng checkout local có nhánh đích tồn tại. Cả fetch URL và push URL
    của remote phải trỏ tới cùng `owner/repo` qua HTTPS hoặc Git SSH
    trên github.com, không kèm thông tin đăng nhập. Nhánh đích không

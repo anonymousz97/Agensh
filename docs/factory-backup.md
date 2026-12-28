@@ -107,6 +107,15 @@ review và merge trên GitHub trước khi bỏ chế độ giữ. Quản trị 
 bật lại GitHub cho dự án trên host mới và tạo run mới. Bản sao không
 chứa thông tin đăng nhập của GitHub CLI hay dữ liệu phía GitHub.
 
+Các phiên bản `0030`–`0034` bổ sung kết quả Affected CI, checkpoint, quỹ
+token và lịch sử giữ chỗ, đánh giá theo tiêu chí và các bài học đã cấp.
+Archive cần được bảo vệ như mã nguồn và ghi chú riêng của chủ dự án.
+Ref checkpoint nằm trong Git bundle. Workspace cũ bị cho nghỉ khi khôi phục,
+nên không được dùng ref đó để tự phát lại lượt. Kiểm tra quỹ, tài khoản và
+quyền người xác minh bài học trước khi giao việc mới. ZIP bàn giao chỉ
+được tạo theo yêu cầu từ mirror và bằng chứng còn hợp lệ.
+Xem [kiểm thử chuyển máy](../factory/tests/test_delivery_restore.py).
+
 ## Kiểm chứng
 
 `factory/tests/test_backup.py`, `test_maintenance.py`, `test_restore.py` và

@@ -72,6 +72,46 @@ Factory dùng lệnh giao việc riêng. Gitea chỉ được tạo cho run Gite
 Không cần khởi động Mattermost, board-service hoặc toàn bộ cụm benchmark
 để điều phối. Cấu hình mặc định của benchmark vẫn được kiểm tra riêng.
 
+## Sáu mốc bàn giao M1–M6
+
+Đợt phát triển sau 0.3.0 tiếp tục dùng một API, một worker nhiều slot và
+mirror riêng theo dự án. Mỗi hàng dưới đây dẫn tới hướng dẫn vận hành và
+giới hạn. Có thể dùng từng tính năng độc lập.
+
+| Mốc | Điểm bắt đầu | Điều cần kiểm chứng |
+| --- | --- | --- |
+| M1 · [Affected CI](factory-affected-ci.md) | Chủ dự án bật trong Cấu hình | Ưu tiên lệnh liên quan trên Agensh. Xem kết quả sớm theo SHA. Vẫn cần mọi biên nhận, kể cả base và head của PR |
+| M2 · [Checkpoint của worker](factory-checkpoints.md) | Mở lượt viết mã bị ngắt trong Sessions | Giữ commit sạch, kiểm tra lại trên clone mới, không gọi lại lượt viết mã. Nếu cần Tester, cấp lượt độc lập mới |
+| M3 · [Định tuyến và quỹ token](factory-routing.md) | Chủ dự án tạo quỹ trong Agents & Models | Chọn giữa các run cùng chính sách, kiểm tra quyền và số dư, xác nhận trước khi giao. Các lượt chưa rõ kết quả vẫn giữ chỗ |
+| M4 · [Nghiệm thu sản phẩm](factory-product-acceptance.md) | Chủ dự án bật trong Cấu hình | Mỗi dòng tiêu chí cần kết quả đạt kèm quan sát của người duyệt. Bản cuối của kế hoạch tích hợp bao gồm các bước trước |
+| M5 · [Bài học đã xác minh](factory-learning.md) | Mở lượt cuối đã nghiệm thu và chọn lệnh minh chứng | Chủ dự án xác minh riêng. Chỉ cấp cho lượt viết phù hợp, có lịch sử sử dụng và thao tác ngừng cấp |
+| M6 · [Gói bàn giao](factory-artifacts.md) | Chủ dự án mở Thay đổi code ở lượt chờ duyệt hoặc đã nghiệm thu | Đọc diff tĩnh, đối chiếu SHA và tải ZIP kèm mã kiểm tra nếu đủ tệp an toàn. Tải gói không đổi trạng thái |
+
+### Nâng cấp và kiểm tra
+
+Trước khi nâng cấp, [sao lưu](factory-backup.md) bằng phiên bản đang chạy.
+Dừng API và worker, cập nhật cả backend và web rồi chạy
+`uv run --project factory --locked factory migrate` với đúng môi trường cũ.
+Với [Compose](factory-operations.md), dùng quy trình bootstrap của stack.
+Schema đích là `0034`. Dự án cũ không tự bật Affected CI hay nghiệm thu
+theo tiêu chí, không tự gắn quỹ và chưa có bài học. Tạo run mới để nhận
+chính sách mới. Mở **Help** và tìm tên tính năng nếu cần hướng dẫn trong UI.
+
+[Ca kiểm tra liên thông](../factory/tests/test_roadmap.py) đi từ chọn run,
+ngắt sau lệnh ưu tiên và kiểm tra lại đủ bộ đến duyệt, xác minh bài học
+và tải bản vá. [Ca khôi phục](../factory/tests/test_delivery_restore.py)
+kiểm tra số dư, lượt nhận gợi ý, phiên bản đánh giá và checksum sau khi
+chuyển máy. Các ca này chạy trên repo Git tạm với CLI tất định.
+
+[CI của Agensh](../.github/workflows/ci.yml) chia toàn bộ pytest thành
+ba nhóm theo tên test, giữ các biến thể của cùng test trong một nhóm.
+[Bộ chọn](../factory/tests/conftest.py) chỉ hoạt động khi truyền
+`--factory-part`. Nhóm thứ tư chạy lint, build, Chromium và kiểm tra gói.
+Mỗi nhóm có MySQL riêng. Job `factory` giữ tên cũ và chỉ đạt nếu cả ma trận
+thành công. Xem [ma trận GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
+và [kết quả của job phụ thuộc](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts).
+Chạy trọn bộ trên một máy theo [hướng dẫn kiểm tra](../factory/README.md#kiểm-tra).
+
 ## PR GitHub.com trên nhánh phát triển
 
 Schema `0029` thêm đích GitHub theo dự án, bản chụp theo run và theo dõi

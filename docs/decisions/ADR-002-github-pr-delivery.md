@@ -79,6 +79,11 @@ ngắn thời gian chờ của PR đó, kể cả sau khi worker khởi động 
   GitHub không thay thế các biên nhận này. Một lần chạy tùy ý trên máy
   cá nhân cũng không thể dùng để đánh dấu đạt. Nếu test base trượt,
   worker dừng trước khi khởi chạy agent triển khai.
+- [Affected CI](../factory-affected-ci.md) cho biết phần thay đổi và
+  lệnh liên quan. Việc ưu tiên thứ tự chỉ áp dụng cho kiểm tra cục bộ
+  phù hợp. Trên PR, bộ lệnh, thứ tự và yêu cầu Docker giữ nguyên.
+  [Tiếp tục từ checkpoint](../factory-checkpoints.md) chỉ áp dụng cho
+  GitHub khi chưa có ý định xuất bản và phải chạy lại cả base và head.
 - **CI GitHub mặc định để tham khảo.** Có dự án không bật Actions, có
   job preview phụ thuộc dịch vụ bên ngoài và có workflow chỉ báo trên
   bản ghép thử. Một kết luận CI gộp sẽ che mất lệnh nào thực sự liên
